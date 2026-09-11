@@ -62,6 +62,39 @@ All processed files are derived from raw Garmin exports under `data/DI_CONNECT/`
 - This suggests average HR has not risen despite longer recent runs, which may be a useful running-efficiency signal, but this still needs route, elevation, workout intent, and weather context before drawing conclusions.
 - Average HR is strongly correlated with zone 4+ share (0.900), moderately correlated with aerobic training effect (0.494) and cadence (0.489), and only weakly correlated with pace (-0.108). This supports modeling pace, effort, and workout type together rather than interpreting HR alone.
 
+## Draft Run Classification
+- Added `run_classification.ipynb` for review-only rule-based labels.
+- Created `data/processed/runs_classified_review.csv` with `run_type`, rule flags, `classification_reason`, and blank `manual_run_type` / `review_notes` columns for manual correction.
+- The rules do not use anaerobic training effect.
+- Running split/lap details are not available in `summarizedActivities`: `lapCount` exists, but `splits` and `splitSummaries` are empty for running rows. Real interval detection from 400m/800m reps will require parsing FIT files later.
+- Current priority order:
+  - `treadmill`
+  - `pr_or_time_trial`
+  - `interval_candidate`
+  - `long_run`
+  - `threshold_candidate`
+  - `regular_continuous`
+- Interval candidate rule:
+  - distance under 7 km
+  - elapsed pace at least 7:00 min/km
+  - pause share at least 20%
+  - elapsed-vs-moving pace gap at least 1.25 min/km
+- Threshold candidate rule:
+  - average HR at least 165 bpm, or high zone 4+ share with low pause share.
+- Long run rule:
+  - distance at least 7 km.
+- Hilly is kept as a modifier flag, not the main run type.
+
+Draft label counts:
+- Regular continuous: 41
+- Interval candidate: 17
+- PR/time trial: 15
+- Threshold candidate: 6
+- Long run: 5
+- Treadmill: 2
+
+These labels are intentionally provisional. The next step is manual review, especially for runs that are PRs but also look interval-like, and for borderline pause-heavy short runs.
+
 ## Daily Context Coverage on Run Days
 - Sleep duration / sleep score / sleep stress: 84 of 86 runs.
 - HRV and health-status HR: 66 of 86 runs.
