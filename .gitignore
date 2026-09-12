@@ -1,5 +1,6 @@
 .venv
 /data/*
+artifacts/
 __pycache__/
 *.py[cod]
 AGENTS.md

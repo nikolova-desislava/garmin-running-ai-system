@@ -8,7 +8,7 @@ Raw Garmin exports live under `data/` and are ignored by Git. Processed outputs 
 
 Run from the repository root.
 
-1. `02_cleaning_and_analysis.ipynb`
+1. `notebooks/02_cleaning_and_analysis.ipynb`
    - Exploratory cleaning notebook.
    - Builds the first processed tables from Garmin JSON exports.
    - Main output used downstream: `data/processed/running_model_table.csv`.
@@ -35,35 +35,40 @@ Run from the repository root.
      - `acute_chronic_trimp_ratio`
    - Output: `data/processed/running_features_table.csv`.
 
+5. `scripts/train_v1_running_model.py`
+   - Trains the v1 running performance model.
+   - Uses continuous runs, base training/load features only, and a random forest model.
+   - Saves generated artifacts under `artifacts/models/v1_running_performance/`.
+
 ## Notebook Reading Order
 
-- `01_exploration.ipynb`
+- `notebooks/01_exploration.ipynb`
   - Earliest Garmin activity exploration.
 
-- `02_cleaning_and_analysis.ipynb`
+- `notebooks/02_cleaning_and_analysis.ipynb`
   - Main cleaning and preliminary analysis notebook.
   - Eventually this should be extracted into scripts.
 
-- `03_run_classification.ipynb`
+- `notebooks/03_run_classification.ipynb`
   - Review notebook for FIT-based interval classification.
 
-- `04_continuous_run_improvement_model.ipynb`
+- `notebooks/04_continuous_run_improvement_model.ipynb`
   - First raw pace model.
   - Useful as a baseline, but pace alone was not a good target.
 
-- `05_distance_weighted_efficiency_model.ipynb`
+- `notebooks/05_distance_weighted_efficiency_model.ipynb`
   - Tests the custom score:
     `distance_weighted_efficiency = (speed_m_per_min / avgHr) * log1p(distance_km)`.
 
-- `06_sports_science_feature_analysis.ipynb`
+- `notebooks/06_sports_science_feature_analysis.ipynb`
   - Reviews retained sports-science features.
   - Includes correlation checks and feature importance.
 
-- `07_model_comparison.ipynb`
+- `notebooks/07_model_comparison.ipynb`
   - Compares the same feature set across ridge, elastic net, random forest, XGBoost, and a small neural network.
   - Uses chronological train/test splits, baseline comparisons, and permutation feature importances for the best models.
 
-- `08_sleep_wellness_feature_check.ipynb`
+- `notebooks/08_sleep_wellness_feature_check.ipynb`
   - Tests whether sleep/wellness feature groups improve ridge, elastic net, and random forest.
   - Compares feature-group deltas against a base training-only feature set and reports permutation importances.
 
@@ -98,26 +103,46 @@ They did not add enough signal in the first pass and made the feature table nois
 
 ## Current Model Decision
 
-Use `elastic_net` and `random_forest` as the main candidate models for the next stage.
+Use `random_forest` as the v1 model.
 
 Why:
 
-- the comparison results indicate that elastic net and random forest are the strongest current options
-- elastic net keeps a regularized linear model in the mix, which is useful with correlated features and a small dataset
+- continuous runs provide more data and better match the future agent/planning use case than the narrower clean-aerobic subset
+- random forest had the best continuous-run performance among the tested models
 - random forest can capture simple non-linear relationships between training load, recovery context, and performance
-- permutation importance works for both models
-- both are easier to sanity-check than XGBoost or a neural network on this amount of data
+- permutation importance works naturally with it
+- it is easier to sanity-check than XGBoost or a neural network on this amount of data
 
-Keep `ridge` as a sanity-check baseline, not as the main model.
+Use only the base training/load feature set for v1.
 
 Why:
 
-- it is stable, regularized, and interpretable
-- it helps show whether elastic net and random forest are learning useful structure or only overfitting noise
-- if sleep/wellness features only help random forest but not the linear models, treat the result as promising but uncertain
+- sleep/wellness features did not improve the continuous random forest enough to trust
+- `stress_averageStressLevel` gave only a tiny RMSE gain and slightly worse MAE
+- `health_hrv_value` and `restingHeartRate` worsened the continuous random forest result
+- all-wellness feature sets were worse than the base training/load feature set
 
-Do not carry XGBoost or the neural network forward unless `07_model_comparison.ipynb` shows a clear and stable improvement over elastic net and random forest.
+Keep elastic net, ridge, and sleep/wellness experiments as analysis history, not as the v1 production path.
+
+## V1 Model Output
+
+`scripts/train_v1_running_model.py` writes:
+
+- `artifacts/models/v1_running_performance/model.joblib`
+- `artifacts/models/v1_running_performance/metrics.json`
+- `artifacts/models/v1_running_performance/test_predictions.csv`
+- `artifacts/models/v1_running_performance/feature_importance.csv`
+
+Current held-out test metrics:
+
+- MAE: `0.189`
+- RMSE: `0.270`
+- normalized MAE: `0.780`
+- normalized RMSE: `1.112`
+- MAPE: `10.15%`
+
+The v1 model beats both simple baselines on the held-out test split.
 
 ## Next Step
 
-Run `08_sleep_wellness_feature_check.ipynb` and decide which sleep/wellness feature groups, if any, improve performance enough to keep.
+Use the v1 model pipeline as the ML base, then move to the RAG/evidence layer.
