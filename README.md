@@ -8,7 +8,7 @@ Raw Garmin exports live under `data/` and are ignored by Git. Processed outputs 
 
 Run from the repository root.
 
-1. `cleaning_and_analysis.ipynb`
+1. `02_cleaning_and_analysis.ipynb`
    - Exploratory cleaning notebook.
    - Builds the first processed tables from Garmin JSON exports.
    - Main output used downstream: `data/processed/running_model_table.csv`.
@@ -35,27 +35,27 @@ Run from the repository root.
      - `acute_chronic_trimp_ratio`
    - Output: `data/processed/running_features_table.csv`.
 
-## Current Notebooks
+## Notebook Reading Order
 
-- `exploration.ipynb`
+- `01_exploration.ipynb`
   - Earliest Garmin activity exploration.
 
-- `cleaning_and_analysis.ipynb`
+- `02_cleaning_and_analysis.ipynb`
   - Main cleaning and preliminary analysis notebook.
   - Eventually this should be extracted into scripts.
 
-- `run_classification.ipynb`
+- `03_run_classification.ipynb`
   - Review notebook for FIT-based interval classification.
 
-- `continuous_run_improvement_model.ipynb`
+- `04_continuous_run_improvement_model.ipynb`
   - First raw pace model.
   - Useful as a baseline, but pace alone was not a good target.
 
-- `distance_weighted_efficiency_model.ipynb`
+- `05_distance_weighted_efficiency_model.ipynb`
   - Tests the custom score:
     `distance_weighted_efficiency = (speed_m_per_min / avgHr) * log1p(distance_km)`.
 
-- `sports_science_feature_analysis.ipynb`
+- `06_sports_science_feature_analysis.ipynb`
   - Reviews retained sports-science features.
   - Includes correlation checks and feature importance.
 

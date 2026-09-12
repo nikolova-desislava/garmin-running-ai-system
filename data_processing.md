@@ -4,7 +4,7 @@ This project currently builds model-ready running data from a Garmin GDPR export
 
 ## Pipeline Order
 
-1. `cleaning_and_analysis.ipynb`
+1. `02_cleaning_and_analysis.ipynb`
    - Reads raw Garmin JSON exports.
    - Produces cleaned activity, run, daily context, personal-record, and first-pass run/context tables.
 2. `scripts/classify_runs_from_fit.py`
