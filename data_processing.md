@@ -14,6 +14,9 @@ This project currently builds model-ready running data from a Garmin GDPR export
 3. `scripts/build_running_modeling_table.py`
    - Joins the cleaned run/context table to the FIT classification table.
    - Produces `data/processed/running_modeling_table.csv`.
+4. `scripts/build_running_features_table.py`
+   - Adds sports-science inspired features to the modeling table.
+   - Produces `data/processed/running_features_table.csv`.
 
 ## Source Data
 
@@ -40,6 +43,12 @@ Main raw sources:
 - 86 runs with matched FIT-derived classification fields.
 - Built by matching each cleaned run to a FIT file by start time and distance.
 - Includes interval/continuous labels, FIT lap evidence, selected PR flags, and threshold-effort flags.
+
+`data/processed/running_features_table.csv`
+
+- 86 runs with the modeling columns plus sports-science inspired features.
+- Adds efficiency and TRIMP/load features.
+- Keeps the same one-row-per-run structure.
 
 ## Final Modeling Table
 
@@ -114,3 +123,17 @@ Use these filters for first-pass modeling:
 - `is_clean_aerobic_candidate`: continuous runs excluding treadmill, PR, and threshold-effort runs; useful for a cleaner aerobic-efficiency sensitivity check.
 
 The first model should compare both groups rather than assume one filter is correct.
+
+## Sports-Science Features
+
+`scripts/build_running_features_table.py` adds:
+
+- `efficiency_factor`: speed in meters per minute divided by average HR.
+- `distance_weighted_efficiency`: `efficiency_factor * log1p(distance_km)`.
+- `avg_hr_reserve_ratio`: average HR relative to estimated HR reserve.
+- `banister_trimp`: Banister-style training impulse from duration and HR reserve.
+- `rolling_7d_trimp_prior`: prior 7-day TRIMP load.
+- `rolling_42d_trimp_prior`: prior 42-day TRIMP load.
+- `acute_chronic_trimp_ratio`: prior 7-day TRIMP divided by prior 42-day TRIMP.
+
+Riegel-equivalent and FIT decoupling features were explored but removed from the main feature table because they did not add enough useful signal in the first pass.

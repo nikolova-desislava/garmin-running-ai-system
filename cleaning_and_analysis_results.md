@@ -6,6 +6,7 @@
 - `data/processed/daily_context_clean.csv`: 438 daily context rows, 147 columns.
 - `data/processed/running_model_table.csv`: 86 runs joined to candidate daily context, 160 columns.
 - `data/processed/running_modeling_table.csv`: 86 runs with focused modeling columns plus FIT-derived run labels and flags, 62 columns.
+- `data/processed/running_features_table.csv`: 86 runs with retained efficiency and TRIMP/load features for modeling and analysis, 71 columns.
 - `data/processed/personal_records_clean.csv`: 25 Garmin personal record rows with interpreted value units.
 
 All processed files are derived from raw Garmin exports under `data/DI_CONNECT/`. Raw files were not modified.
