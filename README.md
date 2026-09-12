@@ -59,6 +59,14 @@ Run from the repository root.
   - Reviews retained sports-science features.
   - Includes correlation checks and feature importance.
 
+- `07_model_comparison.ipynb`
+  - Compares the same feature set across ridge, elastic net, random forest, XGBoost, and a small neural network.
+  - Uses chronological train/test splits, baseline comparisons, and permutation feature importances for the best models.
+
+- `08_sleep_wellness_feature_check.ipynb`
+  - Tests whether sleep/wellness feature groups improve ridge, elastic net, and random forest.
+  - Compares feature-group deltas against a base training-only feature set and reports permutation importances.
+
 ## Current Modeling Target
 
 The best current target is:
@@ -88,12 +96,28 @@ Removed from the main feature table after exploration:
 
 They did not add enough signal in the first pass and made the feature table noisier.
 
+## Current Model Decision
+
+Use `elastic_net` and `random_forest` as the main candidate models for the next stage.
+
+Why:
+
+- the comparison results indicate that elastic net and random forest are the strongest current options
+- elastic net keeps a regularized linear model in the mix, which is useful with correlated features and a small dataset
+- random forest can capture simple non-linear relationships between training load, recovery context, and performance
+- permutation importance works for both models
+- both are easier to sanity-check than XGBoost or a neural network on this amount of data
+
+Keep `ridge` as a sanity-check baseline, not as the main model.
+
+Why:
+
+- it is stable, regularized, and interpretable
+- it helps show whether elastic net and random forest are learning useful structure or only overfitting noise
+- if sleep/wellness features only help random forest but not the linear models, treat the result as promising but uncertain
+
+Do not carry XGBoost or the neural network forward unless `07_model_comparison.ipynb` shows a clear and stable improvement over elastic net and random forest.
+
 ## Next Step
 
-Compare model families using the same retained columns:
-
-- linear/ridge regression
-- tree-based models
-- simple neural network
-
-Then add weather/AQI context, because environmental variability is likely a major remaining noise source.
+Run `08_sleep_wellness_feature_check.ipynb` and decide which sleep/wellness feature groups, if any, improve performance enough to keep.
