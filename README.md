@@ -8,8 +8,16 @@ Raw Garmin exports live under `data/` and are ignored by Git. Processed outputs 
 
 Run from the repository root.
 
-1. `notebooks/02_cleaning_and_analysis.ipynb`
-   - Exploratory cleaning notebook.
+One command:
+
+```bash
+python scripts/run_pipeline.py
+```
+
+Script order:
+
+1. `scripts/build_clean_tables.py`
+   - Reads raw Garmin JSON exports.
    - Builds the first processed tables from Garmin JSON exports.
    - Main output used downstream: `data/processed/running_model_table.csv`.
 
@@ -42,12 +50,14 @@ Run from the repository root.
 
 ## Notebook Reading Order
 
+Notebooks are analysis history and reporting aids. They are not required to run the pipeline.
+
 - `notebooks/01_exploration.ipynb`
   - Earliest Garmin activity exploration.
 
 - `notebooks/02_cleaning_and_analysis.ipynb`
-  - Main cleaning and preliminary analysis notebook.
-  - Eventually this should be extracted into scripts.
+  - Original cleaning and preliminary analysis notebook.
+  - The reproducible cleaning path now lives in `scripts/build_clean_tables.py`.
 
 - `notebooks/03_run_classification.ipynb`
   - Review notebook for FIT-based interval classification.

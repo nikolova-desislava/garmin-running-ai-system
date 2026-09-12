@@ -4,7 +4,15 @@ This project currently builds model-ready running data from a Garmin GDPR export
 
 ## Pipeline Order
 
-1. `notebooks/02_cleaning_and_analysis.ipynb`
+Run the full script pipeline from the repository root:
+
+```bash
+python scripts/run_pipeline.py
+```
+
+This runs:
+
+1. `scripts/build_clean_tables.py`
    - Reads raw Garmin JSON exports.
    - Produces cleaned activity, run, daily context, personal-record, and first-pass run/context tables.
 2. `scripts/classify_runs_from_fit.py`
@@ -17,6 +25,9 @@ This project currently builds model-ready running data from a Garmin GDPR export
 4. `scripts/build_running_features_table.py`
    - Adds sports-science inspired features to the modeling table.
    - Produces `data/processed/running_features_table.csv`.
+5. `scripts/train_v1_running_model.py`
+   - Trains the v1 continuous-run random forest model.
+   - Produces model artifacts under `artifacts/models/v1_running_performance/`.
 
 ## Source Data
 
@@ -122,7 +133,7 @@ Use these filters for first-pass modeling:
 - `is_continuous_model_candidate`: all non-interval runs; useful for the broad improvement model.
 - `is_clean_aerobic_candidate`: continuous runs excluding treadmill, PR, and threshold-effort runs; useful for a cleaner aerobic-efficiency sensitivity check.
 
-The first model should compare both groups rather than assume one filter is correct.
+V1 uses `is_continuous_model_candidate` as the training dataset. `is_clean_aerobic_candidate` remains a useful sensitivity/audit subset.
 
 ## Sports-Science Features
 
