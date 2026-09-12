@@ -142,6 +142,7 @@ Keep elastic net, ridge, and sleep/wellness experiments as analysis history, not
 - `artifacts/models/v1_running_performance/metrics.json`
 - `artifacts/models/v1_running_performance/test_predictions.csv`
 - `artifacts/models/v1_running_performance/feature_importance.csv`
+- `artifacts/models/v1_running_performance/new_activity_predictions.csv` when `scripts/predict_new_activities.py` is run
 
 Current held-out test metrics:
 
@@ -152,6 +153,16 @@ Current held-out test metrics:
 - MAPE: `10.15%`
 
 The v1 model beats both simple baselines on the held-out test split.
+
+## New Activity Prediction
+
+Put manually exported recent `.fit` or `.zip` activity files under `data/new_activities/`, then run:
+
+```bash
+python scripts/predict_new_activities.py
+```
+
+This parses the new FIT files, applies the same interval/continuous classification rule, predicts only continuous runs with the saved v1 model, and writes `artifacts/models/v1_running_performance/new_activity_predictions.csv`.
 
 ## Next Step
 

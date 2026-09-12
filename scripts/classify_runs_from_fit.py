@@ -386,6 +386,8 @@ def summarize_fit(filename: str, data: bytes) -> dict[str, Any] | None:
         "distance_km_fit": distance_m / 1000 if distance_m else np.nan,
         "timer_min_fit": timer_time / 60 if timer_time else np.nan,
         "avg_speed_mps_fit": avg_speed,
+        "elevation_gain_m_fit": session.get("total_ascent"),
+        "max_hr_fit": session.get("max_heart_rate"),
         "record_count": len(record_rows),
         "lap_count_fit": len(laps),
         "short_lap_count_fit": short_lap_count,
