@@ -62,38 +62,43 @@ All processed files are derived from raw Garmin exports under `data/DI_CONNECT/`
 - This suggests average HR has not risen despite longer recent runs, which may be a useful running-efficiency signal, but this still needs route, elevation, workout intent, and weather context before drawing conclusions.
 - Average HR is strongly correlated with zone 4+ share (0.900), moderately correlated with aerobic training effect (0.494) and cadence (0.489), and only weakly correlated with pace (-0.108). This supports modeling pace, effort, and workout type together rather than interpreting HR alone.
 
-## Draft Run Classification
-- Added `run_classification.ipynb` for review-only rule-based labels.
-- Created `data/processed/runs_classified_review.csv` with `run_type`, rule flags, `classification_reason`, and blank `manual_run_type` / `review_notes` columns for manual correction.
-- The rules do not use anaerobic training effect.
-- Running split/lap details are not available in `summarizedActivities`: `lapCount` exists, but `splits` and `splitSummaries` are empty for running rows. Real interval detection from 400m/800m reps will require parsing FIT files later.
-- Current priority order:
-  - `treadmill`
-  - `pr_or_time_trial`
-  - `interval_candidate`
-  - `long_run`
-  - `threshold_candidate`
-  - `regular_continuous`
-- Interval candidate rule:
-  - distance under 7 km
-  - elapsed pace at least 7:00 min/km
-  - pause share at least 20%
-  - elapsed-vs-moving pace gap at least 1.25 min/km
-- Threshold candidate rule:
-  - average HR at least 165 bpm, or high zone 4+ share with low pause share.
-- Long run rule:
-  - distance at least 7 km.
-- Hilly is kept as a modifier flag, not the main run type.
+## FIT-Based Run Classification
+- Added `scripts/classify_runs_from_fit.py` to parse Garmin FIT files directly from `DI-Connect-Uploaded-Files/UploadedFiles_0-_Part1.zip`.
+- Created `data/processed/fit_activity_summaries.csv` and `data/processed/runs_fit_classified_review.csv`.
+- Matched FIT detail files to all 86 cleaned runs by start time and distance.
+- Replaced manual-date interval labeling with a FIT-derived classifier.
+- The current classifier intentionally prioritizes precision over recall:
+  - `interval_like`: repeated structured sub-kilometer laps.
+  - `continuous`: no structured short-lap interval pattern.
+- Raw GPS speed variability and Garmin auto-laps were too noisy to use directly, so the primary interval signal is now manual/structured lap shape from FIT data.
+- PRs and threshold-effort markers are separate flags rather than primary run types:
+  - `pr_5k`
+  - `pr_10k`
+  - `pr_longest_distance`
+  - `threshold_effort_flag`
+  - `pr_or_threshold_flag`
 
-Draft label counts:
-- Regular continuous: 41
-- Interval candidate: 17
-- PR/time trial: 15
-- Threshold candidate: 6
-- Long run: 5
-- Treadmill: 2
+Current FIT-derived label counts:
+- Continuous: 78
+- Interval-like: 8
 
-These labels are intentionally provisional. The next step is manual review, especially for runs that are PRs but also look interval-like, and for borderline pause-heavy short runs.
+Current flag counts:
+- 5k PR: 7
+- 10k PR: 2
+- Longest-distance PR: 7
+- Any selected PR flag: 13
+- Threshold-effort flag: 13
+- PR or threshold-effort flag: 21
+
+Current interval-like runs from FIT structure:
+- 2026-03-21
+- 2026-04-18
+- 2026-05-26
+- 2026-06-24 treadmill
+- 2026-06-29 treadmill
+- 2026-07-25
+- 2026-08-03
+- 2026-08-16
 
 ## Daily Context Coverage on Run Days
 - Sleep duration / sleep score / sleep stress: 84 of 86 runs.
