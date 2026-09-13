@@ -172,6 +172,16 @@ This parses the new FIT files, applies the same interval/continuous classificati
 - `knowledge/personal_profile/`: goals, preferences, and constraints.
 - `knowledge/planning_rules/`: training-plan and model-usage rules.
 
+## Agent Context
+
+Build the generated v1 agent context with:
+
+```bash
+python scripts/build_agent_context.py
+```
+
+This writes `artifacts/agent_context/agent_context.md`, which combines model metrics, feature importance, prediction examples, personal context, planning rules, and the evidence source index.
+
 ## Next Step
 
 Use the v1 model pipeline as the ML base, then move to the RAG/evidence layer.
