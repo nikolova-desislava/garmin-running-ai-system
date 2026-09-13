@@ -182,6 +182,14 @@ python scripts/build_agent_context.py
 
 This writes `artifacts/agent_context/agent_context.md`, which combines model metrics, feature importance, prediction examples, personal context, planning rules, and the evidence source index.
 
+Build the generated v1 performance report with:
+
+```bash
+python scripts/explain_performance.py
+```
+
+This writes `artifacts/agent_context/performance_report.md`, a compact report covering trends, best runs, model expectations, contributors, and caveats.
+
 ## Next Step
 
 Use the v1 model pipeline as the ML base, then move to the RAG/evidence layer.
