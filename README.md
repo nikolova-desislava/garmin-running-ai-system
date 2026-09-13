@@ -164,6 +164,14 @@ python scripts/predict_new_activities.py
 
 This parses the new FIT files, applies the same interval/continuous classification rule, predicts only continuous runs with the saved v1 model, and writes `artifacts/models/v1_running_performance/new_activity_predictions.csv`.
 
+## Knowledge Layer
+
+`knowledge/` contains the starting schema for the future RAG/planning layer:
+
+- `knowledge/evidence_sources/sources.md`: external cited evidence for later RAG.
+- `knowledge/personal_profile/`: goals, preferences, and constraints.
+- `knowledge/planning_rules/`: training-plan and model-usage rules.
+
 ## Next Step
 
 Use the v1 model pipeline as the ML base, then move to the RAG/evidence layer.
