@@ -16,10 +16,23 @@ def fmt(value: float) -> str:
     return "" if pd.isna(value) else f"{value:.3f}"
 
 
+def format_pace(value: float) -> str:
+    if pd.isna(value):
+        return ""
+    minutes = int(value)
+    seconds = int(round((value - minutes) * 60))
+    if seconds == 60:
+        minutes += 1
+        seconds = 0
+    return f"{minutes}:{seconds:02d}/km"
+
+
 def markdown_table(df: pd.DataFrame) -> str:
     table = df.copy()
     for column in table.columns:
-        if pd.api.types.is_float_dtype(table[column]):
+        if "pace_min_per_km" in column:
+            table[column] = table[column].map(format_pace)
+        elif pd.api.types.is_float_dtype(table[column]):
             table[column] = table[column].map(fmt)
         else:
             table[column] = table[column].fillna("").astype(str)
