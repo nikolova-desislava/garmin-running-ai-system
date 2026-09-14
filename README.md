@@ -192,6 +192,16 @@ This writes `artifacts/agent_context/performance_report.md`, a compact report co
 
 Agent experiments and model-choice notes are documented in `docs/agent_experiments.md`.
 
+Ask the CLI agent with:
+
+```bash
+python scripts/ask_agent.py --mode performance "Which were my best runs?"
+python scripts/ask_agent.py --mode planning "Is this training week realistic?"
+python scripts/ask_agent.py --mode evidence "What does the evidence say about plyometrics?"
+```
+
+`evidence` mode uses simple tag/keyword retrieval from `knowledge/evidence_sources/sources.md` so the agent receives only the most relevant evidence sections. This is the first lightweight RAG step; no vector database is used yet.
+
 ## Next Step
 
 Use the v1 model pipeline as the ML base, then move to the RAG/evidence layer.

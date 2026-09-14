@@ -73,3 +73,22 @@ This rule is also documented in `knowledge/planning_rules/model_usage.md`.
 Keep `gpt-6-astra` as the default model for the agent for now.
 
 Agent core is good enough to continue toward context splitting, evidence retrieval, and planning.
+
+## 2026-09-14: Simple Evidence Retrieval
+
+Added lightweight tag/keyword retrieval for `evidence` mode.
+
+Current behavior:
+
+- `performance`, `planning`, and `general` still load `artifacts/agent_context/agent_context.md`.
+- `evidence` mode loads personal/planning context plus matched sections from `knowledge/evidence_sources/sources.md`.
+- Matching uses source tags and simple question keywords.
+- No embeddings or vector database are used yet.
+
+Test question:
+
+```bash
+python scripts/ask_agent.py --mode evidence "According to the evidence in my project, what strength training and plyometrics should I prioritize to maximize my HYROX, running, dance, glute hypertrophy, knee and ankle resilience goals?"
+```
+
+Result: better source grounding than the previous full-context answer. The agent cited specific evidence links, separated evidence from interpretation, and acknowledged gaps around exact sets/reps, glute hypertrophy programming, and knee/ankle exercise selection.

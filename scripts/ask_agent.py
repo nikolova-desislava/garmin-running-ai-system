@@ -8,6 +8,58 @@ from dotenv import load_dotenv
 from openai import OpenAI
 
 
+EVIDENCE_PATH = Path("knowledge/evidence_sources/sources.md")
+PERSONAL_CONTEXT_PATHS = [
+    Path("knowledge/personal_profile/goals.md"),
+    Path("knowledge/personal_profile/preferences.md"),
+    Path("knowledge/personal_profile/constraints.md"),
+    Path("knowledge/planning_rules/model_usage.md"),
+    Path("knowledge/planning_rules/training_plan_rules.md"),
+]
+
+TAG_KEYWORDS = {
+    "hyrox-official": ["hyrox", "race", "station", "stations", "sled", "wall ball", "rulebook"],
+    "running-progression": ["progression", "increase", "volume", "distance", "injury", "10%"],
+    "running-intensity": ["easy", "intensity", "polarized", "threshold", "zone"],
+    "intervals": ["interval", "intervals", "hiit", "vo2", "speed"],
+    "strength-running": ["strength", "plyo", "plyometric", "squat", "deadlift", "running economy"],
+    "concurrent-training": ["concurrent", "hybrid", "strength and endurance", "same day", "sequence"],
+    "taper-deload": ["taper", "deload", "race week", "peak"],
+    "recovery-sleep": ["recovery", "sleep", "nap", "rest", "soreness"],
+    "dance-load": ["dance", "dancing", "heels", "ankle", "knee"],
+}
+
+
+def retrieve_evidence(question: str, max_sections: int = 8) -> str:
+    evidence_text = EVIDENCE_PATH.read_text()
+    raw_sections = evidence_text.split("\n### ")
+    intro = raw_sections[0]
+    sections = ["### " + section for section in raw_sections[1:]]
+
+    question_lower = question.lower()
+    selected_tags = [
+        tag
+        for tag, keywords in TAG_KEYWORDS.items()
+        if any(keyword in question_lower for keyword in keywords)
+    ]
+
+    scored_sections = []
+    for section in sections:
+        section_lower = section.lower()
+        score = sum(5 for tag in selected_tags if f"`{tag}`" in section_lower)
+        score += sum(1 for word in question_lower.split() if len(word) > 4 and word in section_lower)
+        if score > 0:
+            scored_sections.append((score, section))
+
+    scored_sections.sort(key=lambda item: item[0], reverse=True)
+    retrieved = [section for _, section in scored_sections[:max_sections]]
+
+    if not retrieved:
+        return intro + "\n\nNo specific evidence sections matched the question."
+
+    return intro + "\n\n## Retrieved Evidence\n\n" + "\n\n".join(retrieved)
+
+
 load_dotenv()
 
 api_key = os.getenv("OPENAI_API_KEY")
@@ -30,12 +82,16 @@ question = " ".join(args).strip()
 if not question:
     raise RuntimeError('Missing question. Example: python scripts/ask_agent.py --mode performance "What were my best runs?"')
 
-context_path = Path("artifacts/agent_context/agent_context.md")
+if mode == "evidence":
+    personal_context = "\n\n".join(path.read_text() for path in PERSONAL_CONTEXT_PATHS)
+    context = personal_context + "\n\n" + retrieve_evidence(question)
+else:
+    context_path = Path("artifacts/agent_context/agent_context.md")
 
-if not context_path.exists():
-    raise RuntimeError("Missing agent context. Run: python scripts/build_agent_context.py")
+    if not context_path.exists():
+        raise RuntimeError("Missing agent context. Run: python scripts/build_agent_context.py")
 
-context = context_path.read_text()
+    context = context_path.read_text()
 
 mode_instructions = {
     "performance": (
