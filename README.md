@@ -190,6 +190,8 @@ python scripts/explain_performance.py
 
 This writes `artifacts/agent_context/performance_report.md`, a compact report covering trends, best runs, model expectations, contributors, and caveats.
 
+Agent experiments and model-choice notes are documented in `docs/agent_experiments.md`.
+
 ## Next Step
 
 Use the v1 model pipeline as the ML base, then move to the RAG/evidence layer.

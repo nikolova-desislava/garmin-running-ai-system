@@ -58,7 +58,7 @@ mode_instructions = {
 }
 
 response = client.responses.create(
-    model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
+    model=os.getenv("OPENAI_MODEL", "gpt-6-astra"),
     instructions=(
         "You are a running and HYROX training analyst for one person. "
         "Use only the provided project context. Do not invent workouts, dates, metrics, goals, "
