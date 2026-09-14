@@ -17,10 +17,18 @@ if not api_key:
 
 client = OpenAI(api_key=api_key)
 
-question = " ".join(sys.argv[1:]).strip()
+args = sys.argv[1:]
+mode = "general"
+
+if "--mode" in args:
+    mode_index = args.index("--mode")
+    mode = args[mode_index + 1]
+    args = args[:mode_index] + args[mode_index + 2 :]
+
+question = " ".join(args).strip()
 
 if not question:
-    raise RuntimeError('Missing question. Example: python scripts/ask_agent.py "What were my best runs?"')
+    raise RuntimeError('Missing question. Example: python scripts/ask_agent.py --mode performance "What were my best runs?"')
 
 context_path = Path("artifacts/agent_context/agent_context.md")
 
@@ -28,6 +36,26 @@ if not context_path.exists():
     raise RuntimeError("Missing agent context. Run: python scripts/build_agent_context.py")
 
 context = context_path.read_text()
+
+mode_instructions = {
+    "performance": (
+        "This is a performance-analysis question. Prioritize Garmin-derived data, continuous-run trends, "
+        "PR/threshold flags, model predictions, residuals, and feature importances. "
+        "Explain whether claims come from actual data, the v1 model, or interpretation."
+    ),
+    "planning": (
+        "This is a planning question. Prioritize goals, constraints, preferences, recovery limits, "
+        "HYROX/running priorities, and evidence-backed planning rules. "
+        "Do not create an overly aggressive plan without naming the recovery tradeoff."
+    ),
+    "evidence": (
+        "This is an evidence question. Prioritize research and official-source context. "
+        "Mention source names or links when they are available in the context."
+    ),
+    "general": (
+        "This is a general question. Use the most relevant parts of the project context."
+    ),
+}
 
 response = client.responses.create(
     model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
@@ -40,9 +68,10 @@ response = client.responses.create(
         "Use the v1 ML model as one signal, not as absolute truth. "
         "For training advice, stay conservative and connect recommendations to the user's stated goals, constraints, "
         "and available evidence. Do not present medical, injury, or nutrition advice as diagnosis or treatment. "
-        "If the context does not contain enough information to answer, say what is missing and give the best limited answer."
+        "If the context does not contain enough information to answer, say what is missing and give the best limited answer. "
+        f"{mode_instructions.get(mode, mode_instructions['general'])}"
     ),
-    input=f"Project context:\n\n{context}\n\nQuestion:\n{question}",
+    input=f"Mode: {mode}\n\nProject context:\n\n{context}\n\nQuestion:\n{question}",
 )
 
 print(response.output_text)
