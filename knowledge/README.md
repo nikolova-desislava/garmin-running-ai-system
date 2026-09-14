@@ -10,6 +10,7 @@ Active files:
 - `planning_rules/model_usage.md`: how the v1 ML model should and should not be used.
 - `planning_rules/training_plan_rules.md`: planning boundaries and rule decisions.
 - `evidence_sources/sources.md`: external sources to later use for RAG.
+- `current_week/weekly_inputs.md`: editable current-week inputs for fixed sessions, recovery notes, and availability.
 
 Keep these separate so the agent can distinguish:
 
