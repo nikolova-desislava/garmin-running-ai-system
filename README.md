@@ -192,6 +192,16 @@ This writes `artifacts/reports/performance_report.md`, a compact markdown report
 
 In `performance` mode, `scripts/ask_agent.py` includes this report when it exists.
 
+Generate a draft weekly training plan with:
+
+```bash
+python scripts/generate_training_plan.py
+```
+
+This reads `knowledge/current_week/weekly_inputs.md`, uses the `Week start` date for the filename, and writes `artifacts/plans/training_plan_YYYY-MM-DD.md`.
+
+In `planning` mode, `scripts/ask_agent.py` includes the latest generated plan when one exists.
+
 Agent experiments and model-choice notes are documented in `docs/agent_experiments.md`.
 
 Ask the CLI agent with:

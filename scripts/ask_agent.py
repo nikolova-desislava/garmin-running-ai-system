@@ -95,6 +95,10 @@ else:
     report_path = Path("artifacts/reports/performance_report.md")
     if mode == "performance" and report_path.exists():
         context = context + "\n\n# Generated Performance Report\n\n" + report_path.read_text()
+    plan_paths = sorted(Path("artifacts/plans").glob("training_plan_*.md"))
+    if mode == "planning" and plan_paths:
+        latest_plan_path = plan_paths[-1]
+        context = context + f"\n\n# Current Generated Training Plan: {latest_plan_path}\n\n" + latest_plan_path.read_text()
 
 mode_instructions = {
     "performance": (

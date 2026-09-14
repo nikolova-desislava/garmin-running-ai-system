@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -18,8 +19,6 @@ CONTEXT_PATHS = [
     Path("artifacts/reports/performance_report.md"),
 ]
 
-OUTPUT = Path("artifacts/plans/training_plan_2026-09-14.md")
-
 
 load_dotenv()
 
@@ -29,6 +28,10 @@ if not api_key:
     raise RuntimeError("OPENAI_API_KEY is missing. Add it to .env or export it in your shell.")
 
 client = OpenAI(api_key=api_key)
+
+weekly_inputs = Path("knowledge/current_week/weekly_inputs.md").read_text()
+week_start = re.search(r"Week start:\s*(\d{4}-\d{2}-\d{2})", weekly_inputs).group(1)
+OUTPUT = Path(f"artifacts/plans/training_plan_{week_start}.md")
 
 context_parts = []
 
