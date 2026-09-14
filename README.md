@@ -188,7 +188,9 @@ Build the generated v1 performance report with:
 python scripts/explain_performance.py
 ```
 
-This writes `artifacts/agent_context/performance_report.md`, a compact report covering trends, best runs, model expectations, contributors, and caveats.
+This writes `artifacts/reports/performance_report.md`, a compact markdown report covering trends, best runs, other activities, model expectations, contributors, and caveats. Figures are saved under `artifacts/reports/figures/`.
+
+In `performance` mode, `scripts/ask_agent.py` includes this report when it exists.
 
 Agent experiments and model-choice notes are documented in `docs/agent_experiments.md`.
 

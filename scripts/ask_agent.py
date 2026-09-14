@@ -92,6 +92,9 @@ else:
         raise RuntimeError("Missing agent context. Run: python scripts/build_agent_context.py")
 
     context = context_path.read_text()
+    report_path = Path("artifacts/reports/performance_report.md")
+    if mode == "performance" and report_path.exists():
+        context = context + "\n\n# Generated Performance Report\n\n" + report_path.read_text()
 
 mode_instructions = {
     "performance": (

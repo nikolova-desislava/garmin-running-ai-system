@@ -1,19 +1,34 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 
+os.environ.setdefault("MPLCONFIGDIR", "/tmp/matplotlib")
+
+import matplotlib
 import pandas as pd
+import seaborn as sns
+
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 
 
 ARTIFACT_DIR = Path("artifacts/models/v1_running_performance")
 FEATURE_TABLE = Path("data/processed/running_features_table.csv")
-OUTPUT = Path("artifacts/agent_context/performance_report.md")
+ACTIVITIES_TABLE = Path("data/processed/activities_clean.csv")
+OUTPUT = Path("artifacts/reports/performance_report.md")
+FIGURE_DIR = Path("artifacts/reports/figures")
 
 
 def fmt(value: float) -> str:
     return "" if pd.isna(value) else f"{value:.3f}"
+
+
+def fmt_int(value: float) -> str:
+    return "" if pd.isna(value) else str(int(round(value)))
 
 
 def format_pace(value: float) -> str:
@@ -30,7 +45,9 @@ def format_pace(value: float) -> str:
 def markdown_table(df: pd.DataFrame) -> str:
     table = df.copy()
     for column in table.columns:
-        if "pace_min_per_km" in column:
+        if column in {"runs", "activities", "continuous", "interval_like"}:
+            table[column] = table[column].map(fmt_int)
+        elif "pace_min_per_km" in column:
             table[column] = table[column].map(format_pace)
         elif pd.api.types.is_float_dtype(table[column]):
             table[column] = table[column].map(fmt)
@@ -67,13 +84,19 @@ runs["start_time_local"] = pd.to_datetime(runs["start_time_local"], errors="coer
 continuous = runs[runs["is_continuous_model_candidate"]].copy().sort_values("start_time_local")
 continuous["month"] = continuous["start_time_local"].dt.to_period("M").astype(str)
 
+activities = pd.read_csv(ACTIVITIES_TABLE)
+activities = activities.copy()
+activities["start_time_local"] = pd.to_datetime(activities["start_time_local"], errors="coerce")
+activities["month"] = activities["start_time_local"].dt.to_period("M").astype(str)
+activities["duration_h"] = activities["duration_min"] / 60
+
 new_predictions_path = ARTIFACT_DIR / "new_activity_predictions.csv"
 new_predictions = pd.read_csv(new_predictions_path) if new_predictions_path.exists() else pd.DataFrame()
 if not new_predictions.empty:
     new_predictions["start_time_local"] = pd.to_datetime(new_predictions["start_time_local"], errors="coerce")
+    new_predictions["month"] = new_predictions["start_time_local"].dt.to_period("M").astype(str)
     new_continuous = new_predictions[new_predictions["run_type_fit"].eq("continuous")].copy()
     if not new_continuous.empty:
-        new_continuous["month"] = new_continuous["start_time_local"].dt.to_period("M").astype(str)
         trend_cols = [
             "activityId",
             "start_time_local",
@@ -92,6 +115,80 @@ continuous = continuous.sort_values("start_time_local").reset_index(drop=True)
 monthly_summary = (
     continuous.groupby("month")
     .apply(summarize_runs, include_groups=False)
+    .reset_index()
+    .tail(12)
+)
+
+run_type_summary = (
+    runs.assign(month=pd.to_datetime(runs["start_time_local"], errors="coerce").dt.to_period("M").astype(str))
+    [["activityId", "month", "run_type_fit"]]
+)
+if not new_predictions.empty:
+    new_run_types = new_predictions[["activityId", "month", "run_type_fit"]].copy()
+    run_type_summary = pd.concat([run_type_summary, new_run_types], ignore_index=True)
+
+run_type_summary = (
+    run_type_summary.groupby(["month", "run_type_fit"])
+    .size()
+    .unstack(fill_value=0)
+    .reset_index()
+    .tail(12)
+)
+
+activity_summary = (
+    activities.groupby("activityType", dropna=False)
+    .agg(
+        activities=("activityId", "count"),
+        total_duration_h=("duration_h", "sum"),
+        total_distance_km=("distance_km", "sum"),
+        avg_hr=("avgHr", "mean"),
+    )
+    .reset_index()
+    .sort_values(["total_duration_h", "activities"], ascending=False)
+)
+
+monthly_activity_mix = (
+    activities.groupby(["month", "activityType"], dropna=False)
+    .agg(activities=("activityId", "count"), total_duration_h=("duration_h", "sum"))
+    .reset_index()
+)
+
+monthly_activity_table = (
+    monthly_activity_mix.pivot_table(
+        index="month",
+        columns="activityType",
+        values="total_duration_h",
+        aggfunc="sum",
+        fill_value=0,
+    )
+    .reset_index()
+    .tail(12)
+)
+
+other_activity_mix = monthly_activity_mix[
+    ~monthly_activity_mix["activityType"].isin(["running", "treadmill_running", "walking"])
+].copy()
+
+monthly_other_activity_duration = (
+    other_activity_mix.pivot_table(
+        index="month",
+        columns="activityType",
+        values="total_duration_h",
+        aggfunc="sum",
+        fill_value=0,
+    )
+    .reset_index()
+    .tail(12)
+)
+
+monthly_other_activity_counts = (
+    other_activity_mix.pivot_table(
+        index="month",
+        columns="activityType",
+        values="activities",
+        aggfunc="sum",
+        fill_value=0,
+    )
     .reset_index()
     .tail(12)
 )
@@ -169,6 +266,95 @@ if not latest_feature_context.empty:
     latest_feature_context["abs_difference"] = latest_feature_context["difference"].abs()
     latest_feature_context = latest_feature_context.sort_values("abs_difference", ascending=False).drop(columns=["abs_difference"]).head(8)
 
+FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+sns.set_theme(style="whitegrid")
+
+monthly_plot = monthly_summary.copy()
+monthly_plot["month_date"] = pd.to_datetime(monthly_plot["month"] + "-01")
+
+plt.figure(figsize=(9, 4.5))
+sns.lineplot(data=monthly_plot, x="month_date", y="avg_score", marker="o")
+plt.title("Monthly Running Efficiency Score")
+plt.xlabel("")
+plt.ylabel("Average score")
+plt.xticks(rotation=30, ha="right")
+plt.tight_layout()
+plt.savefig(FIGURE_DIR / "monthly_running_score.png", dpi=160)
+plt.close()
+
+fig, ax1 = plt.subplots(figsize=(9, 4.5))
+ax2 = ax1.twinx()
+ax1.bar(monthly_plot["month_date"], monthly_plot["total_distance_km"], width=20, color="#4c78a8", alpha=0.75)
+ax2.plot(monthly_plot["month_date"], monthly_plot["runs"], color="#f58518", marker="o")
+ax1.set_title("Monthly Running Volume")
+ax1.set_xlabel("")
+ax1.set_ylabel("Total distance (km)")
+ax2.set_ylabel("Run count")
+ax1.tick_params(axis="x", rotation=30)
+fig.tight_layout()
+fig.savefig(FIGURE_DIR / "monthly_running_volume.png", dpi=160)
+plt.close(fig)
+
+run_type_plot = run_type_summary.set_index("month")
+ax = run_type_plot.plot(kind="bar", stacked=False, figsize=(9, 4.5), color=["#4c78a8", "#e45756"])
+ax.set_title("Monthly Run Count By Type")
+ax.set_xlabel("")
+ax.set_ylabel("Runs")
+ax.set_xticklabels(run_type_plot.index.tolist(), rotation=30, ha="right")
+plt.tight_layout()
+plt.savefig(FIGURE_DIR / "monthly_run_type_counts.png", dpi=160)
+plt.close()
+
+trend = continuous.copy()
+trend["pace_display"] = trend["pace_min_per_km"]
+fig, axes = plt.subplots(2, 1, figsize=(9, 6), sharex=True)
+sns.lineplot(data=trend, x="start_time_local", y="pace_min_per_km", marker="o", ax=axes[0])
+axes[0].invert_yaxis()
+axes[0].set_title("Continuous Run Pace Over Time")
+axes[0].set_xlabel("")
+axes[0].set_ylabel("Pace (min/km)")
+sns.lineplot(data=trend, x="start_time_local", y="avgHr", marker="o", ax=axes[1], color="#e45756")
+axes[1].set_title("Continuous Run Average Heart Rate Over Time")
+axes[1].set_xlabel("")
+axes[1].set_ylabel("Average HR")
+plt.xticks(rotation=30, ha="right")
+fig.tight_layout()
+fig.savefig(FIGURE_DIR / "pace_hr_over_time.png", dpi=160)
+plt.close(fig)
+
+activity_plot = monthly_activity_mix.copy()
+top_activity_types = activity_summary.head(6)["activityType"].tolist()
+activity_plot["activity_group"] = activity_plot["activityType"].where(
+    activity_plot["activityType"].isin(top_activity_types), "other"
+)
+activity_pivot = activity_plot.pivot_table(
+    index="month",
+    columns="activity_group",
+    values="total_duration_h",
+    aggfunc="sum",
+    fill_value=0,
+).tail(12)
+ax = activity_pivot.plot(kind="bar", stacked=True, figsize=(10, 5), colormap="tab20")
+ax.set_title("Monthly Activity Mix By Duration")
+ax.set_xlabel("")
+ax.set_ylabel("Duration (hours)")
+ax.set_xticklabels(activity_pivot.index.tolist(), rotation=30, ha="right")
+plt.legend(title="Activity type", bbox_to_anchor=(1.02, 1), loc="upper left")
+plt.tight_layout()
+plt.savefig(FIGURE_DIR / "monthly_activity_mix.png", dpi=160)
+plt.close()
+
+other_activity_plot = monthly_other_activity_duration.set_index("month")
+ax = other_activity_plot.plot(kind="bar", stacked=True, figsize=(10, 5), colormap="tab20")
+ax.set_title("Monthly Other Sport Activity Duration")
+ax.set_xlabel("")
+ax.set_ylabel("Duration (hours)")
+ax.set_xticklabels(other_activity_plot.index.tolist(), rotation=30, ha="right")
+plt.legend(title="Activity type", bbox_to_anchor=(1.02, 1), loc="upper left")
+plt.tight_layout()
+plt.savefig(FIGURE_DIR / "monthly_other_activity_duration.png", dpi=160)
+plt.close()
+
 test_metrics = metrics["test_metrics"]
 lines = [
     "# V1 Performance Report",
@@ -188,11 +374,25 @@ lines = [
     "",
     "Monthly summaries use continuous runs only. Score means `distance_weighted_efficiency`, which favors longer efficient runs relative to average heart rate.",
     "",
+    "![Monthly running efficiency score](figures/monthly_running_score.png)",
+    "",
     markdown_table(monthly_summary),
     "",
     "### Recent 6-Month Split",
     "",
     markdown_table(recent_split),
+    "",
+    "### Running Volume",
+    "",
+    "![Monthly running volume](figures/monthly_running_volume.png)",
+    "",
+    "![Monthly run count by type](figures/monthly_run_type_counts.png)",
+    "",
+    markdown_table(run_type_summary),
+    "",
+    "### Pace And Heart Rate Trend",
+    "",
+    "![Continuous run pace and heart rate over time](figures/pace_hr_over_time.png)",
     "",
     "## Best Runs",
     "",
@@ -207,6 +407,32 @@ lines = [
     "### Strong Threshold Runs Without Selected PR",
     "",
     markdown_table(threshold_runs),
+    "",
+    "## Other Activities",
+    "",
+    "These summaries use the Garmin activity export, so manually added new FIT files may not appear here until they are part of a fuller export.",
+    "",
+    "### Monthly Other Sport Activity Duration",
+    "",
+    "This excludes running, treadmill running, and walking so strength, dance, tennis, cycling, HIIT, and similar activities are easier to inspect.",
+    "",
+    "![Monthly other sport activity duration](figures/monthly_other_activity_duration.png)",
+    "",
+    markdown_table(monthly_other_activity_duration),
+    "",
+    "### Monthly Other Sport Activity Counts",
+    "",
+    markdown_table(monthly_other_activity_counts),
+    "",
+    "### Overall Activity Mix By Duration",
+    "",
+    "![Monthly activity mix by duration](figures/monthly_activity_mix.png)",
+    "",
+    markdown_table(activity_summary.head(12)),
+    "",
+    "### Monthly All-Activity Duration",
+    "",
+    markdown_table(monthly_activity_table),
     "",
     "## Model Expectation",
     "",
