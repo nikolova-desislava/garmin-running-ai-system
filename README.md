@@ -48,6 +48,21 @@ Script order:
    - Uses continuous runs, base training/load features only, and a random forest model.
    - Saves generated artifacts under `artifacts/models/v1_running_performance/`.
 
+## Reusable Python Layer
+
+The `garmin_training/` package contains callable logic that scripts, notebooks, tests, and a future frontend can reuse:
+
+- `garmin_training.agent.ask_agent(question, mode)`
+  - Builds the right context for performance, planning, evidence, or general questions and calls the OpenAI API.
+- `garmin_training.planning.generate_training_plan()`
+  - Reads current-week inputs, personal context, planning rules, evidence notes, and the latest report to draft a weekly plan.
+- `garmin_training.planning.revise_training_plan(feedback)`
+  - Revises the latest weekly plan using the same planning context plus user feedback.
+- `garmin_training.reports.generate_performance_report()`
+  - Builds the markdown performance report and report figures from processed tables and v1 model artifacts.
+
+The files in `scripts/` are command-line entry points. Some are thin wrappers around `garmin_training/`; the ingestion, feature, and model-training scripts remain standalone pipeline stages until they are worth refactoring into the package.
+
 ## Notebook Reading Order
 
 Notebooks are analysis history and reporting aids. They are not required to run the pipeline.
