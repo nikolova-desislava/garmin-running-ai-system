@@ -109,6 +109,10 @@ Notebooks are analysis history and reporting aids. They are not required to run 
   - Tests compact prior activity features for strength, dance, other sports, and 48-hour Garmin training-effect load.
   - Finds only a very small RMSE improvement from 7-day sport counts, so the full candidate set is not promoted to v1.
 
+- `notebooks/10_pre_run_recovery_feature_experiment.ipynb`
+  - Tests pre-run sleep/recovery features using only daily rows whose sleep ended before the run start.
+  - Finds only a tiny RMSE improvement from a 3-sleep score average, so recovery features are not promoted to v1.
+
 ## Current Modeling Target
 
 The best current target is:

@@ -45,3 +45,45 @@ Keep prior sport counts as a promising idea to revisit with stronger temporal ba
 - `prior_7d_other_sport_count`
 
 Before productionizing, move prior-activity feature generation into the pipeline and add tests that verify the windows are prior-only.
+
+## 2026-09-16: Pre-Run Recovery Features
+
+Notebook: `notebooks/10_pre_run_recovery_feature_experiment.ipynb`
+
+Purpose: test whether a compact set of pre-run sleep/recovery features improves the v1 continuous-run model without using full-day or end-of-day fields.
+
+Timing rule:
+
+Daily recovery rows are eligible only when their `sleep_end_gmt` is before the run's Garmin `start_time_gmt`. This is meant to avoid using sleep/recovery records that were not available before the run.
+
+Candidate features tested:
+
+- `pre_run_sleep_score`
+- `pre_run_body_battery_sleepend`
+- `pre_run_resting_hr`
+- `pre_run_hrv`
+- `pre_run_3sleep_score_avg`
+
+Feature groups compared:
+
+- base v1 feature set
+- base + latest pre-run sleep score
+- base + 3-sleep pre-run sleep-score average
+- base + both sleep-score features
+- base + four pre-run recovery features
+- base + all recovery candidates
+
+Result:
+
+- `base_plus_3sleep_score_avg` had the best RMSE (`0.270` vs base `0.270`), but the improvement was tiny and MAE was slightly worse than base.
+- Latest pre-run sleep score was slightly worse than base.
+- The four-feature recovery set worsened performance.
+- The full recovery candidate set worsened performance further.
+- `pre_run_3sleep_score_avg` had near-zero permutation importance in the best group.
+- HRV had meaningful missingness.
+
+Decision:
+
+Do not add these recovery features to the production v1 model yet.
+
+Keep the pre-run 3-sleep average as a weak idea to revisit only with stronger temporal backtesting or a different target. If these features are revisited, keep the sleep-end-before-run timing rule and add pipeline tests for that constraint.
