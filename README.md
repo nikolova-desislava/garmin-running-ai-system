@@ -105,6 +105,10 @@ Notebooks are analysis history and reporting aids. They are not required to run 
   - Tests whether sleep/wellness feature groups improve ridge, elastic net, and random forest.
   - Compares feature-group deltas against a base training-only feature set and reports permutation importances.
 
+- `notebooks/09_recent_activity_load_feature_experiment.ipynb`
+  - Tests compact prior activity features for strength, dance, other sports, and 48-hour Garmin training-effect load.
+  - Finds only a very small RMSE improvement from 7-day sport counts, so the full candidate set is not promoted to v1.
+
 ## Current Modeling Target
 
 The best current target is:
