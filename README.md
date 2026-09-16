@@ -14,6 +14,14 @@ One command:
 python scripts/run_pipeline.py
 ```
 
+After regenerating pipeline outputs, run the data-contract tests:
+
+```bash
+pytest
+```
+
+The tests check processed-table contracts, join integrity, run classification consistency, prior-only feature behavior, model artifacts, and report artifacts. See `docs/testing.md` for details.
+
 Script order:
 
 1. `scripts/build_clean_tables.py`

@@ -1,0 +1,69 @@
+# Testing
+
+This project uses tests mostly as pipeline and data-contract checks. The goal is not to freeze exact row counts, exact model scores, or exact report text. Garmin exports will grow over time, so the tests focus on invariants that should remain true as the dataset changes.
+
+Run the tests from the repository root:
+
+```bash
+pytest
+```
+
+If `pytest` is not installed in the active environment:
+
+```bash
+pip install -r requirements.txt
+```
+
+## Test Layers
+
+### Processed Data Contracts
+
+`tests/test_processed_data_contracts.py`
+
+Checks that the core processed CSV files exist, are non-empty, and expose required columns. It also verifies one-row-per-activity tables have unique `activityId` values, basic run fields are plausible, and boolean contract columns remain boolean-like.
+
+These tests catch common pipeline breakages such as missing outputs, renamed columns, broken unit conversions, invalid dates, duplicated joins, and impossible run values.
+
+### Join And Classification Contracts
+
+`tests/test_join_and_classification_contracts.py`
+
+Checks that FIT classification covers all cleaned runs, modeling/features tables preserve the cleaned run set, and `run_type_fit` is consistent with interval/continuous flags.
+
+These tests protect the boundary between raw cleaned runs, FIT-derived classification, and model-facing tables.
+
+### Feature Contracts
+
+`tests/test_feature_contracts.py`
+
+Checks that derived efficiency features match their documented formulas, feature values are finite/plausible, and selected rolling features can be recomputed using only earlier runs. It also checks the v1 model feature list against a denylist of current-run, target-derived, or clearly post-workout fields.
+
+These tests are not a full leakage proof, but they catch obvious future-data and target-leakage mistakes.
+
+### Model Artifact Contracts
+
+`tests/test_model_artifact_contracts.py`
+
+Checks that the v1 model artifacts exist, `metrics.json` has the expected shape, feature importance matches the saved model feature list, test predictions line up with the chronological holdout split, and saved row counts match processed data.
+
+These tests do not require exact metrics. They verify that the model output is structurally valid and still evaluated chronologically.
+
+### Report Artifact Contracts
+
+`tests/test_report_artifact_contracts.py`
+
+Checks that the generated performance report exists, contains expected high-level sections, and that expected figure files exist as non-empty PNGs.
+
+This is a smoke test for report generation, not a visual design approval test.
+
+## When To Update Tests
+
+Update tests when a project contract intentionally changes, such as:
+
+- adding or renaming model-facing columns
+- changing run classification labels
+- changing the v1 target
+- changing the model split strategy
+- adding/removing required report figures
+
+Do not update tests just because a new Garmin export changes row counts, dates, model metrics, or report values. Those are expected to evolve.
