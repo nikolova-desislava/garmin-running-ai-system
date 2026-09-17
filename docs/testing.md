@@ -56,6 +56,14 @@ Checks that the generated performance report exists, contains expected high-leve
 
 This is a smoke test for report generation, not a visual design approval test.
 
+### Weather Context Contracts
+
+`tests/test_weather_context.py`
+
+Checks that weather enrichment groups runs by location, combines weather and air-quality responses, and joins hourly context back to runs by local start hour.
+
+These tests mock Open-Meteo responses, so they validate pipeline logic without requiring network access.
+
 ## When To Update Tests
 
 Update tests when a project contract intentionally changes, such as:

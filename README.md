@@ -14,6 +14,13 @@ One command:
 python scripts/run_pipeline.py
 ```
 
+The main pipeline is offline by default. To also refresh historical weather and
+air-quality context from Open-Meteo, run:
+
+```bash
+python scripts/run_pipeline.py --with-weather
+```
+
 After regenerating pipeline outputs, run the data-contract tests:
 
 ```bash
@@ -56,6 +63,15 @@ Script order:
    - Uses continuous runs, base training/load features only, and a random forest model.
    - Saves generated artifacts under `artifacts/models/v1_running_performance/`.
 
+Optional weather step:
+
+- `scripts/enrich_run_weather_context.py`
+  - Reads GPS runs from `data/processed/running_model_table.csv`.
+  - Fetches hourly historical weather and air quality from Open-Meteo.
+  - Joins context by location group and local start hour.
+  - Output: `data/processed/run_weather_context.csv`.
+  - This file is generated and ignored with the rest of `data/`.
+
 ## Reusable Python Layer
 
 The `garmin_training/` package contains callable logic that scripts, notebooks, tests, and a future frontend can reuse:
@@ -68,6 +84,8 @@ The `garmin_training/` package contains callable logic that scripts, notebooks, 
   - Revises the latest weekly plan using the same planning context plus user feedback.
 - `garmin_training.reports.generate_performance_report()`
   - Builds the markdown performance report and report figures from processed tables and v1 model artifacts.
+- `garmin_training.weather.build_run_weather_context()`
+  - Enriches GPS runs with Open-Meteo hourly weather and air-quality context.
 
 The files in `scripts/` are command-line entry points. Some are thin wrappers around `garmin_training/`; the ingestion, feature, and model-training scripts remain standalone pipeline stages until they are worth refactoring into the package.
 
