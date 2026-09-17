@@ -213,6 +213,8 @@ Variants:
 
 | Variant | Use when | Structure |
 | --- | --- | --- |
+| 400 m repeats | Use for faster running, leg turnover, and 5k support without long sustained reps. | 6-10 x 400 m with walking/jog recovery. |
+| 800 m repeats | Use as a bridge between short speed work and 1 km HYROX/10k-style repeats. | 4-6 x 800 m with walking/jog recovery. |
 | 1 km repeats | Most HYROX-specific interval option because HYROX uses repeated 1 km runs. | 3-5 x 1 km with walking/jog recovery. |
 | Pyramid intervals | Use for variety and different rep lengths. | Shorter-to-longer-to-shorter reps with recoveries. |
 

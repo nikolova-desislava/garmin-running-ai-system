@@ -19,6 +19,7 @@ CONTEXT_PATHS = [
     Path("knowledge/evidence_sources/sources.md"),
     Path("knowledge/evidence_sources/extracted/README.md"),
     Path("knowledge/workout_library/running_workouts.md"),
+    Path("knowledge/workout_library/running_workouts.yaml"),
     Path("artifacts/reports/performance_report.md"),
 ]
 

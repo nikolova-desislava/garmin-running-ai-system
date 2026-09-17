@@ -11,3 +11,4 @@ joblib
 openai
 python-dotenv
 pytest
+PyYAML

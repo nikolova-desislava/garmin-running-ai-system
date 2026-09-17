@@ -1,0 +1,331 @@
+version: 1
+generated: "2026-09-17"
+library: running_workouts
+description: Reusable running workout templates for HYROX-first planning.
+design_notes:
+  - Keep a small number of top-level workout types.
+  - Use variants inside each workout type for diversity.
+  - Prefer effort-based guidance unless current fitness, route, weather, and recovery make pace targets reliable.
+evidence_inputs:
+  - knowledge/evidence_sources/extracted/running_training.md
+  - knowledge/evidence_sources/extracted/hyrox_hybrid_training.md
+  - knowledge/evidence_sources/extracted/concurrent_training.md
+  - knowledge/evidence_sources/runna_hyrox_plan_benchmark.md
+  - knowledge/planning_rules/evidence_based_training_rules.md
+
+intensity_guide:
+  easy: Conversational, controlled, should not require mental effort to hold.
+  moderate: Noticeably working but controlled and sustainable.
+  comfortably_hard: Tempo or threshold-style effort; hard but not a race.
+  hard: Interval effort; requires focus and recovery afterward.
+
+workouts:
+  - id: easy_run
+    name: Easy Run
+    category: easy
+    purpose:
+      - Build aerobic base.
+      - Add running frequency without heavy fatigue.
+      - Support recovery between hard lower-body sessions.
+    default_structure:
+      - Optional 5 min walk or dynamic warm-up.
+      - 20-45 min easy conversational running.
+      - Optional 5 min walk or cool-down.
+    intensity_target:
+      labels: [easy]
+      guidance:
+        - Conversational effort.
+        - No faster than comfortable breathing allows.
+    duration_range_min: [15, 45]
+    distance_range_km: null
+    lower_body_load: low_to_medium
+    variants:
+      - id: standard_easy
+        name: Standard easy
+        use_when: Normal aerobic day.
+        structure: 25-45 min easy.
+      - id: short_recovery_easy
+        name: Short recovery easy
+        use_when: Legs are tired, but light movement is useful.
+        structure: 15-25 min very easy or run/walk.
+    use_when:
+      - The week needs an aerobic run but already has strength, HYROX, or dance stress.
+      - The user is building consistency.
+      - Weather or recovery does not support hard work.
+    avoid_when:
+      - Pain, altered movement, or unusually heavy legs appear.
+      - AQI or heat makes outdoor running a poor choice.
+    progression_options:
+      - Add 5-10 min over time.
+      - Move from short recovery easy to standard easy.
+      - Progress duration before intensity.
+    evidence_basis:
+      - running_training.md
+      - evidence_based_training_rules.md
+
+  - id: long_run
+    name: Long Run
+    category: long
+    purpose:
+      - Build endurance and fatigue resistance.
+      - Support HYROX repeated running capacity.
+      - Prepare gradually for later 10k and half-marathon goals.
+    default_structure:
+      - Easy start.
+      - Main continuous run.
+      - Optional easy cool-down or walk.
+    intensity_target:
+      labels: [easy, moderate]
+      guidance:
+        - Easy for the easy variant.
+        - Easy to moderate for the progressive variant.
+    duration_range_min: [35, 90]
+    distance_range_km: null
+    lower_body_load: medium_to_high
+    variants:
+      - id: easy_long
+        name: Easy long run
+        use_when: Default long-run option, especially during high strength, HYROX, or dance weeks.
+        structure: Continuous easy conversational run.
+      - id: progressive_long
+        name: Progressive long run
+        use_when: Use occasionally when recovery is good and the goal is finishing stronger.
+        structure: Start easy, finish moderate; final section controlled, not race effort.
+    use_when:
+      - The week needs endurance development.
+      - Running frequency is stable enough.
+      - There is enough space from heavy lower-body strength and hard intervals.
+    avoid_when:
+      - The week already has too much lower-body load.
+      - Dance, HYROX, or strength created unexpected soreness.
+      - Recent long-run distance already increased sharply.
+      - Heat or AQI makes long outdoor exposure undesirable.
+    progression_options:
+      - Increase distance gradually.
+      - Use build/reduce waves, for example 2-3 build weeks then a reduced week.
+      - Use the progressive variant occasionally, not every week.
+    evidence_basis:
+      - running_training.md
+      - runna_hyrox_plan_benchmark.md
+      - evidence_based_training_rules.md
+
+  - id: tempo_run
+    name: Tempo Run
+    category: tempo
+    purpose:
+      - Improve stamina and ability to sustain faster running.
+      - Support HYROX running under fatigue.
+      - Support 10k-style endurance and later half-marathon development.
+    default_structure:
+      - Warm-up.
+      - Controlled tempo or progression segment.
+      - Cool-down.
+    intensity_target:
+      labels: [moderate, comfortably_hard]
+      guidance:
+        - Controlled effort.
+        - Should not feel like all-out intervals.
+    duration_range_min: [30, 60]
+    distance_range_km: null
+    lower_body_load: medium_to_high
+    variants:
+      - id: progressive_tempo
+        name: Progressive tempo
+        use_when: Good for controlled effort and pacing discipline.
+        structure: Start comfortable, gradually increase to moderate or comfortably hard.
+      - id: tempo_intervals
+        name: Tempo intervals
+        use_when: Good when continuous tempo feels too demanding.
+        structure: Repeated tempo blocks with short easy recoveries.
+    use_when:
+      - The goal is HYROX stamina or 10k endurance.
+      - The user needs a quality run but full interval intensity is too much.
+      - The planner wants a hard-ish run with less sharpness than fast intervals.
+    avoid_when:
+      - The user is too tired to control pace.
+      - The week already includes hard HYROX running.
+      - It would create 3+ consecutive lower-body hard days.
+    progression_options:
+      - Extend total tempo time.
+      - Add one more tempo block.
+      - Reduce recovery between tempo intervals.
+      - Keep effort controlled before making it faster.
+    evidence_basis:
+      - running_training.md
+      - runna_hyrox_plan_benchmark.md
+      - evidence_based_training_rules.md
+
+  - id: intervals
+    name: Intervals
+    category: interval
+    purpose:
+      - Improve 5k speed, VO2-related fitness, pacing, and running economy.
+      - Practice faster running with recoveries.
+      - Build confidence around repeated HYROX-style 1 km running.
+    default_structure:
+      - Warm-up.
+      - Repeated hard efforts with recovery.
+      - Cool-down.
+    intensity_target:
+      labels: [hard]
+      guidance:
+        - Hard but controlled.
+        - Faster than tempo.
+        - Not all-out sprinting.
+    duration_range_min: [35, 60]
+    distance_range_km: null
+    lower_body_load: high
+    variants:
+      - id: four_hundred_m_repeats
+        name: 400 m repeats
+        use_when: Use for faster running, leg turnover, and 5k support without long sustained reps.
+        structure: 6-10 x 400 m with walking or jogging recovery.
+      - id: eight_hundred_m_repeats
+        name: 800 m repeats
+        use_when: Use as a bridge between short speed work and 1 km HYROX/10k-style repeats.
+        structure: 4-6 x 800 m with walking or jogging recovery.
+      - id: one_k_repeats
+        name: 1 km repeats
+        use_when: Most HYROX-specific interval option because HYROX uses repeated 1 km runs.
+        structure: 3-5 x 1 km with walking or jogging recovery.
+      - id: pyramid_intervals
+        name: Pyramid intervals
+        use_when: Use for variety and different rep lengths.
+        structure: Shorter-to-longer-to-shorter reps with recoveries.
+    use_when:
+      - Legs are fresh enough.
+      - The week needs one clear hard run.
+      - There is enough recovery before and after heavy lower-body strength, HYROX, or demanding dance.
+    avoid_when:
+      - Within 24 hours after heavy lower-body strength if avoidable.
+      - AQI or heat is poor.
+      - Recent dance, HYROX, or strength created calf, ankle, knee, or hip soreness.
+      - The week already includes hard HYROX running.
+    progression_options:
+      - Add one repeat.
+      - Slightly increase pace only after completing the same structure well.
+      - Increase total interval volume before making the workout much faster.
+      - Use deload weeks with fewer reps or shorter total distance.
+    evidence_basis:
+      - running_training.md
+      - runna_hyrox_plan_benchmark.md
+      - evidence_based_training_rules.md
+
+  - id: hyrox_compromised_run
+    name: HYROX Compromised Run
+    category: hyrox
+    purpose:
+      - Practice running while locally fatigued.
+      - Connect running to station work.
+      - Build HYROX-specific endurance without separating running and stations completely.
+    default_structure:
+      - Warm-up.
+      - Repeated run plus station blocks.
+      - Cool-down.
+    intensity_target:
+      labels: [moderate, hard]
+      guidance:
+        - Moderate to hard.
+        - Race-specific only when the week is designed for high HYROX load.
+    duration_range_min: [35, 70]
+    distance_range_km: null
+    lower_body_load: high
+    variants:
+      - id: run_station_repeats
+        name: Run-station repeats
+        use_when: Basic HYROX-specific workout.
+        structure: Repeat controlled run segment plus one station-style movement.
+      - id: station_sandwich
+        name: Station sandwich
+        use_when: Good when equipment or time is limited.
+        structure: Run, short station block, run, short station block, run.
+    movement_options:
+      - farmer carry
+      - reverse lunges or walking lunges
+      - wall-ball substitute
+      - sled substitute where available
+      - ski or row erg where available
+      - burpee broad jump progression only when appropriate
+    use_when:
+      - HYROX is the primary weekly focus.
+      - The planner wants one hard mixed session instead of a separate interval run.
+      - Gym or equipment access supports station work.
+    avoid_when:
+      - The same week already has hard intervals plus heavy lower-body strength.
+      - Legs are sore or dance load is high.
+      - The user needs a pure running-quality week.
+      - Weather or AQI makes hard outdoor running risky and no indoor option exists.
+    progression_options:
+      - Add one round.
+      - Increase run distance per round.
+      - Increase station volume slightly.
+      - Reduce rest.
+      - Keep one variable changing at a time.
+    evidence_basis:
+      - hyrox_hybrid_training.md
+      - concurrent_training.md
+      - evidence_based_training_rules.md
+
+  - id: optional_run_addons
+    name: Optional Run Add-ons
+    category: addon
+    purpose:
+      - Add small supporting work without creating a separate workout.
+      - Support mobility, resilience, warm-up quality, and future speed development.
+    default_structure:
+      - Keep add-ons short.
+      - Attach them to easy runs, warm-ups, or strength sessions.
+    intensity_target:
+      labels: [easy]
+      guidance:
+        - Easy to low intensity.
+        - Should not become a workout by itself.
+    duration_range_min: [5, 10]
+    distance_range_km: null
+    lower_body_load: low
+    variants:
+      - id: short_prehab_addon
+        name: Short prehab add-on
+        use_when: Most weeks.
+        structure: 5-10 min feet, ankles, calves, or hips after easy run or before strength.
+      - id: mobility_addon
+        name: Mobility add-on
+        use_when: Stiffness is limiting movement quality.
+        structure: 5-10 min dynamic mobility before or after easy running.
+    deferred_variants:
+      - strides after easy run
+      - running drills
+      - hill sprints
+    use_when:
+      - The workout needs a small resilience or mobility component.
+      - The user wants more frequent work without another gym trip.
+    avoid_when:
+      - The add-on starts becoming a workout by itself.
+      - Calves, ankles, or feet are sore.
+    progression_options:
+      - Add frequency before volume.
+      - Keep add-ons short.
+    evidence_basis:
+      - injury_prevention_prehab.md
+      - evidence_based_training_rules.md
+
+selection_rules:
+  three_run_week_default:
+    - one easy run
+    - one quality run
+    - one long run
+  quality_run_selection:
+    - Choose intervals when the week needs speed or 5k stimulus and legs are fresh.
+    - Choose tempo_run when the week needs controlled HYROX stamina or recovery is not ideal for sharper intervals.
+    - Choose hyrox_compromised_run when HYROX specificity is the priority, and count it as the hard run.
+  long_run_selection:
+    - Choose easy_long by default.
+    - Choose progressive_long only when recovery is good and the week does not already have too much lower-body intensity.
+  addon_selection:
+    - Use prehab and mobility add-ons frequently but keep them short.
+    - Do not introduce strides or hills until the user explicitly wants them.
+  deload_selection:
+    - Reduce long-run distance or duration.
+    - Reduce interval reps.
+    - Swap intervals for tempo or easy running.
+    - Keep easy run and prehab if recovery benefits from movement.
