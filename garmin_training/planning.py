@@ -18,6 +18,7 @@ CONTEXT_PATHS = [
     Path("knowledge/planning_rules/evidence_based_training_rules.md"),
     Path("knowledge/evidence_sources/sources.md"),
     Path("knowledge/evidence_sources/extracted/README.md"),
+    Path("knowledge/workout_library/running_workouts.md"),
     Path("artifacts/reports/performance_report.md"),
 ]
 

@@ -16,6 +16,7 @@ def test_planning_context_includes_evidence_based_rules() -> None:
 
     assert "knowledge/planning_rules/evidence_based_training_rules.md" in context_path_strings
     assert "knowledge/evidence_sources/extracted/README.md" in context_path_strings
+    assert "knowledge/workout_library/running_workouts.md" in context_path_strings
 
 
 def test_load_planning_context_contains_current_rules() -> None:
@@ -24,6 +25,8 @@ def test_load_planning_context_contains_current_rules() -> None:
     assert "Evidence-Based Training Rules" in context
     assert "Current User Priority Stack" in context
     assert "HYROX performance" in context
+    assert "Running Workout Library V1" in context
+    assert "Workout Type: Intervals" in context
 
 
 def test_plan_output_schema_has_required_sections() -> None:
