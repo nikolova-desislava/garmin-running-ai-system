@@ -1,0 +1,40 @@
+from __future__ import annotations
+
+"""Contracts for the planning prompt and output schema."""
+
+from garmin_training.planning import (
+    CONTEXT_PATHS,
+    PLAN_OUTPUT_SCHEMA,
+    PLAN_REQUIRED_SECTIONS,
+    PLANNER_INSTRUCTIONS,
+    load_planning_context,
+)
+
+
+def test_planning_context_includes_evidence_based_rules() -> None:
+    context_path_strings = {str(path) for path in CONTEXT_PATHS}
+
+    assert "knowledge/planning_rules/evidence_based_training_rules.md" in context_path_strings
+    assert "knowledge/evidence_sources/extracted/README.md" in context_path_strings
+
+
+def test_load_planning_context_contains_current_rules() -> None:
+    context = load_planning_context()
+
+    assert "Evidence-Based Training Rules" in context
+    assert "Current User Priority Stack" in context
+    assert "HYROX performance" in context
+
+
+def test_plan_output_schema_has_required_sections() -> None:
+    for section in PLAN_REQUIRED_SECTIONS:
+        assert section in PLAN_OUTPUT_SCHEMA
+
+    assert "| Day | Session | Type | Intensity | Duration | Notes |" in PLAN_OUTPUT_SCHEMA
+    assert "Evidence/rule basis:" in PLAN_OUTPUT_SCHEMA
+
+
+def test_planner_instructions_require_schema_and_evidence_basis() -> None:
+    assert "markdown schema" in PLANNER_INSTRUCTIONS
+    assert "Evidence/rule basis" in PLANNER_INSTRUCTIONS
+    assert "Do not invent fixed calendar events" in PLANNER_INSTRUCTIONS

@@ -64,6 +64,14 @@ Checks that weather enrichment groups runs by location, combines weather and air
 
 These tests mock Open-Meteo responses, so they validate pipeline logic without requiring network access.
 
+### Planning Contracts
+
+`tests/test_planning_contracts.py`
+
+Checks that the planner prompt includes the evidence-based rules and extracted evidence index, and that the required weekly-plan markdown schema stays present.
+
+These tests do not call the OpenAI API. They protect the planning context and output contract.
+
 ## When To Update Tests
 
 Update tests when a project contract intentionally changes, such as:

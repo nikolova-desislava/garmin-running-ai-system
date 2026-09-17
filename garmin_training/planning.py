@@ -15,14 +15,88 @@ CONTEXT_PATHS = [
     Path("knowledge/personal_profile/constraints.md"),
     Path("knowledge/planning_rules/model_usage.md"),
     Path("knowledge/planning_rules/training_plan_rules.md"),
+    Path("knowledge/planning_rules/evidence_based_training_rules.md"),
     Path("knowledge/evidence_sources/sources.md"),
+    Path("knowledge/evidence_sources/extracted/README.md"),
     Path("artifacts/reports/performance_report.md"),
 ]
+
+PLAN_REQUIRED_SECTIONS = [
+    "# Weekly Training Plan",
+    "## Summary",
+    "## Weekly Schedule",
+    "## Session Details",
+    "## Load Check",
+    "## Risk Flags",
+    "## Adjustments",
+    "## Rationale",
+]
+
+PLAN_OUTPUT_SCHEMA = """# Weekly Training Plan
+
+## Summary
+- Focus:
+- Main risk:
+- Weekly structure:
+
+## Weekly Schedule
+
+| Day | Session | Type | Intensity | Duration | Notes |
+| --- | --- | --- | --- | --- | --- |
+
+## Session Details
+
+### Monday
+- Session:
+- Purpose:
+- Main exercises / run format:
+- Keep easy if:
+- Evidence/rule basis:
+
+Repeat the same subsection shape for every day in the week.
+
+## Load Check
+- Hard lower-body sessions:
+- Runs:
+- Strength/HYROX:
+- Dance:
+- Prehab/plyos:
+- Recovery days:
+
+## Risk Flags
+- Too many hard days:
+- Strength too close to intervals:
+- Dance load:
+- Weather/AQI:
+- Recovery:
+
+## Adjustments
+- If tired:
+- If legs are sore:
+- If AQI/heat is bad:
+- If short on time:
+
+## Rationale
+Short explanation of why the week is structured this way.
+"""
+
+
+PLANNER_INSTRUCTIONS = (
+    "You are a conservative running, HYROX, strength, and dance training planner. "
+    "Create a practical weekly plan using only the provided context. "
+    "Respect completed workouts, fixed sessions, recovery notes, goals, preferences, evidence-based rules, and planning rules. "
+    "Do not invent fixed calendar events. Do not prescribe medical treatment. "
+    "If information is missing, make a reasonable conservative assumption and mention it briefly. "
+    "Output must follow the provided markdown schema exactly, keeping all required section headings. "
+    "Use the Evidence/rule basis lines to cite rule files or evidence-note topics, not raw unsupported advice."
+)
 
 
 def load_planning_context() -> str:
     context_parts = []
     for path in CONTEXT_PATHS:
+        if not path.exists():
+            continue
         text = path.read_text()
         context_parts.append(f"# {path}\n\n{text}")
     return "\n\n".join(context_parts)
@@ -48,18 +122,13 @@ def generate_training_plan() -> Path:
 
     response = openai_client().responses.create(
         model=os.getenv("OPENAI_MODEL", "gpt-6-astra"),
-        instructions=(
-            "You are a conservative running, HYROX, strength, and dance training planner. "
-            "Create a practical weekly plan using only the provided context. "
-            "Respect completed workouts, fixed sessions, recovery notes, goals, preferences, and planning rules. "
-            "Do not invent fixed calendar events. Do not prescribe medical treatment. "
-            "If information is missing, make a reasonable conservative assumption and mention it briefly."
-        ),
+        instructions=PLANNER_INSTRUCTIONS,
         input=(
             f"Planning context:\n\n{planning_context}\n\n"
+            f"Required output schema:\n\n{PLAN_OUTPUT_SCHEMA}\n\n"
             "Create a day-by-day training plan for this week. "
-            "Include completed sessions, planned sessions, suggested sessions, intensity/load notes, "
-            "and a short rationale."
+            "Use the schema exactly. Include completed sessions, planned sessions, suggested sessions, "
+            "intensity/load notes, fallback adjustments, evidence/rule basis, and a short rationale."
         ),
     )
 
@@ -79,18 +148,16 @@ def revise_training_plan(feedback: str) -> Path:
     response = openai_client().responses.create(
         model=os.getenv("OPENAI_MODEL", "gpt-6-astra"),
         instructions=(
-            "You are a conservative running, HYROX, strength, and dance training planner. "
-            "Revise the current weekly plan using only the provided context and user feedback. "
-            "Preserve what still works. Change only what needs changing. "
-            "Respect completed workouts, fixed sessions, recovery notes, goals, preferences, and planning rules. "
-            "Do not invent fixed calendar events. Do not prescribe medical treatment. "
-            "If information is missing, make a reasonable conservative assumption and mention it briefly."
+            PLANNER_INSTRUCTIONS
+            + " Revise the current weekly plan using only the provided context and user feedback. "
+            + "Preserve what still works. Change only what needs changing."
         ),
         input=(
             f"Planning context:\n\n{planning_context}\n\n"
+            f"Required output schema:\n\n{PLAN_OUTPUT_SCHEMA}\n\n"
             f"Current plan from {latest_plan_path}:\n\n{latest_plan}\n\n"
             f"User feedback:\n\n{feedback}\n\n"
-            "Create the revised day-by-day plan for the same week."
+            "Create the revised day-by-day plan for the same week. Use the schema exactly."
         ),
     )
 
