@@ -8,3 +8,4 @@ Active files:
 
 - `model_usage.md`
 - `training_plan_rules.md`
+- `evidence_based_training_rules.md`
