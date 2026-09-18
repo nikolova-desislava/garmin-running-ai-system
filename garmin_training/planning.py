@@ -143,6 +143,48 @@ PLAN_JSON_SCHEMA = """{
   "rationale": "short explanation"
 }"""
 
+ALLOWED_EXTERNAL_TEMPLATE_IDS = {
+    "rest",
+    "recovery",
+    "completed_run",
+    "dance",
+    "pole_dance",
+    "mobility",
+    "prehab",
+}
+
+ALLOWED_SESSION_TYPES = {
+    "run",
+    "strength",
+    "hyrox",
+    "dance",
+    "recovery",
+    "rest",
+    "prehab",
+    "mixed",
+}
+
+ALLOWED_INTENSITIES = {
+    "very_easy",
+    "easy",
+    "moderate",
+    "hard",
+    "variable",
+    "not_reported",
+}
+
+ALLOWED_LOWER_BODY_LOADS = {
+    "none",
+    "low",
+    "low_to_medium",
+    "medium",
+    "medium_to_high",
+    "high",
+    "not_reported",
+}
+
+EXERCISE_REQUIRED_SESSION_TYPES = {"strength", "hyrox", "mixed"}
+
 
 PLANNER_INSTRUCTIONS = (
     "You are a conservative running, HYROX, strength, and dance training planner. "
@@ -391,9 +433,51 @@ def validate_plan_json(plan: dict) -> None:
             raise ValueError(f"Plan JSON session {index} exercises must be a list")
 
 
+def valid_template_ids() -> set[str]:
+    libraries = load_workout_libraries()
+    ids = set(ALLOWED_EXTERNAL_TEMPLATE_IDS)
+    ids.update(workout["id"] for workout in libraries["running_workouts"]["workouts"])
+    ids.update(template["id"] for template in libraries["strength_hyrox_workouts"]["session_templates"])
+    return ids
+
+
+def validate_plan_json_content(plan: dict) -> None:
+    validate_plan_json(plan)
+
+    allowed_template_ids = valid_template_ids()
+    for index, session in enumerate(plan["sessions"]):
+        template_id = session["template_id"]
+        session_type = session["type"]
+        intensity = session["intensity"]
+        lower_body_load = session["lower_body_load"]
+        duration_min = session["duration_min"]
+        exercises = session["exercises"]
+
+        if template_id not in allowed_template_ids:
+            raise ValueError(f"Plan JSON session {index} has unknown template_id: {template_id}")
+        if session_type not in ALLOWED_SESSION_TYPES:
+            raise ValueError(f"Plan JSON session {index} has invalid type: {session_type}")
+        if intensity not in ALLOWED_INTENSITIES:
+            raise ValueError(f"Plan JSON session {index} has invalid intensity: {intensity}")
+        if lower_body_load not in ALLOWED_LOWER_BODY_LOADS:
+            raise ValueError(f"Plan JSON session {index} has invalid lower_body_load: {lower_body_load}")
+        if duration_min is not None and not isinstance(duration_min, (int, float)):
+            raise ValueError(f"Plan JSON session {index} duration_min must be numeric or null")
+        if session_type in EXERCISE_REQUIRED_SESSION_TYPES and template_id not in ALLOWED_EXTERNAL_TEMPLATE_IDS and not exercises:
+            raise ValueError(f"Plan JSON session {index} must include exercises for {session_type} session")
+
+        for exercise_index, exercise in enumerate(exercises):
+            if "name" not in exercise:
+                raise ValueError(f"Plan JSON session {index} exercise {exercise_index} missing name")
+            if not any(key in exercise for key in ["sets", "reps", "duration", "distance"]):
+                raise ValueError(
+                    f"Plan JSON session {index} exercise {exercise_index} must include sets/reps, duration, or distance"
+                )
+
+
 def write_plan_outputs(output: Path, response_text: str) -> tuple[Path, Path]:
     plan_json = extract_plan_json(response_text)
-    validate_plan_json(plan_json)
+    validate_plan_json_content(plan_json)
 
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(strip_plan_json_block(response_text))

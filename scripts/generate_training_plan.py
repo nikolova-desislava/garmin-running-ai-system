@@ -11,7 +11,8 @@ from garmin_training.planning import generate_training_plan
 
 def main() -> None:
     output = generate_training_plan()
-    print(f"Wrote {output}")
+    print(f"Wrote markdown: {output}")
+    print(f"Wrote JSON: {output.with_suffix('.json')}")
 
 
 if __name__ == "__main__":

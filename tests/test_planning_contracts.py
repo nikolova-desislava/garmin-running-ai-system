@@ -14,6 +14,8 @@ from garmin_training.planning import (
     load_planning_context,
     strip_plan_json_block,
     validate_plan_json,
+    validate_plan_json_content,
+    valid_template_ids,
     write_plan_outputs,
 )
 
@@ -153,6 +155,7 @@ def test_extract_strip_validate_and_write_plan_json(tmp_path) -> None:
 
     extracted = extract_plan_json(response_text)
     validate_plan_json(extracted)
+    validate_plan_json_content(extracted)
     stripped = strip_plan_json_block(response_text)
 
     assert extracted["sessions"][0]["template_id"] == "easy_run"
@@ -162,3 +165,35 @@ def test_extract_strip_validate_and_write_plan_json(tmp_path) -> None:
     assert md_path.exists()
     assert json_path.exists()
     assert json.loads(json_path.read_text())["week_start"] == "2026-09-14"
+
+
+def test_valid_template_ids_include_workout_libraries_and_external_types() -> None:
+    ids = valid_template_ids()
+
+    assert "easy_run" in ids
+    assert "full_body_hyrox_strength" in ids
+    assert "rest" in ids
+    assert "dance" in ids
+
+
+def test_plan_json_content_validation_rejects_unknown_template() -> None:
+    plan_json = sample_plan_json()
+    plan_json["sessions"][0]["template_id"] = "made_up_template"
+
+    import pytest
+
+    with pytest.raises(ValueError, match="unknown template_id"):
+        validate_plan_json_content(plan_json)
+
+
+def test_plan_json_content_validation_requires_exercises_for_strength() -> None:
+    plan_json = sample_plan_json()
+    session = plan_json["sessions"][0]
+    session["template_id"] = "full_body_hyrox_strength"
+    session["type"] = "strength"
+    session["exercises"] = []
+
+    import pytest
+
+    with pytest.raises(ValueError, match="must include exercises"):
+        validate_plan_json_content(plan_json)

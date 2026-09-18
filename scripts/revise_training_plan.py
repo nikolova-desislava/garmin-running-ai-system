@@ -16,7 +16,8 @@ def main() -> None:
         raise RuntimeError('Missing feedback. Example: python scripts/revise_training_plan.py "Add dance Friday at 18:00."')
 
     output = revise_training_plan(feedback)
-    print(f"Wrote {output}")
+    print(f"Wrote markdown: {output}")
+    print(f"Wrote JSON: {output.with_suffix('.json')}")
 
 
 if __name__ == "__main__":
