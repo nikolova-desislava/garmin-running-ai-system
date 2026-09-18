@@ -1,0 +1,462 @@
+version: 1
+generated: "2026-09-18"
+library: strength_hyrox_workouts
+description: Structured strength, HYROX, plyo, and prehab components for HYROX-first planning.
+design_notes:
+  - The planner should assemble sessions from concepts, slots, components, and templates.
+  - Templates are examples of valid slot combinations, not rigid workouts.
+  - The AI should choose exact exercises based on goals, recovery, equipment, and recent lower-body load.
+  - Strength/hypertrophy quality and HYROX specificity both matter, but they should not always be maximized in the same session.
+
+evidence_inputs:
+  - knowledge/evidence_sources/extracted/concurrent_training.md
+  - knowledge/evidence_sources/extracted/hyrox_hybrid_training.md
+  - knowledge/evidence_sources/extracted/strength_hypertrophy.md
+  - knowledge/evidence_sources/extracted/injury_prevention_prehab.md
+  - knowledge/evidence_sources/extracted/plyometrics.md
+  - knowledge/evidence_sources/extracted/core_training.md
+  - knowledge/planning_rules/evidence_based_training_rules.md
+
+concepts:
+  plyo_primer:
+    definition: Short explosive work done while fresh to develop power, stiffness, landing quality, and running/dance explosiveness.
+    purpose:
+      - Prime the nervous system before strength or quality work.
+      - Support running economy, power, and landing control.
+    examples:
+      - pogo hops
+      - box jumps
+      - explosive lunges
+      - low-volume bounds
+      - single-leg plate jumps
+    placement_rules:
+      - Use before strength or as part of a quality warm-up.
+      - Keep low volume and high quality.
+      - Stop before fatigue or sloppy landings.
+    avoid_when:
+      - calves, ankles, knees, or Achilles feel irritated
+      - legs are heavy or sore
+      - dance impact is high this week
+      - the session is already a hard HYROX lower-body day
+
+  prehab_resilience:
+    definition: Low-fatigue capacity and control work for feet, ankles, calves, hips, knees, and landing mechanics.
+    purpose:
+      - Build lower-limb resilience.
+      - Support running, dance, plyometrics, and HYROX tolerance.
+      - Add useful work without creating another hard session.
+    examples:
+      - calf raises
+      - tibialis raises
+      - single-leg balance
+      - short foot or toe-control drills
+      - banded lateral walks
+      - controlled step-downs
+      - hip airplanes or single-leg control drills
+    placement_rules:
+      - Use in warm-ups, finishers, after easy runs, or short home routines.
+      - Keep frequent and small rather than rare and exhausting.
+    avoid_when:
+      - pain or altered movement appears
+      - the work starts becoming a hard strength session
+
+  strength_block:
+    definition: Progressive resistance training for strength, hypertrophy, and movement capacity.
+    purpose:
+      - Improve force production.
+      - Maintain and build glute/lower-body strength.
+      - Support HYROX stations and running economy.
+    examples:
+      - squat or leg press pattern
+      - deadlift or Romanian deadlift pattern
+      - lunge or split squat pattern
+      - hip thrust or glute bridge
+      - push and pull upper-body movements
+    placement_rules:
+      - Put main strength before accessories.
+      - Keep heavy lower-body work away from key intervals when possible.
+      - Use enough rest for quality when strength or hypertrophy is the goal.
+
+  hyrox_block:
+    definition: HYROX-specific station or station-combination work for race transfer.
+    purpose:
+      - Practice station movements.
+      - Build local muscular endurance.
+      - Practice running/station transitions where appropriate.
+    examples:
+      - sled push or pull
+      - farmer carry
+      - walking lunges
+      - wall balls
+      - ski erg or row erg
+      - burpee broad jumps
+    placement_rules:
+      - Use as technique, strength-endurance, or compromised-running work.
+      - If a hard HYROX block is included, reduce strength/accessory volume.
+      - Count hard HYROX blocks as hard lower-body/systemic work.
+
+  core_carry:
+    definition: Trunk and carry work that supports HYROX, posture, loaded movement, and general resilience.
+    purpose:
+      - Build anti-rotation, anti-extension, lateral trunk, grip, and loaded-carry capacity.
+      - Integrate core with full-body strength rather than relying on long isolated core sessions.
+    examples:
+      - farmer carries
+      - suitcase carries
+      - dead bugs
+      - side planks
+      - Pallof press
+      - plank variations
+    placement_rules:
+      - Use inside full-body sessions, upper sessions, or finishers.
+      - Keep core work short unless it is the main focus of a recovery-strength day.
+
+session_slots:
+  - id: prep
+    description: Warm-up, mobility, optional plyo primer, or light prehab.
+    order: 1
+  - id: main_strength
+    description: Main lift or primary strength emphasis.
+    order: 2
+  - id: secondary_strength
+    description: Secondary compound, unilateral work, or glute-focused strength.
+    order: 3
+  - id: hyrox_conditioning
+    description: HYROX station technique, station block, or strength-endurance work.
+    order: 4
+  - id: accessory
+    description: Glute isolation, upper accessories, calves, or smaller supporting work.
+    order: 5
+  - id: prehab_core
+    description: Prehab, core, carries, or low-fatigue resilience finisher.
+    order: 6
+
+session_constraints:
+  hard_working_sets:
+    default_range: [12, 18]
+    bigger_session_range: [18, 22]
+    upper_cap: 25
+    rule: Do not exceed 25 hard working sets in a normal strength/HYROX session.
+  hyrox_volume_tradeoff:
+    rule: If adding a hard HYROX block, reduce main strength, secondary strength, or accessory sets.
+  plyo_volume:
+    default_exercises: [1, 2]
+    default_sets_per_exercise: [2, 4]
+    rule: Plyos should stay crisp and stop before fatigue.
+  lower_body_hard_cap:
+    rule: Only 2 strength/HYROX sessions per week should be meaningfully lower-body hard by default.
+  tired_legs_rule:
+    rule: If legs are tired, choose upper/core/prehab or technique work instead of heavy lower strength or hard HYROX conditioning.
+
+components:
+  - id: plyo_primer
+    concept: plyo_primer
+    allowed_slots: [prep]
+    duration_range_min: [5, 10]
+    lower_body_load: low_to_medium
+    fatigue_cost: medium
+    variants:
+      - id: low_amplitude_hops
+        examples: [pogo hops, line hops]
+      - id: box_jump_power
+        examples: [box jumps, step-down landings]
+      - id: explosive_lunge_power
+        examples: [explosive lunges, split squat jumps]
+      - id: single_leg_power
+        examples: [single-leg plate jumps, small bounds]
+    use_when:
+      - legs are fresh
+      - session has a strength or power goal
+      - dance and interval load are not high nearby
+    avoid_when:
+      - calf, Achilles, ankle, knee, or hip soreness
+      - hard HYROX lower-body conditioning in the same session
+      - high-impact dance week
+
+  - id: prehab_resilience
+    concept: prehab_resilience
+    allowed_slots: [prep, prehab_core]
+    duration_range_min: [5, 15]
+    lower_body_load: low
+    fatigue_cost: low
+    variants:
+      - id: ankle_foot_calf
+        examples: [calf raises, tibialis raises, short foot, single-leg balance]
+      - id: hip_knee_control
+        examples: [banded lateral walks, controlled step-downs, single-leg hinge control]
+      - id: landing_mechanics
+        examples: [snap-downs, low drop landings, controlled deceleration drills]
+      - id: mixed_lower_limb
+        examples: [calf raises, balance, band walks, step-downs]
+    use_when:
+      - most weeks as a micro-dose
+      - after easy runs
+      - after strength or as a warm-up
+    avoid_when:
+      - it starts becoming another hard workout
+      - pain or altered movement appears
+
+  - id: lower_strength
+    concept: strength_block
+    allowed_slots: [main_strength, secondary_strength]
+    duration_range_min: [20, 45]
+    lower_body_load: high
+    fatigue_cost: high
+    variants:
+      - id: heavy_lower
+        examples: [squat pattern, deadlift pattern, leg press, heavy lunge pattern]
+      - id: single_leg_strength
+        examples: [Bulgarian split squat, reverse lunge, single-leg Romanian deadlift]
+      - id: hinge_strength
+        examples: [Romanian deadlift, deadlift variation, good morning pattern]
+    use_when:
+      - strength is a goal this week
+      - no key intervals are planned within the next 24 hours if avoidable
+      - recovery supports hard lower-body work
+    avoid_when:
+      - legs are tired
+      - the week already has too much hard lower-body load
+      - before key interval or race-specific HYROX sessions
+
+  - id: glute_hypertrophy
+    concept: strength_block
+    allowed_slots: [secondary_strength, accessory]
+    duration_range_min: [10, 25]
+    lower_body_load: medium_to_high
+    fatigue_cost: medium
+    variants:
+      - id: hip_extension_glutes
+        examples: [hip thrust, glute bridge, cable pull-through]
+      - id: glute_accessory
+        examples: [hip abduction, kickback, banded abduction]
+      - id: glute_unilateral
+        examples: [step-up, split squat, single-leg Romanian deadlift]
+    use_when:
+      - glute growth is a secondary priority
+      - lower-body strength volume is not already high
+      - soreness from previous glute work is low
+    avoid_when:
+      - run quality is suffering from heavy legs
+      - adding it would push the session above the set cap
+
+  - id: upper_body_strength
+    concept: strength_block
+    allowed_slots: [main_strength, secondary_strength, accessory]
+    duration_range_min: [15, 40]
+    lower_body_load: low
+    fatigue_cost: low_to_medium
+    variants:
+      - id: push_pull
+        examples: [push-up, bench press, row, lat pulldown]
+      - id: upper_recovery_strength
+        examples: [lighter push/pull, shoulder stability, grip]
+      - id: hyrox_upper_support
+        examples: [push-ups, rows, carries, ski erg technique]
+    use_when:
+      - legs need recovery but training frequency should stay high
+      - full-body or HYROX session needs upper-body support
+    avoid_when:
+      - grip/shoulders are fatigued from pole or dance
+
+  - id: core_carries
+    concept: core_carry
+    allowed_slots: [secondary_strength, accessory, prehab_core]
+    duration_range_min: [5, 20]
+    lower_body_load: low_to_medium
+    fatigue_cost: low_to_medium
+    variants:
+      - id: loaded_carries
+        examples: [farmer carry, suitcase carry]
+      - id: anti_rotation_core
+        examples: [Pallof press, side plank]
+      - id: anti_extension_core
+        examples: [dead bug, plank, ab wheel progression]
+    use_when:
+      - HYROX support is needed
+      - upper/core day replaces lower-body loading
+      - session needs short trunk work
+    avoid_when:
+      - grip is already overloaded
+      - carries would make a recovery session too fatiguing
+
+  - id: hyrox_station_block
+    concept: hyrox_block
+    allowed_slots: [hyrox_conditioning]
+    duration_range_min: [10, 30]
+    lower_body_load: medium_to_high
+    fatigue_cost: medium_to_high
+    variants:
+      - id: lower_stations
+        examples: [sled push, sled pull, walking lunges, wall balls]
+      - id: erg_carry_stations
+        examples: [ski erg, row erg, farmer carry]
+      - id: mixed_station_technique
+        examples: [low-intensity station practice, movement efficiency]
+      - id: station_strength_endurance
+        examples: [controlled station circuit, moderate rest]
+    use_when:
+      - HYROX specificity is the focus
+      - equipment is available
+      - the week can tolerate a mixed hard session
+    avoid_when:
+      - intervals and heavy lower strength are already present
+      - legs are sore
+      - the goal is a pure strength or recovery day
+
+  - id: hyrox_compromised_running
+    concept: hyrox_block
+    allowed_slots: [hyrox_conditioning]
+    duration_range_min: [20, 45]
+    lower_body_load: high
+    fatigue_cost: high
+    variants:
+      - id: run_plus_station
+        examples: [run plus farmer carry, run plus lunges, run plus wall balls]
+      - id: station_sandwich
+        examples: [run, stations, run, stations, run]
+      - id: short_race_blocks
+        examples: [short controlled race-specific blocks]
+    use_when:
+      - HYROX race specificity is the priority
+      - it replaces the weekly hard run or hard HYROX session
+    avoid_when:
+      - same week already has hard intervals plus heavy legs
+      - high heat or poor AQI affects hard running
+      - lower-limb soreness is present
+
+session_templates:
+  - id: lower_strength_glute
+    name: Lower Strength + Glutes
+    goal: Build lower-body strength and glute hypertrophy while supporting running/HYROX.
+    typical_duration_min: [45, 70]
+    lower_body_load: high
+    slots:
+      prep: [optional:plyo_primer, optional:prehab_resilience]
+      main_strength: [lower_strength]
+      secondary_strength: [glute_hypertrophy, optional:single_leg_strength]
+      hyrox_conditioning: []
+      accessory: [optional:glute_hypertrophy]
+      prehab_core: [optional:prehab_resilience]
+    set_guidance:
+      target_hard_sets: [12, 20]
+      upper_cap: 25
+    use_when:
+      - glute/strength progress is important this week
+      - there is space from key intervals
+    avoid_when:
+      - legs are tired
+      - lower-body hard-session count is already high
+
+  - id: full_body_hyrox_strength
+    name: Full-Body HYROX Strength
+    goal: Bridge gym strength, HYROX station capacity, carries, and trunk strength.
+    typical_duration_min: [45, 75]
+    lower_body_load: medium_to_high
+    slots:
+      prep: [prehab_resilience, optional:plyo_primer]
+      main_strength: [lower_strength]
+      secondary_strength: [upper_body_strength, core_carries]
+      hyrox_conditioning: [hyrox_station_block]
+      accessory: [optional:glute_hypertrophy]
+      prehab_core: [optional:core_carries]
+    set_guidance:
+      target_hard_sets: [12, 20]
+      upper_cap: 25
+      note: Reduce accessory work if the HYROX block is hard.
+    use_when:
+      - HYROX is the main weekly focus
+      - one session needs to cover strength and station transfer
+    avoid_when:
+      - the week already has intervals and heavy lower strength
+
+  - id: upper_core_prehab
+    name: Upper + Core + Prehab
+    goal: Maintain training frequency while legs recover.
+    typical_duration_min: [30, 55]
+    lower_body_load: low
+    slots:
+      prep: [prehab_resilience]
+      main_strength: [upper_body_strength]
+      secondary_strength: [core_carries]
+      hyrox_conditioning: []
+      accessory: [optional:upper_body_strength]
+      prehab_core: [prehab_resilience, optional:core_carries]
+    set_guidance:
+      target_hard_sets: [8, 16]
+      upper_cap: 20
+    use_when:
+      - legs are tired
+      - the week needs another session without hard lower-body work
+      - pole/dance/grip fatigue is not excessive
+    avoid_when:
+      - shoulders or grip are overloaded from pole/dance
+
+  - id: hyrox_station_technique
+    name: HYROX Station Technique
+    goal: Practice HYROX station movement quality without making the session a race simulation.
+    typical_duration_min: [35, 60]
+    lower_body_load: medium
+    slots:
+      prep: [prehab_resilience]
+      main_strength: []
+      secondary_strength: [optional:core_carries]
+      hyrox_conditioning: [hyrox_station_block]
+      accessory: []
+      prehab_core: [optional:prehab_resilience]
+    set_guidance:
+      target_hard_sets: [6, 14]
+      upper_cap: 18
+      note: Technique sessions should not be turned into max-effort circuits.
+    use_when:
+      - HYROX movement practice is needed
+      - the week cannot tolerate another hard lower-body day
+    avoid_when:
+      - the planner needs true strength progression instead
+
+  - id: hyrox_strength_endurance
+    name: HYROX Strength-Endurance
+    goal: Build hard station endurance and compromised race capacity.
+    typical_duration_min: [40, 75]
+    lower_body_load: high
+    slots:
+      prep: [prehab_resilience]
+      main_strength: [optional:lower_strength]
+      secondary_strength: [optional:upper_body_strength]
+      hyrox_conditioning: [hyrox_station_block, optional:hyrox_compromised_running]
+      accessory: []
+      prehab_core: [optional:core_carries]
+    set_guidance:
+      target_hard_sets: [10, 18]
+      upper_cap: 22
+      note: This counts as a hard lower-body/systemic day; keep lifting volume lower.
+    use_when:
+      - HYROX specificity is the top priority
+      - it replaces intervals or another hard session
+    avoid_when:
+      - the week already has hard intervals and heavy lower strength
+      - legs are sore or dance load is high
+
+template_selection_rules:
+  default_two_session_week:
+    - lower_strength_glute
+    - full_body_hyrox_strength
+  tired_legs_week:
+    - upper_core_prehab
+    - hyrox_station_technique
+  hyrox_focus_week:
+    - full_body_hyrox_strength
+    - hyrox_strength_endurance
+  glute_focus_week:
+    - lower_strength_glute
+    - upper_core_prehab
+  three_session_week_rule:
+    - Choose at most two sessions with high lower_body_load.
+    - Use upper_core_prehab or technique work as the third session.
+  plyo_rule:
+    - Add plyo_primer only when legs are fresh and the session is not already a hard HYROX lower-body day.
+  prehab_rule:
+    - Add prehab_resilience frequently as a small warm-up or finisher.
+  set_cap_rule:
+    - Keep most sessions at 12-18 hard sets.
+    - Avoid more than 25 hard sets.
+    - If HYROX conditioning is added, reduce accessory strength volume.

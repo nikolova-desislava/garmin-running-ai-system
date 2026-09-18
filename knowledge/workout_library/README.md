@@ -6,6 +6,8 @@ Active files:
 
 - `running_workouts.md`
 - `running_workouts.yaml`
+- `strength_hyrox_workouts.md`
+- `strength_hyrox_workouts.yaml`
 
 Design principle:
 
@@ -15,4 +17,4 @@ Design principle:
 
 The library is not a completed plan by itself. It defines the menu of workouts the planner can choose from.
 
-Use the markdown file for human-readable reasoning and the YAML file for structured planner/frontend integration.
+Use markdown files for human-readable reasoning and YAML files for structured planner/frontend integration.

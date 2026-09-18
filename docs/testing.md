@@ -78,6 +78,8 @@ These tests do not call the OpenAI API. They protect the planning context and ou
 
 Checks that the structured running workout YAML has the expected top-level shape, required workout fields, unique workout/variant IDs, and selection rules that reference existing workout templates.
 
+It also checks the structured strength/HYROX YAML has concepts, session slots, constraints, reusable components, session templates, and template-selection rules that reference valid templates/components.
+
 ## When To Update Tests
 
 Update tests when a project contract intentionally changes, such as:
