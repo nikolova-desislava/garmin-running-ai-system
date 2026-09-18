@@ -7,6 +7,7 @@ from garmin_training.planning import (
     PLAN_OUTPUT_SCHEMA,
     PLAN_REQUIRED_SECTIONS,
     PLANNER_INSTRUCTIONS,
+    format_workout_menu,
     load_planning_context,
 )
 
@@ -47,3 +48,15 @@ def test_planner_instructions_require_schema_and_evidence_basis() -> None:
     assert "markdown schema" in PLANNER_INSTRUCTIONS
     assert "Evidence/rule basis" in PLANNER_INSTRUCTIONS
     assert "Do not invent fixed calendar events" in PLANNER_INSTRUCTIONS
+
+
+def test_workout_menu_contains_running_and_strength_hyrox_options() -> None:
+    menu = format_workout_menu()
+
+    assert "Running Workout Menu" in menu
+    assert "`intervals`: Intervals" in menu
+    assert "eight_hundred_m_repeats" in menu
+    assert "Strength/HYROX Session Template Menu" in menu
+    assert "`lower_strength_glute`: Lower Strength + Glutes" in menu
+    assert "`hyrox_strength_endurance`: HYROX Strength-Endurance" in menu
+    assert "Choose session categories from this menu" in menu
