@@ -97,6 +97,7 @@ PLANNER_INSTRUCTIONS = (
     "Do not invent fixed calendar events. Do not prescribe medical treatment. "
     "If information is missing, make a reasonable conservative assumption and mention it briefly. "
     "Output must follow the provided markdown schema exactly, keeping all required section headings. "
+    "For strength/HYROX sessions, provide concrete exercises with sets/reps or duration, but do not assign weights unless provided. "
     "Use the Evidence/rule basis lines to cite rule files or evidence-note topics, not raw unsupported advice."
 )
 
@@ -163,6 +164,122 @@ def format_workout_menu() -> str:
     return "\n\n".join(sections)
 
 
+def _exercise_line(exercise: dict) -> str:
+    patterns = ", ".join(exercise.get("patterns", []))
+    goals = ", ".join(exercise.get("goals", []))
+    return f"- `{exercise['id']}`: {exercise['name']} | patterns: {patterns} | goals: {goals} | fatigue: `{exercise['fatigue_cost']}`"
+
+
+def format_exercise_selection_guide() -> str:
+    libraries = load_workout_libraries()
+    catalog = libraries["exercise_catalog"]
+    composition_rules = libraries["exercise_composition_rules"]
+    preferences = libraries["exercise_preferences"]
+
+    sections = ["## Exercise Selection Guide"]
+
+    sections.append(
+        "\n".join(
+            [
+                "### User Preference Policy",
+                "- Use evidence-based movement patterns first.",
+                "- Prefer liked exercises when they satisfy the needed pattern.",
+                "- Do not restrict the plan only to current favorites.",
+                "- Keep main lifts stable across a 4-6 week block when possible.",
+            ]
+        )
+    )
+
+    liked = ", ".join(item["id"] for item in preferences.get("liked", []))
+    disliked = ", ".join(item["id"] for item in preferences.get("disliked_or_low_preference", []))
+    neutral = ", ".join(item["id"] for item in preferences.get("neutral_or_try", []))
+    sections.append(
+        "\n".join(
+            [
+                "### Personal Exercise Bias",
+                f"- liked/preferred: {liked}",
+                f"- disliked/low preference: {disliked}",
+                f"- neutral/try when useful: {neutral}",
+            ]
+        )
+    )
+
+    glute_structure = preferences.get("glute_hypertrophy_preferred_structure", [])
+    if glute_structure:
+        sections.append(
+            "### Preferred Glute Hypertrophy Structure\n"
+            + "\n".join(f"- {rule}" for rule in glute_structure)
+        )
+
+    session_rules = composition_rules.get("session_rules", {})
+    for template_id in [
+        "lower_strength_glute",
+        "full_body_hyrox_strength",
+        "upper_core_prehab",
+        "hyrox_station_technique",
+        "hyrox_strength_endurance",
+    ]:
+        rule = session_rules.get(template_id)
+        if not rule:
+            continue
+        sections.append(
+            "\n".join(
+                [
+                    f"### Composition Rule: `{template_id}`",
+                    "required_patterns:",
+                    *[f"- {item}" for item in rule.get("required_patterns", [])],
+                    "recommended_mix:",
+                    *[f"- {item}" for item in rule.get("recommended_mix", [])],
+                    "avoid:",
+                    *[f"- {item}" for item in rule.get("avoid", [])],
+                ]
+            )
+        )
+
+    pattern_groups = {
+        "bilateral_squat": "Squat Patterns",
+        "hinge": "Hinge Patterns",
+        "hip_extension": "Hip Thrust / Bridge Patterns",
+        "unilateral_lower": "Unilateral Lower Patterns",
+        "glute_isolation": "Glute Isolation",
+        "upper_push": "Upper Push",
+        "upper_pull": "Upper Pull",
+        "carry": "Carries",
+        "trunk_control": "Core / Trunk Control",
+        "hyrox_lower_station": "HYROX Lower Stations",
+        "hyrox_erg": "HYROX Ergs",
+        "plyometric": "Plyo Primer Options",
+        "lower_limb_prehab": "Prehab / Resilience",
+    }
+    exercises = catalog.get("exercises", [])
+    for pattern, title in pattern_groups.items():
+        matching = [
+            exercise
+            for exercise in exercises
+            if pattern in exercise.get("patterns", [])
+        ]
+        if not matching:
+            continue
+        sections.append(
+            f"### {title}\n"
+            + "\n".join(_exercise_line(exercise) for exercise in matching)
+        )
+
+    sections.append(
+        "\n".join(
+            [
+                "### Concrete Prescription Rules",
+                "- Strength/HYROX session details must list concrete exercises.",
+                "- Include sets/reps, distance, or duration for each exercise/block.",
+                "- Do not prescribe exact weights unless the user has provided known working weights.",
+                "- Include what to cut first if tired.",
+                "- If using a hard HYROX block, reduce strength/accessory volume.",
+            ]
+        )
+    )
+    return "\n\n".join(sections)
+
+
 def current_week_start() -> str:
     weekly_inputs = Path("knowledge/current_week/weekly_inputs.md").read_text()
     return re.search(r"Week start:\s*(\d{4}-\d{2}-\d{2})", weekly_inputs).group(1)
@@ -181,6 +298,7 @@ def generate_training_plan() -> Path:
     output = Path(f"artifacts/plans/training_plan_{week_start}.md")
     planning_context = load_planning_context()
     workout_menu = format_workout_menu()
+    exercise_selection_guide = format_exercise_selection_guide()
 
     response = openai_client().responses.create(
         model=os.getenv("OPENAI_MODEL", "gpt-6-astra"),
@@ -188,11 +306,13 @@ def generate_training_plan() -> Path:
         input=(
             f"Planning context:\n\n{planning_context}\n\n"
             f"Candidate workout menu:\n\n{workout_menu}\n\n"
+            f"Exercise selection guide:\n\n{exercise_selection_guide}\n\n"
             f"Required output schema:\n\n{PLAN_OUTPUT_SCHEMA}\n\n"
             "Create a day-by-day training plan for this week. "
             "Use the schema exactly. Include completed sessions, planned sessions, suggested sessions, "
             "intensity/load notes, fallback adjustments, evidence/rule basis, and a short rationale. "
-            "Choose workout types/templates from the candidate workout menu."
+            "Choose workout types/templates from the candidate workout menu. "
+            "For every strength/HYROX session, include concrete exercises and sets/reps or duration."
         ),
     )
 
@@ -209,6 +329,7 @@ def revise_training_plan(feedback: str) -> Path:
     output = Path(f"artifacts/plans/training_plan_{week_start}_revised.md")
     planning_context = load_planning_context()
     workout_menu = format_workout_menu()
+    exercise_selection_guide = format_exercise_selection_guide()
 
     response = openai_client().responses.create(
         model=os.getenv("OPENAI_MODEL", "gpt-6-astra"),
@@ -220,6 +341,7 @@ def revise_training_plan(feedback: str) -> Path:
         input=(
             f"Planning context:\n\n{planning_context}\n\n"
             f"Candidate workout menu:\n\n{workout_menu}\n\n"
+            f"Exercise selection guide:\n\n{exercise_selection_guide}\n\n"
             f"Required output schema:\n\n{PLAN_OUTPUT_SCHEMA}\n\n"
             f"Current plan from {latest_plan_path}:\n\n{latest_plan}\n\n"
             f"User feedback:\n\n{feedback}\n\n"

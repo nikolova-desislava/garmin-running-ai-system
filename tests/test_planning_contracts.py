@@ -7,6 +7,7 @@ from garmin_training.planning import (
     PLAN_OUTPUT_SCHEMA,
     PLAN_REQUIRED_SECTIONS,
     PLANNER_INSTRUCTIONS,
+    format_exercise_selection_guide,
     format_workout_menu,
     load_planning_context,
 )
@@ -52,6 +53,7 @@ def test_plan_output_schema_has_required_sections() -> None:
 def test_planner_instructions_require_schema_and_evidence_basis() -> None:
     assert "markdown schema" in PLANNER_INSTRUCTIONS
     assert "Evidence/rule basis" in PLANNER_INSTRUCTIONS
+    assert "concrete exercises" in PLANNER_INSTRUCTIONS
     assert "Do not invent fixed calendar events" in PLANNER_INSTRUCTIONS
 
 
@@ -65,3 +67,17 @@ def test_workout_menu_contains_running_and_strength_hyrox_options() -> None:
     assert "`lower_strength_glute`: Lower Strength + Glutes" in menu
     assert "`hyrox_strength_endurance`: HYROX Strength-Endurance" in menu
     assert "Choose session categories from this menu" in menu
+
+
+def test_exercise_selection_guide_contains_preferences_and_composition_rules() -> None:
+    guide = format_exercise_selection_guide()
+
+    assert "Exercise Selection Guide" in guide
+    assert "Preferred Glute Hypertrophy Structure" in guide
+    assert "one squatting or lunge-type compound" in guide
+    assert "single_leg_romanian_deadlift" in guide
+    assert "glute_biased_back_extension" in guide
+    assert "abduction_machine" in guide
+    assert "Composition Rule: `lower_strength_glute`" in guide
+    assert "Strength/HYROX session details must list concrete exercises" in guide
+    assert "Do not prescribe exact weights" in guide
