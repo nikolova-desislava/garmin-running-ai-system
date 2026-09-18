@@ -6,8 +6,11 @@ import pytest
 
 from garmin_training.workout_library import (
     get_component,
+    get_exercise,
     get_library_item,
     get_variant,
+    list_exercises_by_goal,
+    list_exercises_by_pattern,
     list_components_for_slot,
     list_items_by_category,
     list_items_by_lower_body_load,
@@ -20,9 +23,16 @@ from garmin_training.workout_library import (
 def test_load_workout_libraries_returns_known_libraries() -> None:
     libraries = load_workout_libraries()
 
-    assert set(libraries) == {"running_workouts", "strength_hyrox_workouts"}
+    assert set(libraries) == {
+        "running_workouts",
+        "strength_hyrox_workouts",
+        "exercise_catalog",
+        "exercise_composition_rules",
+        "exercise_preferences",
+    }
     assert libraries["running_workouts"]["library"] == "running_workouts"
     assert libraries["strength_hyrox_workouts"]["library"] == "strength_hyrox_workouts"
+    assert libraries["exercise_catalog"]["library"] == "exercise_catalog"
 
 
 def test_can_query_running_workout_by_id_category_and_variant() -> None:
@@ -73,3 +83,15 @@ def test_missing_queries_raise_key_error() -> None:
 
     with pytest.raises(KeyError):
         get_component(libraries["strength_hyrox_workouts"], "missing")
+
+
+def test_can_query_exercise_catalog_by_id_pattern_and_goal() -> None:
+    catalog = load_workout_libraries()["exercise_catalog"]
+
+    single_leg_rdl = get_exercise(catalog, "single_leg_romanian_deadlift")
+    hinge_exercises = list_exercises_by_pattern(catalog, "hinge")
+    glute_exercises = list_exercises_by_goal(catalog, "glute_hypertrophy")
+
+    assert single_leg_rdl["name"] == "Single-leg Romanian deadlift"
+    assert "single_leg_romanian_deadlift" in {exercise["id"] for exercise in hinge_exercises}
+    assert {"hip_thrust", "glute_bridge"} <= {exercise["id"] for exercise in glute_exercises}

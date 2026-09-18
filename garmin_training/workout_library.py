@@ -9,6 +9,9 @@ import yaml
 WORKOUT_LIBRARY_DIR = Path("knowledge/workout_library")
 RUNNING_LIBRARY_PATH = WORKOUT_LIBRARY_DIR / "running_workouts.yaml"
 STRENGTH_HYROX_LIBRARY_PATH = WORKOUT_LIBRARY_DIR / "strength_hyrox_workouts.yaml"
+EXERCISE_CATALOG_PATH = WORKOUT_LIBRARY_DIR / "exercise_catalog.yaml"
+EXERCISE_COMPOSITION_RULES_PATH = WORKOUT_LIBRARY_DIR / "exercise_composition_rules.yaml"
+EXERCISE_PREFERENCES_PATH = Path("knowledge/personal_profile/exercise_preferences.yaml")
 
 
 def load_yaml(path: Path) -> dict[str, Any]:
@@ -23,10 +26,25 @@ def load_strength_hyrox_workouts(path: Path = STRENGTH_HYROX_LIBRARY_PATH) -> di
     return load_yaml(path)
 
 
+def load_exercise_catalog(path: Path = EXERCISE_CATALOG_PATH) -> dict[str, Any]:
+    return load_yaml(path)
+
+
+def load_exercise_composition_rules(path: Path = EXERCISE_COMPOSITION_RULES_PATH) -> dict[str, Any]:
+    return load_yaml(path)
+
+
+def load_exercise_preferences(path: Path = EXERCISE_PREFERENCES_PATH) -> dict[str, Any]:
+    return load_yaml(path)
+
+
 def load_workout_libraries() -> dict[str, dict[str, Any]]:
     return {
         "running_workouts": load_running_workouts(),
         "strength_hyrox_workouts": load_strength_hyrox_workouts(),
+        "exercise_catalog": load_exercise_catalog(),
+        "exercise_composition_rules": load_exercise_composition_rules(),
+        "exercise_preferences": load_exercise_preferences(),
     }
 
 
@@ -94,3 +112,26 @@ def get_variant(item: dict[str, Any], variant_id: str) -> dict[str, Any]:
         if variant.get("id") == variant_id:
             return variant
     raise KeyError(f"Workout variant not found: {variant_id}")
+
+
+def get_exercise(catalog: dict[str, Any], exercise_id: str) -> dict[str, Any]:
+    for exercise in catalog.get("exercises", []):
+        if exercise.get("id") == exercise_id:
+            return exercise
+    raise KeyError(f"Exercise not found: {exercise_id}")
+
+
+def list_exercises_by_pattern(catalog: dict[str, Any], pattern: str) -> list[dict[str, Any]]:
+    return [
+        exercise
+        for exercise in catalog.get("exercises", [])
+        if pattern in exercise.get("patterns", [])
+    ]
+
+
+def list_exercises_by_goal(catalog: dict[str, Any], goal: str) -> list[dict[str, Any]]:
+    return [
+        exercise
+        for exercise in catalog.get("exercises", [])
+        if goal in exercise.get("goals", [])
+    ]

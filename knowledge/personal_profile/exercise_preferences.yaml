@@ -1,0 +1,61 @@
+version: 1
+generated: "2026-09-18"
+profile: exercise_preferences
+description: User exercise preferences that bias selection after evidence-based movement-pattern needs are met.
+
+selection_policy:
+  - Prefer liked exercises when they satisfy the needed movement pattern.
+  - Do not restrict the exercise catalog only to current favorites.
+  - Suggest new evidence-supported exercises occasionally when they fit the goal and recovery state.
+  - Keep main lifts stable across a 4-6 week block unless the user dislikes them, lacks equipment, or recovery/pain requires a change.
+
+liked:
+  - id: single_leg_romanian_deadlift
+    reason: User specifically prefers single-leg Romanian deadlifts.
+  - id: box_jump
+    reason: User recently enjoyed box jumps.
+  - id: explosive_lunge
+    reason: User recently enjoyed explosive lunges.
+  - id: single_leg_power
+    reason: User likes single-leg jumps onto a plate.
+  - id: ball_slams
+    reason: User likes functional exercises such as ball slams.
+  - id: hyrox_style_exercises
+    reason: User generally enjoys HYROX-style exercises.
+  - id: glute_biased_back_extension
+    reason: User likes glute-focused hypers / back extensions.
+  - id: abduction_machine
+    reason: User likes using the abduction machine for glute work.
+
+glute_hypertrophy_preferred_structure:
+  - one squatting or lunge-type compound
+  - one compound hinge, usually some type of deadlift
+  - one hip thrust, thrust, or bridge pattern
+  - one abduction exercise
+  - one or two optional toppers from isolation or plyos
+
+disliked_or_low_preference:
+  - id: long_isometrics
+    reason: User does not especially enjoy isometrics.
+  - id: pilates
+    reason: User does not especially enjoy Pilates.
+  - id: long_treadmill_runs
+    reason: User strongly dislikes long treadmill runs.
+
+neutral_or_try:
+  - id: hip_thrust
+    reason: Evidence-supported glute hypertrophy option; preference not finalized.
+  - id: sled_push_pull
+    reason: HYROX-specific; depends on equipment availability.
+  - id: wall_balls
+    reason: HYROX-specific; preference not finalized.
+  - id: ski_erg
+    reason: HYROX-specific; depends on equipment availability.
+  - id: row_erg
+    reason: HYROX-specific; depends on equipment availability.
+
+exercise_notes:
+  - Upper body is not the current top priority, but can be used when legs need recovery.
+  - Glute hypertrophy matters, but should not sabotage HYROX/running quality.
+  - Plyos should usually be short primers rather than dedicated plyo workouts for now.
+  - Prehab should be frequent and small, not a large separate session by default.

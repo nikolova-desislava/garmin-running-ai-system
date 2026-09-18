@@ -1,0 +1,136 @@
+version: 1
+generated: "2026-09-18"
+library: exercise_composition_rules
+description: Rules for combining movement patterns and exercises into coherent strength/HYROX sessions.
+
+global_rules:
+  - Main strength movements should be stable for 4-6 weeks when possible.
+  - Accessories may rotate more often than main lifts.
+  - Do not combine too many high-fatigue lower-body patterns in one session.
+  - If HYROX station conditioning is hard, reduce strength/accessory volume.
+  - If plyometrics are included, put them in the prep slot while fresh.
+  - Prehab can be added frequently, but it should stay low-fatigue.
+  - User preferences should bias exercise selection after movement-pattern needs are met.
+
+session_rules:
+  lower_strength_glute:
+    required_patterns:
+      - one main lower-body compound pattern from bilateral_squat, hinge, or unilateral_lower
+      - one glute-biased pattern from hip_extension, hinge, unilateral_lower, or glute_isolation
+      - optional prehab_resilience
+    recommended_mix:
+      - 1 main compound
+      - 1 unilateral or hinge secondary
+      - 1-2 glute accessories
+      - 0-1 plyo primer if fresh
+      - 0-1 short prehab/core finisher
+    avoid:
+      - three high-fatigue lower-body compounds in the same session
+      - hard HYROX lower stations in the same session unless strength volume is reduced
+      - heavy lower session within 24 hours before key intervals if avoidable
+    set_guidance:
+      normal_hard_sets: [12, 18]
+      upper_cap: 25
+
+  full_body_hyrox_strength:
+    required_patterns:
+      - one lower-body strength pattern
+      - one upper push or upper pull
+      - one core/carry or HYROX station element
+    recommended_mix:
+      - 1 lower strength block
+      - 1 upper push
+      - 1 upper pull
+      - 1 carry/core or controlled HYROX station block
+      - optional glute accessory if total load allows
+    avoid:
+      - turning the HYROX block into a race simulation every week
+      - adding both hard intervals and hard HYROX station work in the same week without reducing something else
+    set_guidance:
+      normal_hard_sets: [12, 20]
+      upper_cap: 25
+
+  upper_core_prehab:
+    required_patterns:
+      - one upper push or upper pull
+      - one trunk_control or carry pattern
+      - one prehab_resilience pattern
+    recommended_mix:
+      - 1-2 upper-body strength moves
+      - 1 core/carry move
+      - 1-2 prehab moves
+    avoid:
+      - high grip volume after demanding pole/dance
+      - sneaking in a hard lower-body workout
+    set_guidance:
+      normal_hard_sets: [8, 16]
+      upper_cap: 20
+
+  hyrox_station_technique:
+    required_patterns:
+      - one or two HYROX station patterns
+      - optional carry/core
+      - optional prehab_resilience
+    recommended_mix:
+      - 2-3 stations practiced at low/moderate intensity
+      - full rest or technique-quality pacing
+      - no max-effort racing
+    avoid:
+      - treating technique day as a conditioning test
+      - combining with heavy lower strength when legs are tired
+    set_guidance:
+      normal_hard_sets: [6, 14]
+      upper_cap: 18
+
+  hyrox_strength_endurance:
+    required_patterns:
+      - two or more HYROX station patterns
+      - optional compromised running
+      - optional reduced strength block
+    recommended_mix:
+      - station circuit or race-specific blocks
+      - controlled but hard effort
+      - reduced accessory volume
+    avoid:
+      - hard intervals plus heavy lower strength in the same week unless deliberately planned
+      - adding plyos to the same session by default
+    set_guidance:
+      normal_hard_sets: [10, 18]
+      upper_cap: 22
+
+pattern_combination_rules:
+  glute_hypertrophy:
+    useful_combinations:
+      - bilateral_squat_or_unilateral_lower + hinge + hip_extension + glute_isolation
+      - hip_extension + unilateral_lower
+      - hinge + glute_isolation
+      - hip_extension + glute_isolation
+    preferred_user_structure:
+      - one squat/lunge-type compound
+      - one compound hinge
+      - one hip thrust, thrust, or bridge pattern
+      - one abduction exercise
+      - one or two optional toppers from isolation, glute-biased back extension, or plyo primer
+    avoid:
+      - all exercises targeting only the same shortened-range pattern
+      - excessive glute volume that worsens run quality
+  running_support:
+    useful_combinations:
+      - hinge + unilateral_lower + calf/ankle prehab
+      - lower_strength + plyo_primer when fresh
+      - hip/knee control + single-leg strength
+    avoid:
+      - heavy lower-body strength immediately before key running
+  hyrox_support:
+    useful_combinations:
+      - lower_strength + carry + station technique
+      - lunges/wall balls + ergs/carries
+      - compromised running + station block only when it replaces another hard session
+    avoid:
+      - sled/lunges/wall balls plus heavy squats/deadlifts plus intervals in a tight cluster
+  recovery_strength:
+    useful_combinations:
+      - upper_push + upper_pull + core + prehab
+      - mobility + prehab + light upper
+    avoid:
+      - hidden lower-body fatigue

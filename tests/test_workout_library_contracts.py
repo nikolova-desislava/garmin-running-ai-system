@@ -10,6 +10,9 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 RUNNING_LIBRARY = ROOT / "knowledge" / "workout_library" / "running_workouts.yaml"
 STRENGTH_HYROX_LIBRARY = ROOT / "knowledge" / "workout_library" / "strength_hyrox_workouts.yaml"
+EXERCISE_CATALOG = ROOT / "knowledge" / "workout_library" / "exercise_catalog.yaml"
+EXERCISE_COMPOSITION_RULES = ROOT / "knowledge" / "workout_library" / "exercise_composition_rules.yaml"
+EXERCISE_PREFERENCES = ROOT / "knowledge" / "personal_profile" / "exercise_preferences.yaml"
 
 REQUIRED_WORKOUT_FIELDS = {
     "id",
@@ -55,6 +58,18 @@ EXPECTED_TEMPLATE_IDS = {
     "hyrox_strength_endurance",
 }
 
+REQUIRED_EXERCISE_FIELDS = {
+    "id",
+    "name",
+    "patterns",
+    "goals",
+    "equipment",
+    "fatigue_cost",
+    "best_used_in",
+    "avoid_when",
+    "combine_with",
+}
+
 
 def load_running_library() -> dict:
     return yaml.safe_load(RUNNING_LIBRARY.read_text())
@@ -62,6 +77,18 @@ def load_running_library() -> dict:
 
 def load_strength_hyrox_library() -> dict:
     return yaml.safe_load(STRENGTH_HYROX_LIBRARY.read_text())
+
+
+def load_exercise_catalog() -> dict:
+    return yaml.safe_load(EXERCISE_CATALOG.read_text())
+
+
+def load_exercise_composition_rules() -> dict:
+    return yaml.safe_load(EXERCISE_COMPOSITION_RULES.read_text())
+
+
+def load_exercise_preferences() -> dict:
+    return yaml.safe_load(EXERCISE_PREFERENCES.read_text())
 
 
 def test_running_workout_library_has_expected_top_level_shape() -> None:
@@ -167,3 +194,43 @@ def test_strength_hyrox_selection_rules_reference_existing_templates() -> None:
 
     for template_id in template_ids:
         assert template_id in selection_rules_text
+
+
+def test_exercise_catalog_has_valid_patterns_and_required_fields() -> None:
+    catalog = load_exercise_catalog()
+    valid_patterns = set(catalog["movement_patterns"])
+    exercises = catalog["exercises"]
+    exercise_ids = [exercise["id"] for exercise in exercises]
+
+    assert catalog["version"] == 1
+    assert catalog["library"] == "exercise_catalog"
+    assert len(exercise_ids) == len(set(exercise_ids))
+
+    for exercise in exercises:
+        missing = REQUIRED_EXERCISE_FIELDS - set(exercise)
+        assert not missing, f"{exercise['id']} missing fields: {sorted(missing)}"
+        assert set(exercise["patterns"]) <= valid_patterns, exercise["id"]
+        assert exercise["goals"], exercise["id"]
+
+
+def test_exercise_composition_rules_reference_known_session_templates() -> None:
+    rules = load_exercise_composition_rules()
+    strength_hyrox = load_strength_hyrox_library()
+    template_ids = {template["id"] for template in strength_hyrox["session_templates"]}
+
+    assert rules["version"] == 1
+    assert rules["library"] == "exercise_composition_rules"
+    assert set(rules["session_rules"]) <= template_ids
+    assert "glute_hypertrophy" in rules["pattern_combination_rules"]
+    assert rules["global_rules"]
+
+
+def test_exercise_preferences_are_separate_from_catalog() -> None:
+    preferences = load_exercise_preferences()
+
+    assert preferences["version"] == 1
+    assert preferences["profile"] == "exercise_preferences"
+    assert preferences["liked"]
+    assert preferences["disliked_or_low_preference"]
+    assert preferences["neutral_or_try"]
+    assert "Do not restrict the exercise catalog" in " ".join(preferences["selection_policy"])

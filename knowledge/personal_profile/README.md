@@ -20,3 +20,4 @@ Active files:
 - `goals.md`
 - `preferences.md`
 - `constraints.md`
+- `exercise_preferences.yaml`

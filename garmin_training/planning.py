@@ -15,6 +15,7 @@ CONTEXT_PATHS = [
     Path("knowledge/personal_profile/goals.md"),
     Path("knowledge/personal_profile/preferences.md"),
     Path("knowledge/personal_profile/constraints.md"),
+    Path("knowledge/personal_profile/exercise_preferences.yaml"),
     Path("knowledge/planning_rules/model_usage.md"),
     Path("knowledge/planning_rules/training_plan_rules.md"),
     Path("knowledge/planning_rules/evidence_based_training_rules.md"),
@@ -24,6 +25,8 @@ CONTEXT_PATHS = [
     Path("knowledge/workout_library/running_workouts.yaml"),
     Path("knowledge/workout_library/strength_hyrox_workouts.md"),
     Path("knowledge/workout_library/strength_hyrox_workouts.yaml"),
+    Path("knowledge/workout_library/exercise_catalog.yaml"),
+    Path("knowledge/workout_library/exercise_composition_rules.yaml"),
     Path("artifacts/reports/performance_report.md"),
 ]
 

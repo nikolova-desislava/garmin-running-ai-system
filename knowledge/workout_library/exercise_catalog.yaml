@@ -1,0 +1,338 @@
+version: 1
+generated: "2026-09-18"
+library: exercise_catalog
+description: Evidence-informed exercise catalog for strength, HYROX, plyometric, prehab, and core session building.
+design_notes:
+  - This is the broad exercise option set, not the user's final fixed program.
+  - Research defines useful movement patterns and constraints; user preferences decide which options are favored.
+  - The planner should choose movement patterns first, then exercises.
+  - Main lifts should remain stable across a training block unless pain, equipment, recovery, or preference requires a change.
+
+evidence_inputs:
+  - knowledge/evidence_sources/extracted/strength_hypertrophy.md
+  - knowledge/evidence_sources/extracted/hyrox_hybrid_training.md
+  - knowledge/evidence_sources/extracted/concurrent_training.md
+  - knowledge/evidence_sources/extracted/injury_prevention_prehab.md
+  - knowledge/evidence_sources/extracted/plyometrics.md
+  - knowledge/evidence_sources/extracted/core_training.md
+
+movement_patterns:
+  bilateral_squat:
+    purpose: Bilateral knee-dominant strength and lower-body force production.
+    examples: [back squat, front squat, goblet squat, leg press]
+    fatigue_cost: high
+    best_for: [lower_strength, hyrox_station_support]
+  hinge:
+    purpose: Posterior-chain strength, hip extension, hamstrings, and glute support.
+    examples: [Romanian deadlift, deadlift variation, good morning, cable pull-through]
+    fatigue_cost: medium_to_high
+    best_for: [lower_strength, glute_hypertrophy, running_support]
+  hip_extension:
+    purpose: Glute-biased hip extension and hypertrophy.
+    examples: [hip thrust, glute bridge, cable pull-through]
+    fatigue_cost: medium
+    best_for: [glute_hypertrophy]
+  unilateral_lower:
+    purpose: Single-leg strength, pelvic control, asymmetry management, running/dance transfer.
+    examples: [Bulgarian split squat, reverse lunge, walking lunge, step-up, single-leg Romanian deadlift]
+    fatigue_cost: medium_to_high
+    best_for: [running_support, hyrox_support, glute_hypertrophy]
+  glute_isolation:
+    purpose: Lower-fatigue glute volume, especially abduction/external rotation.
+    examples: [cable abduction, banded abduction, cable kickback, machine abduction]
+    fatigue_cost: low_to_medium
+    best_for: [glute_hypertrophy, hip_control]
+  upper_push:
+    purpose: Upper-body pushing strength for general strength and HYROX support.
+    examples: [push-up, bench press, dumbbell press, overhead press]
+    fatigue_cost: low_to_medium
+    best_for: [upper_strength, hyrox_support]
+  upper_pull:
+    purpose: Pulling strength, posture, grip/back support, and pole/HYROX transfer.
+    examples: [row, lat pulldown, assisted pull-up, cable row]
+    fatigue_cost: low_to_medium
+    best_for: [upper_strength, hyrox_support]
+  carry:
+    purpose: Grip, trunk stiffness, gait under load, and HYROX farmer-carry transfer.
+    examples: [farmer carry, suitcase carry, front rack carry]
+    fatigue_cost: medium
+    best_for: [hyrox_support, core_carry]
+  trunk_control:
+    purpose: Anti-extension, anti-rotation, lateral trunk, and loaded-position control.
+    examples: [dead bug, side plank, Pallof press, plank, loaded carry]
+    fatigue_cost: low
+    best_for: [core, prehab_resilience, hyrox_support]
+  hyrox_lower_station:
+    purpose: HYROX lower-body station practice and local muscular endurance.
+    examples: [sled push, sled pull, walking lunges, wall balls, burpee broad jumps]
+    fatigue_cost: high
+    best_for: [hyrox_specificity]
+  hyrox_erg:
+    purpose: HYROX aerobic and station-specific conditioning.
+    examples: [ski erg, row erg]
+    fatigue_cost: medium_to_high
+    best_for: [hyrox_specificity, aerobic_power]
+  plyometric:
+    purpose: Explosive force, stiffness, running economy support, landing quality, and dance power.
+    examples: [pogo hops, box jumps, explosive lunges, bounds, single-leg plate jumps]
+    fatigue_cost: medium
+    best_for: [power, running_support, dance_support]
+  lower_limb_prehab:
+    purpose: Foot, ankle, calf, hip, knee, landing, and single-leg resilience.
+    examples: [calf raise, tibialis raise, single-leg balance, banded lateral walk, controlled step-down]
+    fatigue_cost: low
+    best_for: [injury_risk_reduction, running_support, dance_support]
+
+exercises:
+  - id: romanian_deadlift
+    name: Romanian deadlift
+    patterns: [hinge]
+    goals: [lower_strength, glute_hypertrophy, running_support]
+    equipment: [barbell, dumbbells, kettlebells]
+    fatigue_cost: medium_to_high
+    best_used_in: [lower_strength_glute, full_body_hyrox_strength]
+    avoid_when: [hamstrings_sore, low_back_irritated, legs_tired]
+    combine_with: [unilateral_lower, glute_isolation, upper_push, upper_pull]
+  - id: single_leg_romanian_deadlift
+    name: Single-leg Romanian deadlift
+    patterns: [hinge, unilateral_lower]
+    goals: [single_leg_control, glute_hypertrophy, running_support, dance_support]
+    equipment: [dumbbells, kettlebells, bodyweight]
+    fatigue_cost: medium
+    best_used_in: [lower_strength_glute, full_body_hyrox_strength, upper_core_prehab]
+    avoid_when: [balance_poor_that_day, hamstrings_sore]
+    combine_with: [hip_thrust, upper_push, upper_pull, prehab_resilience]
+  - id: hip_thrust
+    name: Hip thrust
+    patterns: [hip_extension]
+    goals: [glute_hypertrophy, lower_strength]
+    equipment: [barbell, dumbbell, machine, bench]
+    fatigue_cost: medium
+    best_used_in: [lower_strength_glute]
+    avoid_when: [setup_unavailable, hip_discomfort]
+    combine_with: [hinge, unilateral_lower, glute_isolation]
+  - id: glute_bridge
+    name: Glute bridge
+    patterns: [hip_extension]
+    goals: [glute_hypertrophy, glute_activation]
+    equipment: [bodyweight, dumbbell, barbell, band]
+    fatigue_cost: low_to_medium
+    best_used_in: [lower_strength_glute, full_body_hyrox_strength, upper_core_prehab]
+    avoid_when: [hip_discomfort]
+    combine_with: [single_leg_romanian_deadlift, upper_body_strength, prehab_resilience]
+  - id: bulgarian_split_squat
+    name: Bulgarian split squat
+    patterns: [unilateral_lower]
+    goals: [lower_strength, glute_hypertrophy, single_leg_strength]
+    equipment: [bodyweight, dumbbells, barbell, bench]
+    fatigue_cost: high
+    best_used_in: [lower_strength_glute]
+    avoid_when: [knees_irritated, legs_tired, high_lunge_hyrox_week]
+    combine_with: [hip_thrust, glute_isolation, upper_pull]
+  - id: reverse_lunge
+    name: Reverse lunge
+    patterns: [unilateral_lower]
+    goals: [lower_strength, hyrox_support, glute_hypertrophy]
+    equipment: [bodyweight, dumbbells, kettlebells]
+    fatigue_cost: medium_to_high
+    best_used_in: [lower_strength_glute, full_body_hyrox_strength, hyrox_station_technique]
+    avoid_when: [knees_irritated, high_lunge_hyrox_week]
+    combine_with: [farmer_carry, upper_push, glute_bridge]
+  - id: step_up
+    name: Step-up
+    patterns: [unilateral_lower]
+    goals: [glute_hypertrophy, single_leg_strength, running_support]
+    equipment: [box, bench, dumbbells]
+    fatigue_cost: medium
+    best_used_in: [lower_strength_glute, full_body_hyrox_strength]
+    avoid_when: [knee_pain, unstable_box]
+    combine_with: [hinge, glute_isolation, core_carries]
+  - id: goblet_squat
+    name: Goblet squat
+    patterns: [bilateral_squat]
+    goals: [lower_strength, hyrox_support, movement_quality]
+    equipment: [dumbbell, kettlebell]
+    fatigue_cost: medium
+    best_used_in: [full_body_hyrox_strength, lower_strength_glute]
+    avoid_when: [knees_irritated, legs_tired]
+    combine_with: [single_leg_romanian_deadlift, push_up, row]
+  - id: cable_abduction
+    name: Cable, band, or machine hip abduction
+    patterns: [glute_isolation]
+    goals: [glute_hypertrophy, hip_control]
+    equipment: [cable, band, abduction_machine]
+    fatigue_cost: low
+    best_used_in: [lower_strength_glute, upper_core_prehab]
+    avoid_when: [hip_irritation]
+    combine_with: [hip_thrust, romanian_deadlift, unilateral_lower]
+  - id: glute_biased_back_extension
+    name: Glute-biased back extension / hyperextension
+    patterns: [hinge, hip_extension]
+    goals: [glute_hypertrophy, posterior_chain_strength]
+    equipment: [back_extension_bench, roman_chair]
+    fatigue_cost: medium
+    best_used_in: [lower_strength_glute]
+    avoid_when: [low_back_irritated, hamstrings_sore]
+    combine_with: [hip_thrust, glute_isolation, unilateral_lower]
+  - id: cable_kickback
+    name: Cable or band kickback
+    patterns: [glute_isolation, hip_extension]
+    goals: [glute_hypertrophy]
+    equipment: [cable, band]
+    fatigue_cost: low_to_medium
+    best_used_in: [lower_strength_glute]
+    avoid_when: [hip_or_low_back_discomfort]
+    combine_with: [hip_thrust, glute_isolation]
+  - id: push_up
+    name: Push-up
+    patterns: [upper_push]
+    goals: [upper_strength, hyrox_support, core_control]
+    equipment: [bodyweight]
+    fatigue_cost: low_to_medium
+    best_used_in: [full_body_hyrox_strength, upper_core_prehab]
+    avoid_when: [shoulders_fatigued_from_pole, wrist_irritation]
+    combine_with: [row, core_carries, lower_strength]
+  - id: row
+    name: Row variation
+    patterns: [upper_pull]
+    goals: [upper_strength, posture, hyrox_support]
+    equipment: [dumbbells, cable, machine, band]
+    fatigue_cost: low_to_medium
+    best_used_in: [full_body_hyrox_strength, upper_core_prehab]
+    avoid_when: [grip_fatigued_from_pole]
+    combine_with: [push_up, farmer_carry, trunk_control]
+  - id: farmer_carry
+    name: Farmer carry
+    patterns: [carry, trunk_control]
+    goals: [hyrox_support, core_carry, grip_strength]
+    equipment: [dumbbells, kettlebells, farmer_handles]
+    fatigue_cost: medium
+    best_used_in: [full_body_hyrox_strength, hyrox_station_technique, upper_core_prehab]
+    avoid_when: [grip_fatigued_from_pole, forearm_irritation]
+    combine_with: [reverse_lunge, upper_push, upper_pull]
+  - id: sled_push_pull
+    name: Sled push or pull
+    patterns: [hyrox_lower_station]
+    goals: [hyrox_specificity, lower_strength_endurance]
+    equipment: [sled]
+    fatigue_cost: high
+    best_used_in: [hyrox_station_technique, hyrox_strength_endurance]
+    avoid_when: [equipment_unavailable, legs_tired, before_key_run]
+    combine_with: [erg, farmer_carry, wall_balls]
+  - id: wall_balls
+    name: Wall balls
+    patterns: [hyrox_lower_station, upper_push]
+    goals: [hyrox_specificity, strength_endurance]
+    equipment: [wall_ball, target]
+    fatigue_cost: high
+    best_used_in: [hyrox_station_technique, hyrox_strength_endurance]
+    avoid_when: [knees_irritated, shoulders_fatigued]
+    combine_with: [farmer_carry, row_erg, walking_lunge]
+  - id: walking_lunge
+    name: Walking lunge
+    patterns: [unilateral_lower, hyrox_lower_station]
+    goals: [hyrox_specificity, lower_strength_endurance, glute_hypertrophy]
+    equipment: [bodyweight, sandbag, dumbbells]
+    fatigue_cost: high
+    best_used_in: [hyrox_station_technique, hyrox_strength_endurance, full_body_hyrox_strength]
+    avoid_when: [knees_irritated, heavy_lunge_volume_recently, legs_tired]
+    combine_with: [farmer_carry, wall_balls, erg]
+  - id: ski_erg
+    name: Ski erg
+    patterns: [hyrox_erg]
+    goals: [hyrox_specificity, aerobic_power, upper_body_endurance]
+    equipment: [ski_erg]
+    fatigue_cost: medium_to_high
+    best_used_in: [hyrox_station_technique, hyrox_strength_endurance]
+    avoid_when: [equipment_unavailable, shoulders_fatigued_from_pole]
+    combine_with: [sled_push_pull, farmer_carry, run_station_blocks]
+  - id: row_erg
+    name: Row erg
+    patterns: [hyrox_erg]
+    goals: [hyrox_specificity, aerobic_power]
+    equipment: [row_erg]
+    fatigue_cost: medium_to_high
+    best_used_in: [hyrox_station_technique, hyrox_strength_endurance]
+    avoid_when: [equipment_unavailable, low_back_fatigued]
+    combine_with: [wall_balls, farmer_carry, walking_lunge]
+  - id: box_jump
+    name: Box jump
+    patterns: [plyometric]
+    goals: [power, landing_quality, dance_support]
+    equipment: [box]
+    fatigue_cost: medium
+    best_used_in: [lower_strength_glute, full_body_hyrox_strength]
+    avoid_when: [legs_tired, calves_sore, poor_landing_quality]
+    combine_with: [lower_strength, prehab_resilience]
+  - id: explosive_lunge
+    name: Explosive lunge
+    patterns: [plyometric, unilateral_lower]
+    goals: [power, dance_support, running_support]
+    equipment: [bodyweight]
+    fatigue_cost: medium_to_high
+    best_used_in: [lower_strength_glute]
+    avoid_when: [knees_irritated, legs_tired, high_dance_week]
+    combine_with: [hip_hinge_strength, prehab_resilience]
+  - id: pogo_hop
+    name: Pogo hop
+    patterns: [plyometric]
+    goals: [ankle_stiffness, running_support, landing_quality]
+    equipment: [bodyweight]
+    fatigue_cost: low_to_medium
+    best_used_in: [lower_strength_glute, warmup]
+    avoid_when: [calves_sore, Achilles_irritated]
+    combine_with: [ankle_foot_calf_prehab]
+  - id: calf_raise
+    name: Calf raise
+    patterns: [lower_limb_prehab]
+    goals: [calf_capacity, ankle_resilience, running_support]
+    equipment: [bodyweight, dumbbells, machine, step]
+    fatigue_cost: low_to_medium
+    best_used_in: [prehab_resilience, lower_strength_glute, optional_run_addons]
+    avoid_when: [Achilles_irritated_if_painful]
+    combine_with: [tibialis_raise, single_leg_balance]
+  - id: tibialis_raise
+    name: Tibialis raise
+    patterns: [lower_limb_prehab]
+    goals: [shin_capacity, ankle_resilience]
+    equipment: [bodyweight, wall, tib_bar, band]
+    fatigue_cost: low
+    best_used_in: [prehab_resilience, optional_run_addons]
+    avoid_when: [shin_pain_if_worsening]
+    combine_with: [calf_raise, single_leg_balance]
+  - id: controlled_step_down
+    name: Controlled step-down
+    patterns: [lower_limb_prehab, unilateral_lower]
+    goals: [knee_control, hip_control, landing_mechanics]
+    equipment: [step, box]
+    fatigue_cost: low_to_medium
+    best_used_in: [prehab_resilience, upper_core_prehab]
+    avoid_when: [knee_pain_if_worsening]
+    combine_with: [banded_lateral_walk, single_leg_balance]
+  - id: banded_lateral_walk
+    name: Banded lateral walk
+    patterns: [lower_limb_prehab, glute_isolation]
+    goals: [hip_control, glute_med_support]
+    equipment: [band]
+    fatigue_cost: low
+    best_used_in: [prehab_resilience, lower_strength_glute]
+    avoid_when: [hip_irritation]
+    combine_with: [controlled_step_down, glute_bridge]
+  - id: dead_bug
+    name: Dead bug
+    patterns: [trunk_control]
+    goals: [core_control, anti_extension]
+    equipment: [bodyweight]
+    fatigue_cost: low
+    best_used_in: [upper_core_prehab, full_body_hyrox_strength]
+    avoid_when: []
+    combine_with: [farmer_carry, side_plank]
+  - id: side_plank
+    name: Side plank
+    patterns: [trunk_control]
+    goals: [lateral_trunk, hip_control]
+    equipment: [bodyweight]
+    fatigue_cost: low
+    best_used_in: [upper_core_prehab, prehab_resilience]
+    avoid_when: [shoulder_discomfort]
+    combine_with: [dead_bug, carries]

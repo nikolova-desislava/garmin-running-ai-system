@@ -78,11 +78,11 @@ These tests also check that the planner can format a candidate workout menu from
 
 Checks that the structured running workout YAML has the expected top-level shape, required workout fields, unique workout/variant IDs, and selection rules that reference existing workout templates.
 
-It also checks the structured strength/HYROX YAML has concepts, session slots, constraints, reusable components, session templates, and template-selection rules that reference valid templates/components.
+It also checks the structured strength/HYROX YAML has concepts, session slots, constraints, reusable components, session templates, and template-selection rules that reference valid templates/components. The exercise catalog, composition rules, and personal exercise preferences are checked for stable schema and valid references.
 
 `tests/test_workout_library_loader.py`
 
-Checks that project code can load the structured workout libraries and query workouts, variants, templates, components, categories, and lower-body-load groups.
+Checks that project code can load the structured workout libraries and query workouts, variants, templates, components, categories, lower-body-load groups, exercises by movement pattern, and exercises by goal.
 
 ## When To Update Tests
 
