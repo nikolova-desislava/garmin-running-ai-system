@@ -4,12 +4,17 @@ from __future__ import annotations
 
 from garmin_training.planning import (
     CONTEXT_PATHS,
+    PLAN_JSON_SCHEMA,
     PLAN_OUTPUT_SCHEMA,
     PLAN_REQUIRED_SECTIONS,
     PLANNER_INSTRUCTIONS,
+    extract_plan_json,
     format_exercise_selection_guide,
     format_workout_menu,
     load_planning_context,
+    strip_plan_json_block,
+    validate_plan_json,
+    write_plan_outputs,
 )
 
 
@@ -48,12 +53,15 @@ def test_plan_output_schema_has_required_sections() -> None:
 
     assert "| Day | Session | Type | Intensity | Duration | Notes |" in PLAN_OUTPUT_SCHEMA
     assert "Evidence/rule basis:" in PLAN_OUTPUT_SCHEMA
+    assert '"sessions"' in PLAN_JSON_SCHEMA
+    assert '"template_id"' in PLAN_JSON_SCHEMA
 
 
 def test_planner_instructions_require_schema_and_evidence_basis() -> None:
     assert "markdown schema" in PLANNER_INSTRUCTIONS
     assert "Evidence/rule basis" in PLANNER_INSTRUCTIONS
     assert "concrete exercises" in PLANNER_INSTRUCTIONS
+    assert "plan_json" in PLANNER_INSTRUCTIONS
     assert "Do not invent fixed calendar events" in PLANNER_INSTRUCTIONS
 
 
@@ -81,3 +89,76 @@ def test_exercise_selection_guide_contains_preferences_and_composition_rules() -
     assert "Composition Rule: `lower_strength_glute`" in guide
     assert "Strength/HYROX session details must list concrete exercises" in guide
     assert "Do not prescribe exact weights" in guide
+
+
+def sample_plan_json() -> dict:
+    return {
+        "week_start": "2026-09-14",
+        "week_end": "2026-09-20",
+        "focus": "HYROX recovery week",
+        "main_risk": "tired legs",
+        "sessions": [
+            {
+                "day": "Monday",
+                "date": "2026-09-14",
+                "session": "Easy run",
+                "template_id": "easy_run",
+                "type": "run",
+                "intensity": "easy",
+                "duration_min": 30,
+                "lower_body_load": "low_to_medium",
+                "exercises": [],
+                "run_format": "30 min conversational",
+                "purpose": "aerobic base",
+                "fallback": "walk if tired",
+            }
+        ],
+        "load_check": {
+            "hard_lower_body_sessions": "0",
+            "runs": "1",
+            "strength_hyrox": "0",
+            "dance": "0",
+            "prehab_plyos": "0",
+            "recovery_days": "1",
+        },
+        "risk_flags": {
+            "too_many_hard_days": "no",
+            "strength_too_close_to_intervals": "no",
+            "dance_load": "none",
+            "weather_aqi": "check",
+            "recovery": "monitor",
+        },
+        "adjustments": {
+            "if_tired": "shorten",
+            "if_legs_sore": "walk",
+            "if_aqi_heat_bad": "indoors",
+            "if_short_on_time": "20 min",
+        },
+        "rationale": "Keep the week easy.",
+    }
+
+
+def test_extract_strip_validate_and_write_plan_json(tmp_path) -> None:
+    import json
+
+    plan_json = sample_plan_json()
+    response_text = (
+        "# Weekly Training Plan\n\n"
+        "## Summary\n"
+        "- Focus: HYROX recovery week\n\n"
+        "```plan_json\n"
+        f"{json.dumps(plan_json)}\n"
+        "```\n"
+    )
+
+    extracted = extract_plan_json(response_text)
+    validate_plan_json(extracted)
+    stripped = strip_plan_json_block(response_text)
+
+    assert extracted["sessions"][0]["template_id"] == "easy_run"
+    assert "plan_json" not in stripped
+
+    md_path, json_path = write_plan_outputs(tmp_path / "training_plan_2026-09-14.md", response_text)
+    assert md_path.exists()
+    assert json_path.exists()
+    assert json.loads(json_path.read_text())["week_start"] == "2026-09-14"

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 from pathlib import Path
@@ -89,6 +90,59 @@ Repeat the same subsection shape for every day in the week.
 Short explanation of why the week is structured this way.
 """
 
+PLAN_JSON_SCHEMA = """{
+  "week_start": "YYYY-MM-DD",
+  "week_end": "YYYY-MM-DD",
+  "focus": "short string",
+  "main_risk": "short string",
+  "sessions": [
+    {
+      "day": "Monday",
+      "date": "YYYY-MM-DD",
+      "session": "short session name",
+      "template_id": "easy_run | intervals | lower_strength_glute | rest | etc",
+      "type": "run | strength | hyrox | dance | recovery | rest | prehab | mixed",
+      "intensity": "easy | moderate | hard | very_easy | variable",
+      "duration_min": 30,
+      "lower_body_load": "low | low_to_medium | medium | medium_to_high | high | none",
+      "exercises": [
+        {
+          "name": "exercise name",
+          "sets": 2,
+          "reps": "6-8",
+          "duration": null,
+          "notes": "optional"
+        }
+      ],
+      "run_format": "warm-up/main set/recovery/cool-down details, or null",
+      "purpose": "why this session exists",
+      "fallback": "what to do if tired/sore/short on time"
+    }
+  ],
+  "load_check": {
+    "hard_lower_body_sessions": "summary",
+    "runs": "summary",
+    "strength_hyrox": "summary",
+    "dance": "summary",
+    "prehab_plyos": "summary",
+    "recovery_days": "summary"
+  },
+  "risk_flags": {
+    "too_many_hard_days": "summary",
+    "strength_too_close_to_intervals": "summary",
+    "dance_load": "summary",
+    "weather_aqi": "summary",
+    "recovery": "summary"
+  },
+  "adjustments": {
+    "if_tired": "summary",
+    "if_legs_sore": "summary",
+    "if_aqi_heat_bad": "summary",
+    "if_short_on_time": "summary"
+  },
+  "rationale": "short explanation"
+}"""
+
 
 PLANNER_INSTRUCTIONS = (
     "You are a conservative running, HYROX, strength, and dance training planner. "
@@ -98,7 +152,8 @@ PLANNER_INSTRUCTIONS = (
     "If information is missing, make a reasonable conservative assumption and mention it briefly. "
     "Output must follow the provided markdown schema exactly, keeping all required section headings. "
     "For strength/HYROX sessions, provide concrete exercises with sets/reps or duration, but do not assign weights unless provided. "
-    "Use the Evidence/rule basis lines to cite rule files or evidence-note topics, not raw unsupported advice."
+    "Use the Evidence/rule basis lines to cite rule files or evidence-note topics, not raw unsupported advice. "
+    "After the markdown plan, output a fenced JSON block labelled plan_json that matches the provided JSON schema."
 )
 
 
@@ -285,6 +340,69 @@ def current_week_start() -> str:
     return re.search(r"Week start:\s*(\d{4}-\d{2}-\d{2})", weekly_inputs).group(1)
 
 
+def extract_plan_json(response_text: str) -> dict:
+    match = re.search(r"```(?:plan_json|json)\s*(\{.*?\})\s*```", response_text, flags=re.DOTALL)
+    if not match:
+        raise ValueError("Planner response did not include a fenced plan_json block")
+    return json.loads(match.group(1))
+
+
+def strip_plan_json_block(response_text: str) -> str:
+    return re.sub(r"\n?```(?:plan_json|json)\s*\{.*?\}\s*```\s*", "\n", response_text, flags=re.DOTALL).rstrip() + "\n"
+
+
+def validate_plan_json(plan: dict) -> None:
+    required_top_level = {
+        "week_start",
+        "week_end",
+        "focus",
+        "main_risk",
+        "sessions",
+        "load_check",
+        "risk_flags",
+        "adjustments",
+        "rationale",
+    }
+    missing = required_top_level - set(plan)
+    if missing:
+        raise ValueError(f"Plan JSON missing fields: {sorted(missing)}")
+    if not isinstance(plan["sessions"], list) or not plan["sessions"]:
+        raise ValueError("Plan JSON must include at least one session")
+
+    required_session_fields = {
+        "day",
+        "date",
+        "session",
+        "template_id",
+        "type",
+        "intensity",
+        "duration_min",
+        "lower_body_load",
+        "exercises",
+        "run_format",
+        "purpose",
+        "fallback",
+    }
+    for index, session in enumerate(plan["sessions"]):
+        missing_session = required_session_fields - set(session)
+        if missing_session:
+            raise ValueError(f"Plan JSON session {index} missing fields: {sorted(missing_session)}")
+        if not isinstance(session["exercises"], list):
+            raise ValueError(f"Plan JSON session {index} exercises must be a list")
+
+
+def write_plan_outputs(output: Path, response_text: str) -> tuple[Path, Path]:
+    plan_json = extract_plan_json(response_text)
+    validate_plan_json(plan_json)
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(strip_plan_json_block(response_text))
+
+    json_output = output.with_suffix(".json")
+    json_output.write_text(json.dumps(plan_json, indent=2) + "\n")
+    return output, json_output
+
+
 def openai_client() -> OpenAI:
     load_dotenv()
     api_key = os.getenv("OPENAI_API_KEY")
@@ -308,16 +426,17 @@ def generate_training_plan() -> Path:
             f"Candidate workout menu:\n\n{workout_menu}\n\n"
             f"Exercise selection guide:\n\n{exercise_selection_guide}\n\n"
             f"Required output schema:\n\n{PLAN_OUTPUT_SCHEMA}\n\n"
+            f"Required JSON schema:\n\n```json\n{PLAN_JSON_SCHEMA}\n```\n\n"
             "Create a day-by-day training plan for this week. "
             "Use the schema exactly. Include completed sessions, planned sessions, suggested sessions, "
             "intensity/load notes, fallback adjustments, evidence/rule basis, and a short rationale. "
             "Choose workout types/templates from the candidate workout menu. "
-            "For every strength/HYROX session, include concrete exercises and sets/reps or duration."
+            "For every strength/HYROX session, include concrete exercises and sets/reps or duration. "
+            "After the markdown, include exactly one fenced plan_json block matching the JSON schema."
         ),
     )
 
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(response.output_text + "\n")
+    write_plan_outputs(output, response.output_text + "\n")
     return output
 
 
@@ -343,12 +462,13 @@ def revise_training_plan(feedback: str) -> Path:
             f"Candidate workout menu:\n\n{workout_menu}\n\n"
             f"Exercise selection guide:\n\n{exercise_selection_guide}\n\n"
             f"Required output schema:\n\n{PLAN_OUTPUT_SCHEMA}\n\n"
+            f"Required JSON schema:\n\n```json\n{PLAN_JSON_SCHEMA}\n```\n\n"
             f"Current plan from {latest_plan_path}:\n\n{latest_plan}\n\n"
             f"User feedback:\n\n{feedback}\n\n"
-            "Create the revised day-by-day plan for the same week. Use the schema exactly."
+            "Create the revised day-by-day plan for the same week. Use the schema exactly. "
+            "After the markdown, include exactly one fenced plan_json block matching the JSON schema."
         ),
     )
 
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(response.output_text + "\n")
+    write_plan_outputs(output, response.output_text + "\n")
     return output
