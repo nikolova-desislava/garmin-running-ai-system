@@ -10,8 +10,10 @@ from garmin_training.planning import (
     PLANNER_INSTRUCTIONS,
     extract_plan_json,
     format_exercise_selection_guide,
+    format_plan_review,
     format_workout_menu,
     load_planning_context,
+    review_plan_json,
     strip_plan_json_block,
     validate_plan_json,
     validate_plan_json_content,
@@ -197,3 +199,48 @@ def test_plan_json_content_validation_requires_exercises_for_strength() -> None:
 
     with pytest.raises(ValueError, match="must include exercises"):
         validate_plan_json_content(plan_json)
+
+
+def test_review_plan_json_summarizes_counts_and_warnings() -> None:
+    plan_json = sample_plan_json()
+    plan_json["sessions"].extend(
+        [
+            {
+                "day": "Tuesday",
+                "date": "2026-09-15",
+                "session": "Full-body HYROX strength",
+                "template_id": "full_body_hyrox_strength",
+                "type": "mixed",
+                "intensity": "moderate",
+                "duration_min": 50,
+                "lower_body_load": "medium_to_high",
+                "exercises": [{"name": "Farmer carry", "sets": 2, "distance": "30 m"}],
+                "run_format": None,
+                "purpose": "HYROX support",
+                "fallback": "reduce carries",
+            },
+            {
+                "day": "Wednesday",
+                "date": "2026-09-16",
+                "session": "Lower strength",
+                "template_id": "lower_strength_glute",
+                "type": "strength",
+                "intensity": "hard",
+                "duration_min": 60,
+                "lower_body_load": "high",
+                "exercises": [{"name": "Romanian deadlift", "sets": 3, "reps": "6-8"}],
+                "run_format": None,
+                "purpose": "strength",
+                "fallback": "reduce sets",
+            },
+        ]
+    )
+
+    review = review_plan_json(plan_json)
+    formatted = format_plan_review(review)
+
+    assert review["type_counts"]["run"] == 1
+    assert review["template_counts"]["lower_strength_glute"] == 1
+    assert len(review["high_lower_body_sessions"]) == 2
+    assert "Training Plan Review" in formatted
+    assert "full_body_hyrox_strength" in formatted

@@ -70,7 +70,7 @@ These tests mock Open-Meteo responses, so they validate pipeline logic without r
 
 Checks that the planner prompt includes the evidence-based rules, extracted evidence index, workout library, and that the required weekly-plan markdown schema stays present.
 
-These tests also check that the planner can format a candidate workout menu and exercise-selection guide from the structured YAML libraries, parse/write structured plan JSON next to markdown outputs, and validate generated plan JSON against known workout template IDs and allowed session fields. They do not call the OpenAI API. They protect the planning context and output contract.
+These tests also check that the planner can format a candidate workout menu and exercise-selection guide from the structured YAML libraries, parse/write structured plan JSON next to markdown outputs, validate generated plan JSON against known workout template IDs and allowed session fields, and summarize plan load with review warnings. They do not call the OpenAI API. They protect the planning context and output contract.
 
 ### Workout Library Contracts
 

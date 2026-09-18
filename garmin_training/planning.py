@@ -475,6 +475,123 @@ def validate_plan_json_content(plan: dict) -> None:
                 )
 
 
+def find_latest_plan_json(plans_dir: Path = Path("artifacts/plans")) -> Path:
+    plan_paths = sorted(plans_dir.glob("training_plan_*.json"))
+    if not plan_paths:
+        raise FileNotFoundError(f"No training plan JSON files found in {plans_dir}")
+    return plan_paths[-1]
+
+
+def review_plan_json(plan: dict) -> dict:
+    validate_plan_json_content(plan)
+    sessions = plan["sessions"]
+
+    type_counts: dict[str, int] = {}
+    template_counts: dict[str, int] = {}
+    high_load_sessions = []
+    hard_sessions = []
+    warnings = []
+
+    for session in sessions:
+        session_type = session["type"]
+        template_id = session["template_id"]
+        type_counts[session_type] = type_counts.get(session_type, 0) + 1
+        template_counts[template_id] = template_counts.get(template_id, 0) + 1
+
+        if session["lower_body_load"] in {"high", "medium_to_high"}:
+            high_load_sessions.append(session)
+        if session["intensity"] == "hard" or session["lower_body_load"] == "high":
+            hard_sessions.append(session)
+
+    if len(high_load_sessions) > 2:
+        warnings.append("More than two medium-to-high/high lower-body sessions are planned.")
+    if len(hard_sessions) > 4:
+        warnings.append("More than four hard or high-load sessions are planned.")
+    if type_counts.get("run", 0) == 0:
+        warnings.append("No running sessions are planned.")
+
+    for index, session in enumerate(sessions[:-1]):
+        next_session = sessions[index + 1]
+        if session["lower_body_load"] == "high" and next_session["lower_body_load"] == "high":
+            warnings.append(
+                f"Back-to-back high lower-body load: {session['date']} and {next_session['date']}."
+            )
+
+    return {
+        "week_start": plan["week_start"],
+        "week_end": plan["week_end"],
+        "focus": plan["focus"],
+        "main_risk": plan["main_risk"],
+        "session_count": len(sessions),
+        "type_counts": type_counts,
+        "template_counts": template_counts,
+        "high_lower_body_sessions": [
+            {
+                "date": session["date"],
+                "template_id": session["template_id"],
+                "session": session["session"],
+                "lower_body_load": session["lower_body_load"],
+            }
+            for session in high_load_sessions
+        ],
+        "hard_or_high_load_sessions": [
+            {
+                "date": session["date"],
+                "template_id": session["template_id"],
+                "session": session["session"],
+                "intensity": session["intensity"],
+                "lower_body_load": session["lower_body_load"],
+            }
+            for session in hard_sessions
+        ],
+        "warnings": warnings,
+    }
+
+
+def format_plan_review(review: dict) -> str:
+    lines = [
+        "# Training Plan Review",
+        "",
+        f"Week: {review['week_start']} to {review['week_end']}",
+        f"Focus: {review['focus']}",
+        f"Main risk: {review['main_risk']}",
+        f"Sessions: {review['session_count']}",
+        "",
+        "## Session Types",
+    ]
+
+    for session_type, count in sorted(review["type_counts"].items()):
+        lines.append(f"- {session_type}: {count}")
+
+    lines.extend(["", "## Templates"])
+    for template_id, count in sorted(review["template_counts"].items()):
+        lines.append(f"- {template_id}: {count}")
+
+    lines.extend(["", "## High Lower-Body Sessions"])
+    if review["high_lower_body_sessions"]:
+        for session in review["high_lower_body_sessions"]:
+            lines.append(
+                f"- {session['date']}: {session['template_id']} ({session['lower_body_load']}) - {session['session']}"
+            )
+    else:
+        lines.append("- None")
+
+    lines.extend(["", "## Warnings"])
+    if review["warnings"]:
+        for warning in review["warnings"]:
+            lines.append(f"- {warning}")
+    else:
+        lines.append("- None")
+
+    return "\n".join(lines) + "\n"
+
+
+def review_training_plan(plan_path: Path | None = None) -> dict:
+    path = plan_path or find_latest_plan_json()
+    plan = json.loads(path.read_text())
+    return review_plan_json(plan)
+
+
 def write_plan_outputs(output: Path, response_text: str) -> tuple[Path, Path]:
     plan_json = extract_plan_json(response_text)
     validate_plan_json_content(plan_json)
