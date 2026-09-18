@@ -80,6 +80,10 @@ Checks that the structured running workout YAML has the expected top-level shape
 
 It also checks the structured strength/HYROX YAML has concepts, session slots, constraints, reusable components, session templates, and template-selection rules that reference valid templates/components.
 
+`tests/test_workout_library_loader.py`
+
+Checks that project code can load the structured workout libraries and query workouts, variants, templates, components, categories, and lower-body-load groups.
+
 ## When To Update Tests
 
 Update tests when a project contract intentionally changes, such as:
