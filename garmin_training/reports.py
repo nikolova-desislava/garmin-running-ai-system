@@ -14,6 +14,7 @@ import seaborn as sns
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.ticker import FuncFormatter
 
 
 ARTIFACT_DIR = Path("artifacts/models/v1_running_performance")
@@ -40,6 +41,10 @@ def format_pace(value: float) -> str:
         minutes += 1
         seconds = 0
     return f"{minutes}:{seconds:02d}/km"
+
+
+def format_pace_short(value: float) -> str:
+    return format_pace(value).replace("/km", "")
 
 
 def markdown_table(df: pd.DataFrame) -> str:
@@ -194,17 +199,6 @@ def generate_performance_report() -> Path:
         .tail(12)
     )
 
-    latest_date = continuous["start_time_local"].max()
-    recent_cutoff = latest_date - pd.DateOffset(months=6)
-    recent = continuous[continuous["start_time_local"] >= recent_cutoff].copy()
-    midpoint = recent_cutoff + (latest_date - recent_cutoff) / 2
-    recent_split = pd.DataFrame(
-        [
-            {"period": "first_half_last_6_months", **summarize_runs(recent[recent["start_time_local"] < midpoint]).to_dict()},
-            {"period": "second_half_last_6_months", **summarize_runs(recent[recent["start_time_local"] >= midpoint]).to_dict()},
-        ]
-    )
-
     best_endurance = continuous.sort_values("distance_weighted_efficiency", ascending=False)[
         ["start_time_local", "distance_km", "pace_min_per_km", "avgHr", "distance_weighted_efficiency"]
     ].head(5)
@@ -268,32 +262,61 @@ def generate_performance_report() -> Path:
         latest_feature_context = latest_feature_context.sort_values("abs_difference", ascending=False).drop(columns=["abs_difference"]).head(8)
 
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    for stale_figure in FIGURE_DIR.glob("*.png"):
+        stale_figure.unlink()
     sns.set_theme(style="whitegrid")
 
     monthly_plot = monthly_summary.copy()
     monthly_plot["month_date"] = pd.to_datetime(monthly_plot["month"] + "-01")
 
-    plt.figure(figsize=(9, 4.5))
-    sns.lineplot(data=monthly_plot, x="month_date", y="avg_score", marker="o")
-    plt.title("Monthly Running Efficiency Score")
-    plt.xlabel("")
-    plt.ylabel("Average score")
-    plt.xticks(rotation=30, ha="right")
-    plt.tight_layout()
-    plt.savefig(FIGURE_DIR / "monthly_running_score.png", dpi=160)
-    plt.close()
+    monthly_palette = {
+        "runs": "#2F6F6D",
+        "distance": "#5B6C9D",
+        "pace": "#C77D44",
+        "score": "#6B8E23",
+    }
+    fig, axes = plt.subplots(2, 2, figsize=(13, 8), sharex=False)
+    monthly_charts = [
+        ("runs", "Total Runs", "Runs", monthly_palette["runs"], axes[0, 0], lambda value: f"{value:.0f}"),
+        ("total_distance_km", "Total Distance", "Kilometers", monthly_palette["distance"], axes[0, 1], lambda value: f"{value:.0f}"),
+        ("avg_pace_min_per_km", "Average Pace", "Min/km", monthly_palette["pace"], axes[1, 0], format_pace_short),
+        ("avg_score", "Average Score", "Score", monthly_palette["score"], axes[1, 1], lambda value: f"{value:.2f}"),
+    ]
+    month_dates = monthly_plot["month_date"].tolist()
+    month_labels = monthly_plot["month"].tolist()
+    for column, title, ylabel, color, ax, label_formatter in monthly_charts:
+        sns.lineplot(data=monthly_plot, x="month_date", y=column, marker="o", linewidth=2.2, color=color, ax=ax)
+        ax.set_title(title)
+        ax.set_xlabel("")
+        ax.set_ylabel(ylabel)
+        ax.grid(True, alpha=0.25)
+        ax.margins(y=0.18)
+        ax.set_xticks(month_dates)
+        ax.set_xticklabels(month_labels, rotation=35, ha="right")
+        ax.tick_params(axis="x", labelbottom=True)
 
-    fig, ax1 = plt.subplots(figsize=(9, 4.5))
-    ax2 = ax1.twinx()
-    ax1.bar(monthly_plot["month_date"], monthly_plot["total_distance_km"], width=20, color="#4c78a8", alpha=0.75)
-    ax2.plot(monthly_plot["month_date"], monthly_plot["runs"], color="#f58518", marker="o")
-    ax1.set_title("Monthly Running Volume")
-    ax1.set_xlabel("")
-    ax1.set_ylabel("Total distance (km)")
-    ax2.set_ylabel("Run count")
-    ax1.tick_params(axis="x", rotation=30)
-    fig.tight_layout()
-    fig.savefig(FIGURE_DIR / "monthly_running_volume.png", dpi=160)
+        for point in monthly_plot.itertuples():
+            value = getattr(point, column)
+            if pd.isna(value):
+                continue
+            ax.annotate(
+                label_formatter(value),
+                (point.month_date, value),
+                textcoords="offset points",
+                xytext=(0, 7),
+                ha="center",
+                fontsize=8,
+                color=color,
+                bbox={"boxstyle": "round,pad=0.2", "facecolor": "white", "edgecolor": "none", "alpha": 0.85},
+                clip_on=False,
+                zorder=5,
+            )
+
+    axes[1, 0].invert_yaxis()
+    axes[1, 0].yaxis.set_major_formatter(FuncFormatter(lambda value, _: format_pace_short(value)))
+    fig.suptitle("Monthly Running Performance Trends", y=1.02, fontsize=15)
+    fig.tight_layout(h_pad=3.0)
+    fig.savefig(FIGURE_DIR / "monthly_performance_trends.png", dpi=160, bbox_inches="tight")
     plt.close(fig)
 
     run_type_plot = run_type_summary.set_index("month")
@@ -305,23 +328,6 @@ def generate_performance_report() -> Path:
     plt.tight_layout()
     plt.savefig(FIGURE_DIR / "monthly_run_type_counts.png", dpi=160)
     plt.close()
-
-    trend = continuous.copy()
-    trend["pace_display"] = trend["pace_min_per_km"]
-    fig, axes = plt.subplots(2, 1, figsize=(9, 6), sharex=True)
-    sns.lineplot(data=trend, x="start_time_local", y="pace_min_per_km", marker="o", ax=axes[0])
-    axes[0].invert_yaxis()
-    axes[0].set_title("Continuous Run Pace Over Time")
-    axes[0].set_xlabel("")
-    axes[0].set_ylabel("Pace (min/km)")
-    sns.lineplot(data=trend, x="start_time_local", y="avgHr", marker="o", ax=axes[1], color="#e45756")
-    axes[1].set_title("Continuous Run Average Heart Rate Over Time")
-    axes[1].set_xlabel("")
-    axes[1].set_ylabel("Average HR")
-    plt.xticks(rotation=30, ha="right")
-    fig.tight_layout()
-    fig.savefig(FIGURE_DIR / "pace_hr_over_time.png", dpi=160)
-    plt.close(fig)
 
     activity_plot = monthly_activity_mix.copy()
     top_activity_types = activity_summary.head(6)["activityType"].tolist()
@@ -373,27 +379,15 @@ def generate_performance_report() -> Path:
         "",
         "## Performance Trend",
         "",
+        "![Monthly running performance trends](figures/monthly_performance_trends.png)",
+        "",
         "Monthly summaries use continuous runs only. Score means `distance_weighted_efficiency`, which favors longer efficient runs relative to average heart rate.",
         "",
-        "![Monthly running efficiency score](figures/monthly_running_score.png)",
-        "",
-        markdown_table(monthly_summary),
-        "",
-        "### Recent 6-Month Split",
-        "",
-        markdown_table(recent_split),
-        "",
         "### Running Volume",
-        "",
-        "![Monthly running volume](figures/monthly_running_volume.png)",
         "",
         "![Monthly run count by type](figures/monthly_run_type_counts.png)",
         "",
         markdown_table(run_type_summary),
-        "",
-        "### Pace And Heart Rate Trend",
-        "",
-        "![Continuous run pace and heart rate over time](figures/pace_hr_over_time.png)",
         "",
         "## Best Runs",
         "",

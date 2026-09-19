@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date
 from pathlib import Path
 
@@ -15,11 +16,12 @@ from garmin_training.planning import (
     revise_training_plan,
     review_training_plan,
 )
-from garmin_training.reports import FIGURE_DIR, OUTPUT as REPORT_PATH, generate_performance_report
+from garmin_training.reports import OUTPUT as REPORT_PATH, generate_performance_report
 from garmin_training.weekly_inputs import SECTION_HEADINGS, WeeklyInputs, load_weekly_inputs, save_weekly_inputs
 
 
 CHAT_MODES = ["general", "performance", "planning", "evidence"]
+MARKDOWN_IMAGE_PATTERN = re.compile(r"!\[(?P<alt>[^\]]*)\]\((?P<path>[^)]+)\)")
 
 
 st.set_page_config(
@@ -32,15 +34,29 @@ def read_text(path: Path) -> str:
     return path.read_text() if path.exists() else ""
 
 
-def report_figures() -> list[Path]:
-    if not FIGURE_DIR.exists():
-        return []
-    return sorted(FIGURE_DIR.glob("*.png"))
-
-
 def latest_plan_path() -> Path | None:
     plan_paths = sorted(Path("artifacts/plans").glob("training_plan_*.md"))
     return plan_paths[-1] if plan_paths else None
+
+
+def render_markdown_with_local_images(markdown: str, base_path: Path) -> None:
+    cursor = 0
+    for match in MARKDOWN_IMAGE_PATTERN.finditer(markdown):
+        preceding_text = markdown[cursor : match.start()].strip()
+        if preceding_text:
+            st.markdown(preceding_text)
+
+        image_path = base_path / match.group("path")
+        if image_path.exists():
+            st.image(str(image_path), caption=match.group("alt"), use_container_width=True)
+        else:
+            st.warning(f"Missing report image: {image_path}")
+
+        cursor = match.end()
+
+    remaining_text = markdown[cursor:].strip()
+    if remaining_text:
+        st.markdown(remaining_text)
 
 
 def render_report_tab() -> None:
@@ -70,13 +86,7 @@ def render_report_tab() -> None:
     )
 
     with st.expander("Report markdown", expanded=True):
-        st.markdown(report_text)
-
-    figures = report_figures()
-    if figures:
-        st.subheader("Report figures")
-        for figure in figures:
-            st.image(str(figure), caption=figure.name, use_container_width=True)
+        render_markdown_with_local_images(report_text, report_path.parent)
 
 
 def render_plan_tab() -> tuple[str, date, date]:
