@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import streamlit as st
 
+from garmin_training.planning import format_plan_review, generate_training_plan, review_training_plan
 from garmin_training.reports import FIGURE_DIR, OUTPUT as REPORT_PATH, generate_performance_report
 
 
@@ -21,6 +23,11 @@ def report_figures() -> list[Path]:
     if not FIGURE_DIR.exists():
         return []
     return sorted(FIGURE_DIR.glob("*.png"))
+
+
+def latest_plan_path() -> Path | None:
+    plan_paths = sorted(Path("artifacts/plans").glob("training_plan_*.md"))
+    return plan_paths[-1] if plan_paths else None
 
 
 st.title("Garmin Training Dashboard")
@@ -57,3 +64,49 @@ if report_text:
             st.image(str(figure), caption=figure.name, use_container_width=True)
 else:
     st.info("No report found yet. Click Generate report to create one.")
+
+st.divider()
+
+st.header("Training Plan")
+st.caption("Generate and review the latest weekly training plan.")
+
+if st.button("Generate plan", type="primary"):
+    try:
+        with st.spinner("Generating plan..."):
+            output = generate_training_plan()
+    except Exception as error:
+        st.error(f"Could not generate plan: {error}")
+    else:
+        st.session_state["latest_plan_path"] = str(output)
+        st.success(f"Wrote plan: {output}")
+
+stored_plan_path = st.session_state.get("latest_plan_path")
+plan_path = Path(stored_plan_path) if stored_plan_path else latest_plan_path()
+
+if plan_path and plan_path.exists():
+    plan_text = read_text(plan_path)
+    json_path = plan_path.with_suffix(".json")
+
+    st.subheader("Latest plan")
+
+    st.download_button(
+        "Download markdown plan",
+        data=plan_text,
+        file_name=plan_path.name,
+        mime="text/markdown",
+    )
+
+    with st.expander("Plan markdown", expanded=True):
+        st.markdown(plan_text)
+
+    if json_path.exists():
+        with st.expander("Plan review", expanded=True):
+            try:
+                st.markdown(format_plan_review(review_training_plan(json_path)))
+            except Exception as error:
+                st.error(f"Could not review plan JSON: {error}")
+
+        with st.expander("Structured plan JSON"):
+            st.json(json.loads(json_path.read_text()))
+else:
+    st.info("No plan found yet. Click Generate plan to create one.")
