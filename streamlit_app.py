@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 
 import streamlit as st
@@ -38,21 +39,23 @@ def latest_plan_path() -> Path | None:
     return plan_paths[-1] if plan_paths else None
 
 
-st.title("Garmin Training Dashboard")
+def render_report_tab() -> None:
+    st.header("Performance Report")
+    st.caption("Generate and review the latest markdown performance report.")
 
-st.header("Performance Report")
-st.caption("Generate and review the latest markdown performance report.")
+    if st.button("Generate report", type="primary"):
+        with st.spinner("Generating report..."):
+            output = generate_performance_report()
+        st.session_state["latest_report_path"] = str(output)
+        st.success(f"Wrote report: {output}")
 
-if st.button("Generate report", type="primary"):
-    with st.spinner("Generating report..."):
-        output = generate_performance_report()
-    st.session_state["latest_report_path"] = str(output)
-    st.success(f"Wrote report: {output}")
+    report_path = Path(st.session_state.get("latest_report_path", REPORT_PATH))
+    report_text = read_text(report_path)
 
-report_path = Path(st.session_state.get("latest_report_path", REPORT_PATH))
-report_text = read_text(report_path)
+    if not report_text:
+        st.info("No report found yet. Click Generate report to create one.")
+        return
 
-if report_text:
     st.subheader("Latest report")
 
     st.download_button(
@@ -70,62 +73,37 @@ if report_text:
         st.subheader("Report figures")
         for figure in figures:
             st.image(str(figure), caption=figure.name, use_container_width=True)
-else:
-    st.info("No report found yet. Click Generate report to create one.")
 
-st.divider()
 
-st.header("Training Plan")
-st.caption("Generate and review the latest weekly training plan.")
+def render_plan_tab() -> tuple[str, date, date]:
+    st.header("Training Plan")
+    st.caption("Generate, review, and revise a date-ranged training plan.")
 
-planning_window = st.selectbox(
-    "Planning window",
-    options=list(PLANNING_WINDOW_OPTIONS),
-    format_func=lambda option: PLANNING_WINDOW_OPTIONS[option],
-)
-plan_start, plan_end = planning_window_dates(planning_window)
-st.caption(f"Selected range: {plan_start.isoformat()} to {plan_end.isoformat()}")
+    planning_window = st.selectbox(
+        "Planning window",
+        options=list(PLANNING_WINDOW_OPTIONS),
+        format_func=lambda option: PLANNING_WINDOW_OPTIONS[option],
+    )
+    plan_start, plan_end = planning_window_dates(planning_window)
+    st.caption(f"Selected range: {plan_start.isoformat()} to {plan_end.isoformat()}")
 
-saved_weekly_inputs = load_weekly_inputs()
+    if st.button("Generate plan", type="primary"):
+        try:
+            with st.spinner("Generating plan..."):
+                output = generate_training_plan(planning_window=planning_window)
+        except Exception as error:
+            st.error(f"Could not generate plan: {error}")
+        else:
+            st.session_state["latest_plan_path"] = str(output)
+            st.success(f"Wrote plan: {output}")
 
-with st.expander("Weekly inputs", expanded=True):
-    st.caption("Save the context the planner should use for the selected range.")
+    stored_plan_path = st.session_state.get("latest_plan_path")
+    plan_path = Path(stored_plan_path) if stored_plan_path else latest_plan_path()
 
-    with st.form("weekly_inputs_form"):
-        status = st.text_input("Status", value=saved_weekly_inputs.status)
-        section_values = {}
-        for heading in SECTION_HEADINGS:
-            section_values[heading] = st.text_area(
-                heading,
-                value=saved_weekly_inputs.sections.get(heading, ""),
-                height=120,
-            )
+    if not plan_path or not plan_path.exists():
+        st.info("No plan found yet. Click Generate plan to create one.")
+        return planning_window, plan_start, plan_end
 
-        if st.form_submit_button("Save weekly inputs"):
-            output = save_weekly_inputs(
-                WeeklyInputs(
-                    start=plan_start,
-                    end=plan_end,
-                    status=status,
-                    sections=section_values,
-                )
-            )
-            st.success(f"Saved weekly inputs: {output}")
-
-if st.button("Generate plan", type="primary"):
-    try:
-        with st.spinner("Generating plan..."):
-            output = generate_training_plan(planning_window=planning_window)
-    except Exception as error:
-        st.error(f"Could not generate plan: {error}")
-    else:
-        st.session_state["latest_plan_path"] = str(output)
-        st.success(f"Wrote plan: {output}")
-
-stored_plan_path = st.session_state.get("latest_plan_path")
-plan_path = Path(stored_plan_path) if stored_plan_path else latest_plan_path()
-
-if plan_path and plan_path.exists():
     plan_text = read_text(plan_path)
     json_path = plan_path.with_suffix(".json")
 
@@ -171,5 +149,49 @@ if plan_path and plan_path.exists():
 
         with st.expander("Structured plan JSON"):
             st.json(json.loads(json_path.read_text()))
-else:
-    st.info("No plan found yet. Click Generate plan to create one.")
+
+    return planning_window, plan_start, plan_end
+
+
+def render_inputs_tab(plan_start: date, plan_end: date) -> None:
+    st.header("Weekly Inputs")
+    st.caption("Save the context the planner should use for the selected planning range.")
+    st.caption(f"Current range: {plan_start.isoformat()} to {plan_end.isoformat()}")
+
+    saved_weekly_inputs = load_weekly_inputs()
+
+    with st.form("weekly_inputs_form"):
+        status = st.text_input("Status", value=saved_weekly_inputs.status)
+        section_values = {}
+        for heading in SECTION_HEADINGS:
+            section_values[heading] = st.text_area(
+                heading,
+                value=saved_weekly_inputs.sections.get(heading, ""),
+                height=120,
+            )
+
+        if st.form_submit_button("Save weekly inputs"):
+            output = save_weekly_inputs(
+                WeeklyInputs(
+                    start=plan_start,
+                    end=plan_end,
+                    status=status,
+                    sections=section_values,
+                )
+            )
+            st.success(f"Saved weekly inputs: {output}")
+
+
+st.title("Garmin Training Dashboard")
+st.caption("Reports, weekly planning, and training context.")
+
+report_tab, plan_tab, inputs_tab = st.tabs(["Report", "Plan", "Inputs"])
+
+with report_tab:
+    render_report_tab()
+
+with plan_tab:
+    _selected_window, selected_start, selected_end = render_plan_tab()
+
+with inputs_tab:
+    render_inputs_tab(selected_start, selected_end)
