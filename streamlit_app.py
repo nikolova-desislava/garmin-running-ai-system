@@ -10,6 +10,7 @@ from garmin_training.planning import (
     format_plan_review,
     generate_training_plan,
     planning_window_dates,
+    revise_training_plan,
     review_training_plan,
 )
 from garmin_training.reports import FIGURE_DIR, OUTPUT as REPORT_PATH, generate_performance_report
@@ -139,6 +140,27 @@ if plan_path and plan_path.exists():
 
     with st.expander("Plan markdown", expanded=True):
         st.markdown(plan_text)
+
+    with st.expander("Revise plan", expanded=True):
+        revision_feedback = st.text_area(
+            "What should change?",
+            placeholder="Example: Make Saturday easier, replace lunges, add dance Tuesday, and reduce lower-body volume.",
+            height=120,
+        )
+
+        if st.button("Revise plan", type="primary"):
+            if not revision_feedback.strip():
+                st.warning("Add revision notes before revising the plan.")
+            else:
+                try:
+                    with st.spinner("Revising plan..."):
+                        output = revise_training_plan(revision_feedback)
+                except Exception as error:
+                    st.error(f"Could not revise plan: {error}")
+                else:
+                    st.session_state["latest_plan_path"] = str(output)
+                    st.success(f"Wrote revised plan: {output}")
+                    st.rerun()
 
     if json_path.exists():
         with st.expander("Plan review", expanded=True):
