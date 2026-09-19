@@ -12,3 +12,4 @@ openai
 python-dotenv
 pytest
 PyYAML
+streamlit
