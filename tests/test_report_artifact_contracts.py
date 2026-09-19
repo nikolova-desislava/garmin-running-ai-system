@@ -19,6 +19,7 @@ EXPECTED_FIGURES = {
 EXPECTED_REPORT_HEADINGS = [
     "# V1 Performance Report",
     "## Model Summary",
+    "## Yearly Snapshot",
     "## Performance Trend",
     "## Best Runs",
     "## Other Activities",

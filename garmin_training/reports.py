@@ -71,6 +71,12 @@ def format_duration_minutes(value: float) -> str:
     return f"{minutes}:{seconds:02d}"
 
 
+def format_hours(value: float) -> str:
+    if pd.isna(value):
+        return ""
+    return f"{value:.1f} h"
+
+
 def format_report_date(value: object) -> str:
     timestamp = pd.to_datetime(value, errors="coerce")
     if pd.isna(timestamp):
@@ -100,6 +106,41 @@ def display_activity_type(activity_type: object) -> str:
         return "Other"
     activity_type = str(activity_type)
     return ACTIVITY_DISPLAY_NAMES.get(activity_type, activity_type.replace("_", " ").title())
+
+
+def yearly_pr_summary(year_runs: pd.DataFrame) -> str:
+    parts = []
+    for label, distance_km in [("5K", 5), ("10K", 10)]:
+        eligible = year_runs[year_runs["distance_km"] >= distance_km].copy()
+        if eligible.empty:
+            continue
+        estimated_time = eligible["pace_min_per_km"] * distance_km
+        best_index = estimated_time.idxmin()
+        parts.append(f"{label}: {format_duration_minutes(estimated_time.loc[best_index])}")
+
+    if not year_runs.empty:
+        longest = year_runs.loc[year_runs["distance_km"].idxmax()]
+        parts.append(f"Longest: {longest['distance_km']:.2f} km")
+
+    return "; ".join(parts) if parts else ""
+
+
+def yearly_snapshot_table(activities: pd.DataFrame, runs: pd.DataFrame, years: list[int]) -> str:
+    rows = []
+    for year in years:
+        year_activities = activities[activities["year"].eq(year)]
+        year_runs = runs[runs["year"].eq(year)]
+        rows.append(
+            {
+                "Year": year,
+                "Total activities": len(year_activities),
+                "Total duration": format_hours(year_activities["duration_h"].sum()),
+                "Runs": len(year_runs),
+                "Run km": f"{year_runs['distance_km'].sum():.1f}",
+                "PRs": yearly_pr_summary(year_runs),
+            }
+        )
+    return markdown_table(pd.DataFrame(rows))
 
 
 def markdown_table(df: pd.DataFrame) -> str:
@@ -143,12 +184,14 @@ def generate_performance_report() -> Path:
     runs = pd.read_csv(FEATURE_TABLE)
     runs["start_time_local"] = pd.to_datetime(runs["start_time_local"], errors="coerce")
     runs["month"] = runs["start_time_local"].dt.to_period("M").astype(str)
+    runs["year"] = runs["start_time_local"].dt.year
     continuous = runs[runs["is_continuous_model_candidate"]].copy().sort_values("start_time_local")
 
     activities = pd.read_csv(ACTIVITIES_TABLE)
     activities = activities.copy()
     activities["start_time_local"] = pd.to_datetime(activities["start_time_local"], errors="coerce")
     activities["month"] = activities["start_time_local"].dt.to_period("M").astype(str)
+    activities["year"] = activities["start_time_local"].dt.year
     activities["duration_h"] = activities["duration_min"] / 60
 
     new_predictions_path = ARTIFACT_DIR / "new_activity_predictions.csv"
@@ -156,6 +199,7 @@ def generate_performance_report() -> Path:
     if not new_predictions.empty:
         new_predictions["start_time_local"] = pd.to_datetime(new_predictions["start_time_local"], errors="coerce")
         new_predictions["month"] = new_predictions["start_time_local"].dt.to_period("M").astype(str)
+        new_predictions["year"] = new_predictions["start_time_local"].dt.year
         new_continuous = new_predictions[new_predictions["run_type_fit"].eq("continuous")].copy()
         if not new_continuous.empty:
             if "elapsed_min" not in new_continuous.columns and "duration_min" in new_continuous.columns:
@@ -184,9 +228,9 @@ def generate_performance_report() -> Path:
         .tail(12)
     )
 
-    all_runs_summary = runs[["activityId", "month", "run_type_fit", "distance_km"]].copy()
+    all_runs_summary = runs[["activityId", "month", "year", "run_type_fit", "distance_km"]].copy()
     if not new_predictions.empty:
-        new_run_types = new_predictions[["activityId", "month", "run_type_fit", "distance_km"]].copy()
+        new_run_types = new_predictions[["activityId", "month", "year", "run_type_fit", "distance_km"]].copy()
         all_runs_summary = pd.concat([all_runs_summary, new_run_types], ignore_index=True)
 
     monthly_all_run_summary = (
@@ -465,6 +509,10 @@ def generate_performance_report() -> Path:
         f"- Held-out normalized RMSE: `{test_metrics['normalized_rmse']:.3f}`",
         f"- Held-out MAPE: `{test_metrics['mape']:.2%}`",
         "- Scope: continuous runs only; intervals are tracked but excluded from the v1 prediction target.",
+        "",
+        "## Yearly Snapshot",
+        "",
+        yearly_snapshot_table(activities, runs, [2026, 2025]),
         "",
         "## Performance Trend",
         "",
