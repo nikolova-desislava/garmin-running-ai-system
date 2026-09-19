@@ -2,6 +2,8 @@ from __future__ import annotations
 
 """Contracts for the planning prompt and output schema."""
 
+from datetime import date
+
 from garmin_training.planning import (
     CONTEXT_PATHS,
     PLAN_JSON_SCHEMA,
@@ -13,6 +15,8 @@ from garmin_training.planning import (
     format_plan_review,
     format_workout_menu,
     load_planning_context,
+    plan_output_path,
+    planning_window_dates,
     review_plan_json,
     strip_plan_json_block,
     validate_plan_json,
@@ -93,6 +97,27 @@ def test_exercise_selection_guide_contains_preferences_and_composition_rules() -
     assert "Composition Rule: `lower_strength_glute`" in guide
     assert "Strength/HYROX session details must list concrete exercises" in guide
     assert "Do not prescribe exact weights" in guide
+
+
+def test_planning_window_dates_support_daily_and_weekly_planning() -> None:
+    saturday = date(2026, 9, 19)
+
+    assert planning_window_dates("next_7_days", today=saturday) == (
+        date(2026, 9, 19),
+        date(2026, 9, 25),
+    )
+    assert planning_window_dates("next_calendar_week", today=saturday) == (
+        date(2026, 9, 21),
+        date(2026, 9, 27),
+    )
+    assert planning_window_dates("current_week", today=saturday) == (
+        date(2026, 9, 14),
+        date(2026, 9, 20),
+    )
+    assert (
+        plan_output_path(date(2026, 9, 19), date(2026, 9, 25)).name
+        == "training_plan_2026-09-19_to_2026-09-25.md"
+    )
 
 
 def sample_plan_json() -> dict:

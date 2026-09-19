@@ -5,7 +5,13 @@ from pathlib import Path
 
 import streamlit as st
 
-from garmin_training.planning import format_plan_review, generate_training_plan, review_training_plan
+from garmin_training.planning import (
+    PLANNING_WINDOW_OPTIONS,
+    format_plan_review,
+    generate_training_plan,
+    planning_window_dates,
+    review_training_plan,
+)
 from garmin_training.reports import FIGURE_DIR, OUTPUT as REPORT_PATH, generate_performance_report
 
 
@@ -70,10 +76,18 @@ st.divider()
 st.header("Training Plan")
 st.caption("Generate and review the latest weekly training plan.")
 
+planning_window = st.selectbox(
+    "Planning window",
+    options=list(PLANNING_WINDOW_OPTIONS),
+    format_func=lambda option: PLANNING_WINDOW_OPTIONS[option],
+)
+plan_start, plan_end = planning_window_dates(planning_window)
+st.caption(f"Selected range: {plan_start.isoformat()} to {plan_end.isoformat()}")
+
 if st.button("Generate plan", type="primary"):
     try:
         with st.spinner("Generating plan..."):
-            output = generate_training_plan()
+            output = generate_training_plan(planning_window=planning_window)
     except Exception as error:
         st.error(f"Could not generate plan: {error}")
     else:

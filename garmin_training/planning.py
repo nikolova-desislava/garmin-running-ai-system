@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date, timedelta
 import json
 import os
 import re
@@ -184,6 +185,12 @@ ALLOWED_LOWER_BODY_LOADS = {
 }
 
 EXERCISE_REQUIRED_SESSION_TYPES = {"strength", "hyrox", "mixed"}
+
+PLANNING_WINDOW_OPTIONS = {
+    "next_7_days": "Next 7 days",
+    "next_calendar_week": "Next calendar week",
+    "current_week": "Current week",
+}
 
 
 PLANNER_INSTRUCTIONS = (
@@ -377,9 +384,32 @@ def format_exercise_selection_guide() -> str:
     return "\n\n".join(sections)
 
 
-def current_week_start() -> str:
-    weekly_inputs = Path("knowledge/current_week/weekly_inputs.md").read_text()
-    return re.search(r"Week start:\s*(\d{4}-\d{2}-\d{2})", weekly_inputs).group(1)
+def current_week_start(today: date | None = None) -> str:
+    current_day = today or date.today()
+    week_start = current_day - timedelta(days=current_day.weekday())
+    return week_start.isoformat()
+
+
+def planning_window_dates(planning_window: str = "next_7_days", today: date | None = None) -> tuple[date, date]:
+    current_day = today or date.today()
+
+    if planning_window == "next_7_days":
+        start = current_day
+    elif planning_window == "next_calendar_week":
+        start = current_day - timedelta(days=current_day.weekday()) + timedelta(days=7)
+    elif planning_window == "current_week":
+        start = current_day - timedelta(days=current_day.weekday())
+    else:
+        raise ValueError(
+            f"Unknown planning window: {planning_window}. "
+            f"Expected one of: {', '.join(PLANNING_WINDOW_OPTIONS)}"
+        )
+
+    return start, start + timedelta(days=6)
+
+
+def plan_output_path(start: date, end: date, suffix: str = "") -> Path:
+    return Path(f"artifacts/plans/training_plan_{start.isoformat()}_to_{end.isoformat()}{suffix}.md")
 
 
 def extract_plan_json(response_text: str) -> dict:
@@ -612,9 +642,9 @@ def openai_client() -> OpenAI:
     return OpenAI(api_key=api_key)
 
 
-def generate_training_plan() -> Path:
-    week_start = current_week_start()
-    output = Path(f"artifacts/plans/training_plan_{week_start}.md")
+def generate_training_plan(planning_window: str = "next_7_days") -> Path:
+    start, end = planning_window_dates(planning_window)
+    output = plan_output_path(start, end)
     planning_context = load_planning_context()
     workout_menu = format_workout_menu()
     exercise_selection_guide = format_exercise_selection_guide()
@@ -628,7 +658,8 @@ def generate_training_plan() -> Path:
             f"Exercise selection guide:\n\n{exercise_selection_guide}\n\n"
             f"Required output schema:\n\n{PLAN_OUTPUT_SCHEMA}\n\n"
             f"Required JSON schema:\n\n```json\n{PLAN_JSON_SCHEMA}\n```\n\n"
-            "Create a day-by-day training plan for this week. "
+            f"Create a day-by-day training plan for {start.isoformat()} to {end.isoformat()}. "
+            "Use these exact dates for week_start, week_end, and session dates. "
             "Use the schema exactly. Include completed sessions, planned sessions, suggested sessions, "
             "intensity/load notes, fallback adjustments, evidence/rule basis, and a short rationale. "
             "Choose workout types/templates from the candidate workout menu. "
@@ -642,11 +673,10 @@ def generate_training_plan() -> Path:
 
 
 def revise_training_plan(feedback: str) -> Path:
-    week_start = current_week_start()
-    plan_paths = sorted(Path("artifacts/plans").glob(f"training_plan_{week_start}*.md"))
+    plan_paths = sorted(Path("artifacts/plans").glob("training_plan_*.md"))
     latest_plan_path = plan_paths[-1]
     latest_plan = latest_plan_path.read_text()
-    output = Path(f"artifacts/plans/training_plan_{week_start}_revised.md")
+    output = latest_plan_path.with_name(f"{latest_plan_path.stem}_revised.md")
     planning_context = load_planning_context()
     workout_menu = format_workout_menu()
     exercise_selection_guide = format_exercise_selection_guide()
