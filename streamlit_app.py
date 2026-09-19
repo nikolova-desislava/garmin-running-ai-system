@@ -6,6 +6,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from garmin_training.agent import ask_agent
 from garmin_training.planning import (
     PLANNING_WINDOW_OPTIONS,
     format_plan_review,
@@ -16,6 +17,9 @@ from garmin_training.planning import (
 )
 from garmin_training.reports import FIGURE_DIR, OUTPUT as REPORT_PATH, generate_performance_report
 from garmin_training.weekly_inputs import SECTION_HEADINGS, WeeklyInputs, load_weekly_inputs, save_weekly_inputs
+
+
+CHAT_MODES = ["general", "performance", "planning", "evidence"]
 
 
 st.set_page_config(
@@ -182,10 +186,48 @@ def render_inputs_tab(plan_start: date, plan_end: date) -> None:
             st.success(f"Saved weekly inputs: {output}")
 
 
+def render_chat_tab() -> None:
+    st.header("Training Chat")
+    st.caption("Ask questions about your report, plan, evidence, or goals.")
+
+    mode = st.selectbox("Mode", CHAT_MODES, index=0)
+
+    if "chat_messages" not in st.session_state:
+        st.session_state["chat_messages"] = []
+
+    if st.button("Clear chat"):
+        st.session_state["chat_messages"] = []
+        st.rerun()
+
+    for message in st.session_state["chat_messages"]:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+
+    question = st.chat_input("Ask about training, planning, performance, or evidence")
+    if not question:
+        return
+
+    st.session_state["chat_messages"].append({"role": "user", "content": question})
+    with st.chat_message("user"):
+        st.markdown(question)
+
+    with st.chat_message("assistant"):
+        try:
+            with st.spinner("Thinking..."):
+                answer = ask_agent(question, mode=mode)
+        except Exception as error:
+            answer = f"Could not answer: {error}"
+            st.error(answer)
+        else:
+            st.markdown(answer)
+
+    st.session_state["chat_messages"].append({"role": "assistant", "content": answer})
+
+
 st.title("Garmin Training Dashboard")
 st.caption("Reports, weekly planning, and training context.")
 
-report_tab, plan_tab, inputs_tab = st.tabs(["Report", "Plan", "Inputs"])
+report_tab, plan_tab, inputs_tab, chat_tab = st.tabs(["Report", "Plan", "Inputs", "Chat"])
 
 with report_tab:
     render_report_tab()
@@ -195,3 +237,6 @@ with plan_tab:
 
 with inputs_tab:
     render_inputs_tab(selected_start, selected_end)
+
+with chat_tab:
+    render_chat_tab()
