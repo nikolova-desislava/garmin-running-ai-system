@@ -150,6 +150,14 @@ def test_run_tables_have_basic_numeric_sanity(processed: dict[str, pd.DataFrame]
         assert np.isfinite(df["duration_min"]).all(), table_name
 
 
+def test_run_pace_uses_elapsed_time(processed: dict[str, pd.DataFrame]) -> None:
+    for table_name in ["runs_clean", "running_modeling_table", "running_features_table"]:
+        df = processed[table_name]
+        expected_pace = df["elapsed_min"] / df["distance_km"]
+
+        assert np.allclose(df["pace_min_per_km"], expected_pace, equal_nan=True), table_name
+
+
 def test_boolean_contract_columns_are_boolean_like(processed: dict[str, pd.DataFrame]) -> None:
     boolean_columns = {
         "runs_fit_classified_review": [

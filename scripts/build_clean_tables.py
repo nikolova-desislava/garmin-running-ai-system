@@ -143,8 +143,8 @@ activities["max_speed_mps"] = activities["maxSpeed"] * 10
 activities["avg_speed_kmh"] = activities["avg_speed_mps"] * 3.6
 activities["max_speed_kmh"] = activities["max_speed_mps"] * 3.6
 activities["pace_min_per_km"] = np.where(
-    activities["avg_speed_mps"] > 0,
-    (1000 / activities["avg_speed_mps"]) / 60,
+    (activities["distance_km"] > 0) & (activities["elapsed_min"] > 0),
+    activities["elapsed_min"] / activities["distance_km"],
     np.nan,
 )
 

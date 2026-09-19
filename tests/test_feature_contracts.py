@@ -73,7 +73,7 @@ def assert_numeric_close(actual: pd.Series, expected: pd.Series, name: str) -> N
 def test_efficiency_features_match_documented_formulas(processed: dict[str, pd.DataFrame]) -> None:
     features = processed["running_features_table"].copy()
 
-    expected_speed_m_per_min = features["distance_km"] * 1000 / features["duration_min"]
+    expected_speed_m_per_min = features["distance_km"] * 1000 / features["elapsed_min"]
     expected_efficiency = expected_speed_m_per_min / features["avgHr"]
     expected_distance_weighted = expected_efficiency * np.log1p(features["distance_km"])
 

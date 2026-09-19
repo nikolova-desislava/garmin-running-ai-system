@@ -30,7 +30,7 @@ def build_features_table() -> pd.DataFrame:
     features["start_time_local"] = pd.to_datetime(features["start_time_local"], errors="coerce")
     features = features.sort_values("start_time_local").reset_index(drop=True)
 
-    features["speed_m_per_min"] = features["distance_km"] * 1000 / features["duration_min"]
+    features["speed_m_per_min"] = features["distance_km"] * 1000 / features["elapsed_min"]
     features["efficiency_factor"] = features["speed_m_per_min"] / features["avgHr"]
     features["distance_weighted_efficiency"] = features["efficiency_factor"] * np.log1p(features["distance_km"])
 
