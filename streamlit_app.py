@@ -13,6 +13,7 @@ from garmin_training.planning import (
     review_training_plan,
 )
 from garmin_training.reports import FIGURE_DIR, OUTPUT as REPORT_PATH, generate_performance_report
+from garmin_training.weekly_inputs import SECTION_HEADINGS, WeeklyInputs, load_weekly_inputs, save_weekly_inputs
 
 
 st.set_page_config(
@@ -83,6 +84,32 @@ planning_window = st.selectbox(
 )
 plan_start, plan_end = planning_window_dates(planning_window)
 st.caption(f"Selected range: {plan_start.isoformat()} to {plan_end.isoformat()}")
+
+saved_weekly_inputs = load_weekly_inputs()
+
+with st.expander("Weekly inputs", expanded=True):
+    st.caption("Save the context the planner should use for the selected range.")
+
+    with st.form("weekly_inputs_form"):
+        status = st.text_input("Status", value=saved_weekly_inputs.status)
+        section_values = {}
+        for heading in SECTION_HEADINGS:
+            section_values[heading] = st.text_area(
+                heading,
+                value=saved_weekly_inputs.sections.get(heading, ""),
+                height=120,
+            )
+
+        if st.form_submit_button("Save weekly inputs"):
+            output = save_weekly_inputs(
+                WeeklyInputs(
+                    start=plan_start,
+                    end=plan_end,
+                    status=status,
+                    sections=section_values,
+                )
+            )
+            st.success(f"Saved weekly inputs: {output}")
 
 if st.button("Generate plan", type="primary"):
     try:

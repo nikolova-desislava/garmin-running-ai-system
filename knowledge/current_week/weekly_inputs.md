@@ -2,8 +2,8 @@
 
 ## Week
 
-- Week start: 2026-09-14
-- Week end: 2026-09-20
+- Week start: 2026-09-19
+- Week end: 2026-09-25
 - Status: draft inputs for planning
 
 ## Current Goal Focus
@@ -15,17 +15,17 @@
 ## Completed This Week
 
 - 2026-09-14: ran 5.8 km.
+-2026-09-16: ran 6.2 km.
+-2026-09-17: lower body strength
+-2026-09-18: completed a pole dance workout (upper body strength)
 
 ## Fixed Or Planned Sessions
 
-- 2026-09-16 12:00: pole dance workout.
-  - Count as: upper body strength / skill / dance.
+- 2026-09-19: interval run (I plan on doing 3 or 4 1km intervals at 5:15-5:20 min/km)
 
 ## Current Recovery Notes
 
-- Legs feel a bit tired from recent activities.
-- Avoid heavy leg work on 2026-09-15.
-- Prefer recovery, upper body, mobility, easy movement, or rest on 2026-09-15.
+- Legs feel only slightly tired from recent activities.
 
 ## Flexible Preferences For This Week
 

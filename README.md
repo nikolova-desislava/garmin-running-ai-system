@@ -79,7 +79,7 @@ The `garmin_training/` package contains callable logic that scripts, notebooks, 
 - `garmin_training.agent.ask_agent(question, mode)`
   - Builds the right context for performance, planning, evidence, or general questions and calls the OpenAI API.
 - `garmin_training.planning.generate_training_plan(planning_window="next_7_days")`
-  - Reads current-week inputs, personal context, planning rules, evidence notes, and the latest report to draft a date-ranged training plan.
+  - Reads weekly input markdown, personal context, planning rules, evidence notes, and the latest report to draft a date-ranged training plan.
 - `garmin_training.planning.revise_training_plan(feedback)`
   - Revises the latest weekly plan using the same planning context plus user feedback.
 - `garmin_training.reports.generate_performance_report()`
