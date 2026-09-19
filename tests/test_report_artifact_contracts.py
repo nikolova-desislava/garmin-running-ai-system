@@ -10,10 +10,10 @@ from conftest import REPORTS
 
 
 EXPECTED_FIGURES = {
-    "monthly_activity_mix.png",
-    "monthly_other_activity_duration.png",
     "monthly_performance_trends.png",
     "monthly_run_type_counts.png",
+    "monthly_training_mix_counts.png",
+    "yearly_activity_count_breakdown.png",
 }
 
 EXPECTED_REPORT_HEADINGS = [
