@@ -247,7 +247,7 @@ Generate a draft weekly training plan with:
 python scripts/generate_training_plan.py
 ```
 
-This reads `knowledge/current_week/weekly_inputs.md`, uses the `Week start` date for the filename, and writes `artifacts/plans/training_plan_YYYY-MM-DD.md`.
+This reads the planning context, stores a draft version in PostgreSQL, and exports Markdown/JSON as `artifacts/plans/training_plan_YYYY-MM-DD_to_YYYY-MM-DD_vN.*`. The draft must be accepted in Streamlit before it becomes the active plan.
 
 Revise the latest plan for the same week with:
 
@@ -255,9 +255,9 @@ Revise the latest plan for the same week with:
 python scripts/revise_training_plan.py "Add dance Friday at 18:00 and make the week lighter."
 ```
 
-This writes `artifacts/plans/training_plan_YYYY-MM-DD_revised.md`.
+This records the feedback against the accepted database version, stores the LLM response as the next draft version, and exports a matching `_vN` Markdown/JSON pair. Accepting it supersedes the previous accepted version; discarding it cancels the pending revision.
 
-In `planning` mode, `scripts/ask_agent.py` includes the latest generated plan when one exists.
+In `planning` mode, `scripts/ask_agent.py` includes the accepted PostgreSQL plan when one exists.
 
 Agent experiments and model-choice notes are documented in `docs/agent_experiments.md`.
 

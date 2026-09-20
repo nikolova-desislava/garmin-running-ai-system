@@ -10,6 +10,7 @@ from garmin_training.planning_lifecycle import (
     accepted_version,
     attach_revision_draft,
     create_plan_draft,
+    discard_plan_version,
     get_active_plan,
     request_revision,
 )
@@ -105,3 +106,26 @@ def test_accepting_new_plan_supersedes_previous_active_plan() -> None:
         assert first.training_plan.status == "superseded"
         assert second.training_plan.status == "active"
         assert get_active_plan(session).id == second.training_plan.id
+
+
+def test_discarding_revision_draft_cancels_request() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+
+    with Session(engine) as session:
+        first = create_plan_draft(session, sample_plan(), rendered_markdown="# First")
+        accept_plan_version(session, first.id)
+        revision = request_revision(session, first.training_plan_id, "Try a shorter run")
+        draft = attach_revision_draft(
+            session,
+            revision.id,
+            sample_plan("Short run"),
+            rendered_markdown="# Draft",
+        )
+
+        discard_plan_version(session, draft.id)
+        session.commit()
+
+        assert first.status == "accepted"
+        assert draft.status == "superseded"
+        assert revision.status == "cancelled"

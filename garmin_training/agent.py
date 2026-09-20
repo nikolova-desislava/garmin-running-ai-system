@@ -6,6 +6,9 @@ from pathlib import Path
 from dotenv import load_dotenv
 from openai import OpenAI
 
+from garmin_training.db import create_db_engine, create_session_factory
+from garmin_training.planning_lifecycle import accepted_version, get_active_plan
+
 
 EVIDENCE_PATH = Path("knowledge/evidence_sources/sources.md")
 PERSONAL_CONTEXT_PATHS = [
@@ -92,10 +95,17 @@ def build_agent_context(question: str, mode: str) -> str:
     if mode == "performance" and report_path.exists():
         context = context + "\n\n# Generated Performance Report\n\n" + report_path.read_text()
 
-    plan_paths = sorted(Path("artifacts/plans").glob("training_plan_*.md"))
-    if mode == "planning" and plan_paths:
-        latest_plan_path = plan_paths[-1]
-        context = context + f"\n\n# Current Generated Training Plan: {latest_plan_path}\n\n" + latest_plan_path.read_text()
+    if mode == "planning":
+        session_factory = create_session_factory(create_db_engine())
+        with session_factory() as session:
+            plan = get_active_plan(session)
+            current = accepted_version(plan) if plan else None
+            if current is not None:
+                context = (
+                    context
+                    + f"\n\n# Current Accepted Training Plan: version {current.version_number}\n\n"
+                    + current.rendered_markdown
+                )
 
     return context
 

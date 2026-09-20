@@ -10,9 +10,10 @@ from garmin_training.planning import generate_training_plan
 
 
 def main() -> None:
-    output = generate_training_plan()
-    print(f"Wrote markdown: {output}")
-    print(f"Wrote JSON: {output.with_suffix('.json')}")
+    result = generate_training_plan()
+    print(f"Created draft plan version {result.version_number}: {result.version_id}")
+    print(f"Wrote markdown: {result.markdown_path}")
+    print(f"Wrote JSON: {result.json_path}")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, time
 from typing import Any
 from uuid import UUID
 
@@ -52,6 +52,92 @@ def get_active_plan(session: Session) -> TrainingPlan | None:
     if len(active_plans) > 1:
         raise RuntimeError("More than one active training plan exists")
     return active_plans[0] if active_plans else None
+
+
+def get_plan_version(session: Session, version_id: UUID) -> PlanVersion:
+    """Return one version with its plan, sessions, and outcomes loaded."""
+
+    version = session.scalar(
+        select(PlanVersion)
+        .where(PlanVersion.id == version_id)
+        .options(
+            selectinload(PlanVersion.training_plan),
+            selectinload(PlanVersion.sessions).selectinload(PlannedSession.outcome),
+        )
+    )
+    if version is None:
+        raise ValueError(f"Plan version not found: {version_id}")
+    return version
+
+
+def get_latest_draft(session: Session) -> PlanVersion | None:
+    """Return the most recently created draft across planning windows."""
+
+    return session.scalar(
+        select(PlanVersion)
+        .where(PlanVersion.status == "draft")
+        .order_by(PlanVersion.created_at.desc(), PlanVersion.version_number.desc())
+        .limit(1)
+        .options(
+            selectinload(PlanVersion.training_plan),
+            selectinload(PlanVersion.sessions).selectinload(PlannedSession.outcome),
+        )
+    )
+
+
+def plan_version_to_json(version: PlanVersion) -> dict[str, Any]:
+    """Convert a stored version back to the planner's structured JSON shape."""
+
+    return {
+        "week_start": version.training_plan.start_date.isoformat(),
+        "week_end": version.training_plan.end_date.isoformat(),
+        "focus": version.focus,
+        "main_risk": version.main_risk,
+        "sessions": [
+            {
+                "day": item.scheduled_date.strftime("%A"),
+                "date": item.scheduled_date.isoformat(),
+                "session": item.name,
+                "template_id": item.template_id,
+                "type": item.session_type,
+                "intensity": item.intensity,
+                "duration_min": item.planned_duration_min,
+                "lower_body_load": item.lower_body_load,
+                "exercises": item.exercises,
+                "run_format": item.run_format,
+                "purpose": item.purpose,
+                "fallback": item.fallback,
+                "is_fixed": item.is_fixed,
+            }
+            for item in sorted(version.sessions, key=lambda session: (session.scheduled_date, session.scheduled_time or time.min))
+        ],
+        "load_check": version.load_check,
+        "risk_flags": version.risk_flags,
+        "adjustments": version.adjustments,
+        "rationale": version.rationale,
+    }
+
+
+def compare_plan_versions(current: PlanVersion, proposed: PlanVersion) -> list[dict[str, str]]:
+    """Summarize schedule-level differences for user review."""
+
+    current_by_date = {item.scheduled_date: item for item in current.sessions}
+    proposed_by_date = {item.scheduled_date: item for item in proposed.sessions}
+    changes = []
+    for scheduled_date in sorted(set(current_by_date) | set(proposed_by_date)):
+        before = current_by_date.get(scheduled_date)
+        after = proposed_by_date.get(scheduled_date)
+        before_summary = "—" if before is None else f"{before.name} ({before.intensity}, {before.planned_duration_min or 0} min)"
+        after_summary = "—" if after is None else f"{after.name} ({after.intensity}, {after.planned_duration_min or 0} min)"
+        if before_summary != after_summary:
+            changes.append(
+                {
+                    "date": scheduled_date.isoformat(),
+                    "accepted": before_summary,
+                    "proposed": after_summary,
+                }
+            )
+    return changes
 
 
 def create_plan_draft(
@@ -186,6 +272,34 @@ def attach_revision_draft(
     revision.to_version = version
     session.flush()
     return version
+
+
+def fail_revision_request(session: Session, revision_id: UUID, details: str) -> None:
+    """Record a failed LLM revision attempt so a later retry is not blocked."""
+
+    revision = session.get(RevisionRequest, revision_id)
+    if revision is None:
+        raise ValueError(f"Revision request not found: {revision_id}")
+    revision.status = "failed"
+    revision.failure_details = details
+    session.flush()
+
+
+def discard_plan_version(session: Session, version_id: UUID) -> None:
+    """Remove a draft from consideration and cancel its pending revision."""
+
+    version = session.get(PlanVersion, version_id)
+    if version is None:
+        raise ValueError(f"Plan version not found: {version_id}")
+    if version.status != "draft":
+        raise ValueError("Only a draft plan version can be discarded")
+    version.status = "superseded"
+    linked_revision = session.scalar(
+        select(RevisionRequest).where(RevisionRequest.to_version_id == version.id)
+    )
+    if linked_revision is not None and linked_revision.status == "pending":
+        linked_revision.status = "cancelled"
+    session.flush()
 
 
 def accept_plan_version(session: Session, version_id: UUID) -> PlanVersion:

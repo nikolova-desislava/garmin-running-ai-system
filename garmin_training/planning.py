@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date, timedelta
 import json
 import os
 import re
 from pathlib import Path
+from uuid import UUID
 
 from dotenv import load_dotenv
 from openai import OpenAI
@@ -191,6 +193,16 @@ PLANNING_WINDOW_OPTIONS = {
     "next_calendar_week": "Next calendar week",
     "current_week": "Current week",
 }
+
+
+@dataclass(frozen=True)
+class PlanGenerationResult:
+    plan_id: UUID
+    version_id: UUID
+    version_number: int
+    status: str
+    markdown_path: Path
+    json_path: Path
 
 
 PLANNER_INSTRUCTIONS = (
@@ -642,15 +654,49 @@ def openai_client() -> OpenAI:
     return OpenAI(api_key=api_key)
 
 
-def generate_training_plan(planning_window: str = "next_7_days") -> Path:
+def _store_draft_and_export(response_text: str, *, planner_metadata: dict) -> PlanGenerationResult:
+    from garmin_training.db import create_db_engine, create_session_factory
+    from garmin_training.planning_lifecycle import create_plan_draft
+
+    plan_json = extract_plan_json(response_text)
+    markdown = strip_plan_json_block(response_text)
+    session_factory = create_session_factory(create_db_engine())
+    with session_factory.begin() as session:
+        version = create_plan_draft(
+            session,
+            plan_json,
+            rendered_markdown=markdown,
+            planner_metadata=planner_metadata,
+        )
+        plan_id = version.training_plan_id
+        version_id = version.id
+        version_number = version.version_number
+        status = version.status
+
+    start = date.fromisoformat(plan_json["week_start"])
+    end = date.fromisoformat(plan_json["week_end"])
+    output = plan_output_path(start, end, suffix=f"_v{version_number}")
+    markdown_path, json_path = write_plan_outputs(output, response_text)
+    return PlanGenerationResult(
+        plan_id=plan_id,
+        version_id=version_id,
+        version_number=version_number,
+        status=status,
+        markdown_path=markdown_path,
+        json_path=json_path,
+    )
+
+
+def generate_training_plan(planning_window: str = "next_7_days") -> PlanGenerationResult:
     start, end = planning_window_dates(planning_window)
-    output = plan_output_path(start, end)
     planning_context = load_planning_context()
     workout_menu = format_workout_menu()
     exercise_selection_guide = format_exercise_selection_guide()
 
-    response = openai_client().responses.create(
-        model=os.getenv("OPENAI_MODEL", "gpt-6-astra"),
+    client = openai_client()
+    model = os.getenv("OPENAI_MODEL", "gpt-6-astra")
+    response = client.responses.create(
+        model=model,
         instructions=PLANNER_INSTRUCTIONS,
         input=(
             f"Planning context:\n\n{planning_context}\n\n"
@@ -668,38 +714,92 @@ def generate_training_plan(planning_window: str = "next_7_days") -> Path:
         ),
     )
 
-    write_plan_outputs(output, response.output_text + "\n")
-    return output
+    return _store_draft_and_export(
+        response.output_text + "\n",
+        planner_metadata={"model": model, "operation": "generate"},
+    )
 
 
-def revise_training_plan(feedback: str) -> Path:
-    plan_paths = sorted(Path("artifacts/plans").glob("training_plan_*.md"))
-    latest_plan_path = plan_paths[-1]
-    latest_plan = latest_plan_path.read_text()
-    output = latest_plan_path.with_name(f"{latest_plan_path.stem}_revised.md")
+def revise_training_plan(feedback: str) -> PlanGenerationResult:
+    from garmin_training.db import create_db_engine, create_session_factory
+    from garmin_training.planning_lifecycle import (
+        accepted_version,
+        attach_revision_draft,
+        fail_revision_request,
+        get_active_plan,
+        request_revision,
+    )
+
+    session_factory = create_session_factory(create_db_engine())
+    with session_factory.begin() as session:
+        plan = get_active_plan(session)
+        if plan is None:
+            raise ValueError("No active training plan exists to revise")
+        current = accepted_version(plan)
+        if current is None:
+            raise ValueError("The active training plan has no accepted version")
+        revision = request_revision(session, plan.id, feedback)
+        revision_id = revision.id
+        current_plan_markdown = current.rendered_markdown
+
     planning_context = load_planning_context()
     workout_menu = format_workout_menu()
     exercise_selection_guide = format_exercise_selection_guide()
+    client = openai_client()
+    model = os.getenv("OPENAI_MODEL", "gpt-6-astra")
+    try:
+        response = client.responses.create(
+            model=model,
+            instructions=(
+                PLANNER_INSTRUCTIONS
+                + " Revise the current weekly plan using only the provided context and user feedback. "
+                + "Preserve what still works. Change only what needs changing."
+            ),
+            input=(
+                f"Planning context:\n\n{planning_context}\n\n"
+                f"Candidate workout menu:\n\n{workout_menu}\n\n"
+                f"Exercise selection guide:\n\n{exercise_selection_guide}\n\n"
+                f"Required output schema:\n\n{PLAN_OUTPUT_SCHEMA}\n\n"
+                f"Required JSON schema:\n\n```json\n{PLAN_JSON_SCHEMA}\n```\n\n"
+                f"Current accepted plan from PostgreSQL:\n\n{current_plan_markdown}\n\n"
+                f"User feedback:\n\n{feedback}\n\n"
+                "Create the revised day-by-day plan for the same week. Use the schema exactly. "
+                "After the markdown, include exactly one fenced plan_json block matching the JSON schema."
+            ),
+        )
+        response_text = response.output_text + "\n"
+        plan_json = extract_plan_json(response_text)
+        markdown = strip_plan_json_block(response_text)
+        with session_factory.begin() as session:
+            version = attach_revision_draft(
+                session,
+                revision_id,
+                plan_json,
+                rendered_markdown=markdown,
+                planner_metadata={
+                    "model": model,
+                    "operation": "revise",
+                    "revision_request_id": str(revision_id),
+                },
+            )
+            plan_id = version.training_plan_id
+            version_id = version.id
+            version_number = version.version_number
+            status = version.status
+    except Exception as error:
+        with session_factory.begin() as session:
+            fail_revision_request(session, revision_id, str(error))
+        raise
 
-    response = openai_client().responses.create(
-        model=os.getenv("OPENAI_MODEL", "gpt-6-astra"),
-        instructions=(
-            PLANNER_INSTRUCTIONS
-            + " Revise the current weekly plan using only the provided context and user feedback. "
-            + "Preserve what still works. Change only what needs changing."
-        ),
-        input=(
-            f"Planning context:\n\n{planning_context}\n\n"
-            f"Candidate workout menu:\n\n{workout_menu}\n\n"
-            f"Exercise selection guide:\n\n{exercise_selection_guide}\n\n"
-            f"Required output schema:\n\n{PLAN_OUTPUT_SCHEMA}\n\n"
-            f"Required JSON schema:\n\n```json\n{PLAN_JSON_SCHEMA}\n```\n\n"
-            f"Current plan from {latest_plan_path}:\n\n{latest_plan}\n\n"
-            f"User feedback:\n\n{feedback}\n\n"
-            "Create the revised day-by-day plan for the same week. Use the schema exactly. "
-            "After the markdown, include exactly one fenced plan_json block matching the JSON schema."
-        ),
+    start = date.fromisoformat(plan_json["week_start"])
+    end = date.fromisoformat(plan_json["week_end"])
+    output = plan_output_path(start, end, suffix=f"_v{version_number}")
+    markdown_path, json_path = write_plan_outputs(output, response_text)
+    return PlanGenerationResult(
+        plan_id=plan_id,
+        version_id=version_id,
+        version_number=version_number,
+        status=status,
+        markdown_path=markdown_path,
+        json_path=json_path,
     )
-
-    write_plan_outputs(output, response.output_text + "\n")
-    return output

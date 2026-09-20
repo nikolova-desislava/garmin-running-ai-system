@@ -1,20 +1,31 @@
 from __future__ import annotations
 
-import json
 import re
 from datetime import date
 from pathlib import Path
+from uuid import UUID
 
 import streamlit as st
 
 from garmin_training.agent import ask_agent
+from garmin_training.db import create_db_engine, create_session_factory
 from garmin_training.planning import (
     PLANNING_WINDOW_OPTIONS,
     format_plan_review,
     generate_training_plan,
     planning_window_dates,
     revise_training_plan,
-    review_training_plan,
+    review_plan_json,
+)
+from garmin_training.planning_lifecycle import (
+    accept_plan_version,
+    accepted_version,
+    compare_plan_versions,
+    discard_plan_version,
+    get_active_plan,
+    get_latest_draft,
+    get_plan_version,
+    plan_version_to_json,
 )
 from garmin_training.reports import OUTPUT as REPORT_PATH, generate_performance_report
 from garmin_training.weekly_inputs import SECTION_HEADINGS, WeeklyInputs, load_weekly_inputs, save_weekly_inputs
@@ -34,9 +45,9 @@ def read_text(path: Path) -> str:
     return path.read_text() if path.exists() else ""
 
 
-def latest_plan_path() -> Path | None:
-    plan_paths = sorted(Path("artifacts/plans").glob("training_plan_*.md"))
-    return plan_paths[-1] if plan_paths else None
+def plan_export_name(version) -> str:
+    plan = version.training_plan
+    return f"training_plan_{plan.start_date.isoformat()}_to_{plan.end_date.isoformat()}_v{version.version_number}.md"
 
 
 def render_markdown_with_local_images(markdown: str, base_path: Path) -> None:
@@ -104,65 +115,115 @@ def render_plan_tab() -> tuple[str, date, date]:
     if st.button("Generate plan", type="primary"):
         try:
             with st.spinner("Generating plan..."):
-                output = generate_training_plan(planning_window=planning_window)
+                result = generate_training_plan(planning_window=planning_window)
         except Exception as error:
             st.error(f"Could not generate plan: {error}")
         else:
-            st.session_state["latest_plan_path"] = str(output)
-            st.success(f"Wrote plan: {output}")
+            st.session_state["draft_version_id"] = str(result.version_id)
+            st.rerun()
 
-    stored_plan_path = st.session_state.get("latest_plan_path")
-    plan_path = Path(stored_plan_path) if stored_plan_path else latest_plan_path()
-
-    if not plan_path or not plan_path.exists():
-        st.info("No plan found yet. Click Generate plan to create one.")
+    session_factory = create_session_factory(create_db_engine())
+    try:
+        with session_factory() as session:
+            active_plan = get_active_plan(session)
+            current = accepted_version(active_plan) if active_plan else None
+            draft_id = st.session_state.get("draft_version_id")
+            if draft_id:
+                try:
+                    draft = get_plan_version(session, UUID(draft_id))
+                except ValueError:
+                    st.session_state.pop("draft_version_id", None)
+                    draft = get_latest_draft(session)
+            else:
+                draft = get_latest_draft(session)
+    except Exception as error:
+        st.error(f"Could not load plans from PostgreSQL: {error}")
         return planning_window, plan_start, plan_end
 
-    plan_text = read_text(plan_path)
-    json_path = plan_path.with_suffix(".json")
+    if draft is not None:
+        st.subheader(f"Proposed draft · v{draft.version_number}")
+        st.caption("This proposal is not active until you accept it.")
 
-    st.subheader("Latest plan")
-
-    st.download_button(
-        "Download markdown plan",
-        data=plan_text,
-        file_name=plan_path.name,
-        mime="text/markdown",
-    )
-
-    with st.expander("Plan markdown", expanded=True):
-        st.markdown(plan_text)
-
-    with st.expander("Revise plan", expanded=True):
-        revision_feedback = st.text_area(
-            "What should change?",
-            placeholder="Example: Make Saturday easier, replace lunges, add dance Tuesday, and reduce lower-body volume.",
-            height=120,
-        )
-
-        if st.button("Revise plan", type="primary"):
-            if not revision_feedback.strip():
-                st.warning("Add revision notes before revising the plan.")
-            else:
-                try:
-                    with st.spinner("Revising plan..."):
-                        output = revise_training_plan(revision_feedback)
-                except Exception as error:
-                    st.error(f"Could not revise plan: {error}")
+        if current is not None and current.training_plan_id == draft.training_plan_id:
+            changes = compare_plan_versions(current, draft)
+            with st.expander("Changes from accepted version", expanded=True):
+                if changes:
+                    st.dataframe(changes, use_container_width=True, hide_index=True)
                 else:
-                    st.session_state["latest_plan_path"] = str(output)
-                    st.success(f"Wrote revised plan: {output}")
+                    st.info("No schedule-level changes detected.")
+
+        st.download_button(
+            "Download draft markdown",
+            data=draft.rendered_markdown,
+            file_name=plan_export_name(draft),
+            mime="text/markdown",
+            key=f"download_draft_{draft.id}",
+        )
+        with st.expander("Draft markdown", expanded=True):
+            st.markdown(draft.rendered_markdown)
+        with st.expander("Draft review", expanded=True):
+            st.markdown(format_plan_review(review_plan_json(plan_version_to_json(draft))))
+        with st.expander("Draft structured JSON"):
+            st.json(plan_version_to_json(draft))
+
+        accept_column, discard_column = st.columns(2)
+        with accept_column:
+            if st.button("Accept draft", type="primary", key=f"accept_{draft.id}"):
+                try:
+                    with session_factory.begin() as session:
+                        accept_plan_version(session, draft.id)
+                except Exception as error:
+                    st.error(f"Could not accept draft: {error}")
+                else:
+                    st.session_state.pop("draft_version_id", None)
+                    st.rerun()
+        with discard_column:
+            if st.button("Discard draft", key=f"discard_{draft.id}"):
+                try:
+                    with session_factory.begin() as session:
+                        discard_plan_version(session, draft.id)
+                except Exception as error:
+                    st.error(f"Could not discard draft: {error}")
+                else:
+                    st.session_state.pop("draft_version_id", None)
                     st.rerun()
 
-    if json_path.exists():
-        with st.expander("Plan review", expanded=True):
-            try:
-                st.markdown(format_plan_review(review_training_plan(json_path)))
-            except Exception as error:
-                st.error(f"Could not review plan JSON: {error}")
+    if current is None:
+        if draft is None:
+            st.info("No active or draft plan exists. Click Generate plan to create one.")
+        return planning_window, plan_start, plan_end
 
-        with st.expander("Structured plan JSON"):
-            st.json(json.loads(json_path.read_text()))
+    st.subheader(f"Accepted plan · v{current.version_number}")
+    st.download_button(
+        "Download accepted markdown",
+        data=current.rendered_markdown,
+        file_name=plan_export_name(current),
+        mime="text/markdown",
+        key=f"download_accepted_{current.id}",
+    )
+    with st.expander("Accepted plan markdown", expanded=draft is None):
+        st.markdown(current.rendered_markdown)
+
+    if draft is None:
+        with st.expander("Revise accepted plan", expanded=True):
+            revision_feedback = st.text_area(
+                "What should change?",
+                placeholder="Example: Make Saturday easier, replace lunges, add dance Tuesday, and reduce lower-body volume.",
+                height=120,
+            )
+
+            if st.button("Generate revision", type="primary"):
+                if not revision_feedback.strip():
+                    st.warning("Add revision notes before generating a revision.")
+                else:
+                    try:
+                        with st.spinner("Generating revision..."):
+                            result = revise_training_plan(revision_feedback)
+                    except Exception as error:
+                        st.error(f"Could not revise plan: {error}")
+                    else:
+                        st.session_state["draft_version_id"] = str(result.version_id)
+                        st.rerun()
 
     return planning_window, plan_start, plan_end
 
