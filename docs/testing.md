@@ -72,6 +72,12 @@ Checks that the planner prompt includes the evidence-based rules, extracted evid
 
 These tests also check that the planner can format a candidate workout menu and exercise-selection guide from the structured YAML libraries, parse/write structured plan JSON next to markdown outputs, validate generated plan JSON against known workout template IDs and allowed session fields, and summarize plan load with review warnings. They do not call the OpenAI API. They protect the planning context and output contract.
 
+### Database Model And Migration Contracts
+
+`tests/test_database_models.py`
+
+Checks that the adaptive-planning schema contains the expected tables, persists a plan/version/session/outcome lifecycle, prevents multiple accepted versions of the same plan, and can run the initial Alembic migration both forwards and backwards against a temporary database.
+
 ### Workout Library Contracts
 
 `tests/test_workout_library_contracts.py`

@@ -1,0 +1,222 @@
+from __future__ import annotations
+
+from datetime import date, datetime, time
+from typing import Any
+from uuid import UUID, uuid4
+
+from sqlalchemy import (
+    JSON,
+    CheckConstraint,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    Time,
+    UniqueConstraint,
+    Uuid,
+    func,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from garmin_training.db.base import Base
+
+
+class TimestampMixin:
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class TrainingPlan(TimestampMixin, Base):
+    __tablename__ = "training_plans"
+    __table_args__ = (
+        CheckConstraint("start_date <= end_date", name="ck_training_plan_date_order"),
+        CheckConstraint(
+            "status IN ('draft', 'active', 'completed', 'superseded')",
+            name="ck_training_plan_status",
+        ),
+        UniqueConstraint("start_date", "end_date", name="uq_training_plan_window"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="draft", nullable=False)
+
+    versions: Mapped[list[PlanVersion]] = relationship(
+        back_populates="training_plan", cascade="all, delete-orphan", order_by="PlanVersion.version_number"
+    )
+    revision_requests: Mapped[list[RevisionRequest]] = relationship(
+        back_populates="training_plan",
+        cascade="all, delete-orphan",
+        foreign_keys="RevisionRequest.training_plan_id",
+    )
+
+
+class PlanVersion(TimestampMixin, Base):
+    __tablename__ = "plan_versions"
+    __table_args__ = (
+        CheckConstraint("version_number > 0", name="ck_plan_version_positive"),
+        CheckConstraint(
+            "status IN ('draft', 'accepted', 'superseded')",
+            name="ck_plan_version_status",
+        ),
+        UniqueConstraint("training_plan_id", "version_number", name="uq_plan_version_number"),
+        Index(
+            "uq_plan_version_one_accepted",
+            "training_plan_id",
+            unique=True,
+            postgresql_where=text("status = 'accepted'"),
+            sqlite_where=text("status = 'accepted'"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    training_plan_id: Mapped[UUID] = mapped_column(
+        ForeignKey("training_plans.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    version_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="draft", nullable=False)
+    focus: Mapped[str] = mapped_column(Text, nullable=False)
+    main_risk: Mapped[str] = mapped_column(Text, nullable=False)
+    rationale: Mapped[str] = mapped_column(Text, nullable=False)
+    load_check: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    risk_flags: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    adjustments: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    rendered_markdown: Mapped[str] = mapped_column(Text, nullable=False)
+    planner_metadata: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+
+    training_plan: Mapped[TrainingPlan] = relationship(back_populates="versions")
+    sessions: Mapped[list[PlannedSession]] = relationship(
+        back_populates="plan_version", cascade="all, delete-orphan"
+    )
+
+
+class PlannedSession(TimestampMixin, Base):
+    __tablename__ = "planned_sessions"
+    __table_args__ = (
+        CheckConstraint(
+            "session_type IN ('run', 'strength', 'hyrox', 'dance', 'recovery', 'rest', 'prehab', 'mixed')",
+            name="ck_planned_session_type",
+        ),
+        CheckConstraint(
+            "intensity IN ('very_easy', 'easy', 'moderate', 'hard', 'variable', 'not_reported')",
+            name="ck_planned_session_intensity",
+        ),
+        CheckConstraint(
+            "lower_body_load IN ('none', 'low', 'low_to_medium', 'medium', 'medium_to_high', 'high', 'not_reported')",
+            name="ck_planned_session_lower_body_load",
+        ),
+        CheckConstraint("planned_duration_min IS NULL OR planned_duration_min >= 0", name="ck_planned_duration"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    plan_version_id: Mapped[UUID] = mapped_column(
+        ForeignKey("plan_versions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    supersedes_session_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("planned_sessions.id", ondelete="SET NULL"), nullable=True
+    )
+    scheduled_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    scheduled_time: Mapped[time | None] = mapped_column(Time, nullable=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    template_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    session_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    intensity: Mapped[str] = mapped_column(String(30), nullable=False)
+    planned_duration_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    lower_body_load: Mapped[str] = mapped_column(String(30), nullable=False)
+    exercises: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    run_format: Mapped[str | None] = mapped_column(Text, nullable=True)
+    purpose: Mapped[str] = mapped_column(Text, nullable=False)
+    fallback: Mapped[str] = mapped_column(Text, nullable=False)
+    is_fixed: Mapped[bool] = mapped_column(default=False, nullable=False)
+
+    plan_version: Mapped[PlanVersion] = relationship(back_populates="sessions")
+    supersedes: Mapped[PlannedSession | None] = relationship(remote_side="PlannedSession.id")
+    outcome: Mapped[SessionOutcome | None] = relationship(
+        back_populates="planned_session", cascade="all, delete-orphan", uselist=False
+    )
+
+
+class RecoveryCheckIn(TimestampMixin, Base):
+    __tablename__ = "recovery_checkins"
+    __table_args__ = (
+        CheckConstraint("energy IS NULL OR energy BETWEEN 1 AND 5", name="ck_checkin_energy"),
+        CheckConstraint("leg_freshness IS NULL OR leg_freshness BETWEEN 1 AND 5", name="ck_checkin_legs"),
+        CheckConstraint("sleep_quality IS NULL OR sleep_quality BETWEEN 1 AND 5", name="ck_checkin_sleep"),
+        CheckConstraint("motivation IS NULL OR motivation BETWEEN 1 AND 5", name="ck_checkin_motivation"),
+        CheckConstraint("available_time_min IS NULL OR available_time_min >= 0", name="ck_checkin_time"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    checked_in_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    energy: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    leg_freshness: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sleep_quality: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    motivation: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pain_warning: Mapped[str | None] = mapped_column(Text, nullable=True)
+    available_time_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class SessionOutcome(TimestampMixin, Base):
+    __tablename__ = "session_outcomes"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('completed', 'modified', 'skipped', 'moved')",
+            name="ck_session_outcome_status",
+        ),
+        CheckConstraint("actual_duration_min IS NULL OR actual_duration_min >= 0", name="ck_actual_duration"),
+        CheckConstraint("perceived_exertion IS NULL OR perceived_exertion BETWEEN 1 AND 10", name="ck_outcome_rpe"),
+        UniqueConstraint("planned_session_id", name="uq_outcome_planned_session"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    planned_session_id: Mapped[UUID] = mapped_column(
+        ForeignKey("planned_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    actual_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    actual_duration_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    perceived_intensity: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    perceived_exertion: Mapped[float | None] = mapped_column(Float, nullable=True)
+    change_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    replacement_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    planned_session: Mapped[PlannedSession] = relationship(back_populates="outcome")
+
+
+class RevisionRequest(TimestampMixin, Base):
+    __tablename__ = "revision_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'completed', 'failed', 'cancelled')",
+            name="ck_revision_request_status",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    training_plan_id: Mapped[UUID] = mapped_column(
+        ForeignKey("training_plans.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    from_version_id: Mapped[UUID] = mapped_column(ForeignKey("plan_versions.id"), nullable=False)
+    to_version_id: Mapped[UUID | None] = mapped_column(ForeignKey("plan_versions.id"), nullable=True)
+    recovery_checkin_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("recovery_checkins.id", ondelete="SET NULL"), nullable=True
+    )
+    feedback: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
+    failure_details: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    training_plan: Mapped[TrainingPlan] = relationship(
+        back_populates="revision_requests", foreign_keys=[training_plan_id]
+    )
+    from_version: Mapped[PlanVersion] = relationship(foreign_keys=[from_version_id])
+    to_version: Mapped[PlanVersion | None] = relationship(foreign_keys=[to_version_id])
+    recovery_checkin: Mapped[RecoveryCheckIn | None] = relationship()
