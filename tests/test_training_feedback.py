@@ -15,6 +15,7 @@ from garmin_training.training_feedback import (
     get_recent_outcomes,
     get_today_sessions,
     get_session_outcome,
+    latest_recovery_checkin,
     record_session_outcome,
 )
 
@@ -167,3 +168,27 @@ def test_move_creates_accepted_schedule_version_and_reuses_outcome():
         result = record_session_outcome(session, current.sessions[0].id, status="completed")
         assert result.id == outcome.id and result.actual_date == date(2026, 9, 22)
         assert session.scalar(select(func.count()).select_from(SessionOutcome)) == 1
+
+
+def test_recent_feedback_excludes_future_and_stale_records(feedback_clock):
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        first = create_plan_draft(session, plan_payload(), rendered_markdown="")
+        accept_plan_version(session, first.id)
+        outcome = record_session_outcome(
+            session, first.sessions[0].id, status="completed", actual_date=date(2026, 9, 22),
+        )
+        assert get_recent_outcomes(session) == []
+        outcome.actual_date = date(2026, 9, 8)
+        assert get_recent_outcomes(session) == [outcome]
+        outcome.actual_date = date(2026, 9, 7)
+        assert get_recent_outcomes(session) == []
+        ratings = dict(energy=3, leg_freshness=3, sleep_quality=3, motivation=3)
+        create_recovery_checkin(session, checked_in_at=datetime(2026, 9, 7, tzinfo=timezone.utc), **ratings)
+        create_recovery_checkin(session, checked_in_at=datetime(2026, 9, 21, 13, tzinfo=timezone.utc), **ratings)
+        assert get_recent_checkins(session) == []
+        assert latest_recovery_checkin(session) is None
+        recent = create_recovery_checkin(session, checked_in_at=datetime(2026, 9, 21, 11, tzinfo=timezone.utc), **ratings)
+        assert get_recent_checkins(session) == [recent]
+        assert latest_recovery_checkin(session) is recent

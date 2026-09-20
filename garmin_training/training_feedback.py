@@ -208,12 +208,15 @@ def get_recent_outcomes(
 ) -> list[SessionOutcome]:
     """Return recent outcomes ordered from newest to oldest."""
 
-    start_date = (as_of or date.today()) - timedelta(days=days - 1)
+    if days < 1:
+        raise ValueError("Feedback window must contain at least one day")
+    end_date = as_of or datetime.now(timezone.utc).date()
+    start_date = end_date - timedelta(days=days - 1)
     return list(
         session.scalars(
             select(SessionOutcome)
             .join(PlannedSession)
-            .where(func.coalesce(SessionOutcome.actual_date, PlannedSession.scheduled_date) >= start_date)
+            .where(func.coalesce(SessionOutcome.actual_date, PlannedSession.scheduled_date).between(start_date, end_date))
             .options(joinedload(SessionOutcome.planned_session))
             .order_by(
                 func.coalesce(SessionOutcome.actual_date, PlannedSession.scheduled_date).desc(),
@@ -229,29 +232,33 @@ def get_recent_checkins(
     days: int = 14,
     as_of: date | None = None,
 ) -> list[RecoveryCheckIn]:
-    """Return recent subjective check-ins ordered from newest to oldest."""
+    """Use UTC day boundaries; default cutoff is now, explicit as_of is day-end."""
 
-    start = datetime.combine((as_of or date.today()) - timedelta(days=days - 1), time.min, tzinfo=timezone.utc)
+    if days < 1:
+        raise ValueError("Feedback window must contain at least one day")
+    end = datetime.combine(as_of, time.max, tzinfo=timezone.utc) if as_of else datetime.now(timezone.utc)
+    start = datetime.combine(end.date() - timedelta(days=days - 1), time.min, tzinfo=timezone.utc)
     return list(
         session.scalars(
             select(RecoveryCheckIn)
-            .where(RecoveryCheckIn.checked_in_at >= start)
+            .where(RecoveryCheckIn.checked_in_at.between(start, end))
             .order_by(RecoveryCheckIn.checked_in_at.desc())
         ).all()
     )
 
 
-def latest_recovery_checkin(session: Session) -> RecoveryCheckIn | None:
-    return session.scalar(
-        select(RecoveryCheckIn).order_by(RecoveryCheckIn.checked_in_at.desc()).limit(1)
-    )
+def latest_recovery_checkin(
+    session: Session, *, days: int = 14, as_of: date | None = None,
+) -> RecoveryCheckIn | None:
+    checkins = get_recent_checkins(session, days=days, as_of=as_of)
+    return checkins[0] if checkins else None
 
 
-def format_recent_feedback_context(session: Session, *, days: int = 14) -> str:
+def format_recent_feedback_context(session: Session, *, days: int = 14, as_of: date | None = None) -> str:
     """Format factual feedback for the planner without adding interpretation."""
 
-    outcomes = get_recent_outcomes(session, days=days)
-    checkins = get_recent_checkins(session, days=days)
+    outcomes = get_recent_outcomes(session, days=days, as_of=as_of)
+    checkins = get_recent_checkins(session, days=days, as_of=as_of)
     lines = ["# Recent Training Feedback"]
 
     lines.append("\n## Session Outcomes")

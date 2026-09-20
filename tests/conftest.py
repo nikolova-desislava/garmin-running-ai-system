@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -28,9 +29,6 @@ def processed() -> dict[str, pd.DataFrame]:
 @pytest.fixture(scope="session")
 def model_metrics() -> dict:
     return json.loads((MODEL_ARTIFACTS / "metrics.json").read_text())
-from datetime import date, datetime, timezone
-
-import pytest
 
 
 @pytest.fixture
