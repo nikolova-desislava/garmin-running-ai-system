@@ -233,8 +233,8 @@ def request_revision(
         raise ValueError("Revision feedback cannot be empty")
     plan = _plan_with_versions(session, plan_id)
     current = accepted_version(plan)
-    if current is None:
-        raise ValueError("A revision requires an accepted plan version")
+    if current is None or plan.status != "active":
+        raise ValueError("A revision requires an active accepted plan version")
     pending = session.scalar(
         select(RevisionRequest).where(
             RevisionRequest.training_plan_id == plan.id,
@@ -273,6 +273,9 @@ def attach_revision_draft(
         raise ValueError("Revision request is not awaiting a draft")
 
     plan = _plan_with_versions(session, revision.training_plan_id)
+    current = accepted_version(plan)
+    if plan.status != "active" or current is None or current.id != revision.from_version_id:
+        raise ValueError("Revision request no longer targets the active accepted version")
     if (
         plan_data.get("week_start") != plan.start_date.isoformat()
         or plan_data.get("week_end") != plan.end_date.isoformat()
@@ -296,8 +299,9 @@ def fail_revision_request(session: Session, revision_id: UUID, details: str) -> 
     revision = session.get(RevisionRequest, revision_id)
     if revision is None:
         raise ValueError(f"Revision request not found: {revision_id}")
-    revision.status = "failed"
-    revision.failure_details = details
+    if revision.status == "pending":
+        revision.status = "failed"
+        revision.failure_details = details
     session.flush()
 
 
@@ -344,6 +348,7 @@ def accept_plan_version(session: Session, version_id: UUID) -> PlanVersion:
                 replacement = successors.get(old.id)
                 if replacement is None or any(getattr(old, field) != getattr(replacement, field) for field in fields):
                     raise ValueError("A draft must preserve sessions with recorded completed/modified outcomes")
+    affected_plan_ids = [plan.id]
     for other_plan in session.scalars(
         select(TrainingPlan).where(
             TrainingPlan.status == "active",
@@ -351,6 +356,7 @@ def accept_plan_version(session: Session, version_id: UUID) -> PlanVersion:
         )
     ):
         other_plan.status = "superseded"
+        affected_plan_ids.append(other_plan.id)
 
     for other_version in plan.versions:
         if other_version.id != version.id and other_version.status in {"accepted", "draft"}:
@@ -359,10 +365,12 @@ def accept_plan_version(session: Session, version_id: UUID) -> PlanVersion:
 
     version.status = "accepted"
     plan.status = "active"
-    linked_revision = session.scalar(
-        select(RevisionRequest).where(RevisionRequest.to_version_id == version.id)
-    )
-    if linked_revision is not None:
-        linked_revision.status = "completed"
+    for revision in session.scalars(select(RevisionRequest).where(
+        RevisionRequest.training_plan_id.in_(affected_plan_ids),
+        RevisionRequest.status == "pending",
+    )):
+        revision.status = "completed" if revision.to_version_id == version.id else "cancelled"
+        if revision.status == "cancelled" and revision.to_version is not None:
+            revision.to_version.status = "superseded"
     session.flush()
     return version

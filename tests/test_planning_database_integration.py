@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
+import pytest
 
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session
 from garmin_training.db.base import Base
 from garmin_training.db.models import PlanVersion, RevisionRequest
 from garmin_training.planning import generate_training_plan, revise_training_plan
-from garmin_training.planning_lifecycle import accept_plan_version
+from garmin_training.planning_lifecycle import accept_plan_version, create_plan_draft, request_revision
 from garmin_training.training_feedback import create_recovery_checkin, record_session_outcome
 
 
@@ -132,3 +133,23 @@ def test_generation_revision_and_acceptance_use_database_versions(tmp_path, monk
         assert versions[0].status == "superseded"
         assert versions[1].status == "accepted"
         assert revision.status == "completed"
+
+
+@pytest.mark.parametrize("failed_step", ["load_planning_context", "format_workout_menu", "openai_client"])
+def test_revision_setup_failure_does_not_block_retry(tmp_path, monkeypatch, failed_step):
+    engine = create_engine(f"sqlite:///{tmp_path / 'failure.db'}")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        first = create_plan_draft(session, plan_payload("Easy run"), rendered_markdown="")
+        accept_plan_version(session, first.id)
+        plan_id = first.training_plan_id
+        session.commit()
+    monkeypatch.setattr("garmin_training.db.create_db_engine", lambda: engine)
+    def fail():
+        raise RuntimeError("Setup failed")
+    monkeypatch.setattr(f"garmin_training.planning.{failed_step}", fail)
+    with pytest.raises(RuntimeError, match="Setup failed"):
+        revise_training_plan("Please revise")
+    with Session(engine) as session:
+        assert session.scalar(select(RevisionRequest)).status == "failed"
+        assert request_revision(session, plan_id, "Retry").status == "pending"

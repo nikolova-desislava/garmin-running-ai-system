@@ -769,12 +769,12 @@ def revise_training_plan(feedback: str) -> PlanGenerationResult:
         )):
             item["source_session_id"] = str(stored.id)
 
-    planning_context = load_planning_context()
-    workout_menu = format_workout_menu()
-    exercise_selection_guide = format_exercise_selection_guide()
-    client = openai_client()
-    model = os.getenv("OPENAI_MODEL", "gpt-6-astra")
     try:
+        planning_context = load_planning_context()
+        workout_menu = format_workout_menu()
+        exercise_selection_guide = format_exercise_selection_guide()
+        client = openai_client()
+        model = os.getenv("OPENAI_MODEL", "gpt-6-astra")
         response = client.responses.create(
             model=model,
             instructions=(

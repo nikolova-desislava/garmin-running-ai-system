@@ -148,3 +148,23 @@ def test_explicit_lineage_handles_same_day_sessions_and_moves():
         payload["sessions"][1].update(date="2026-09-22", day="Tuesday")
         draft = create_plan_draft(session, payload, rendered_markdown="")
         assert [item.supersedes_session_id for item in draft.sessions] == [item.id for item in first.sessions]
+
+
+@pytest.mark.parametrize("attach_first", [False, True])
+def test_accepting_alternative_cancels_obsolete_revision(attach_first):
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        first = create_plan_draft(session, sample_plan(), rendered_markdown="")
+        accept_plan_version(session, first.id)
+        request = request_revision(session, first.training_plan_id, "Shorter please")
+        if attach_first:
+            obsolete = attach_revision_draft(session, request.id, sample_plan(), rendered_markdown="")
+        alternative = create_plan_draft(session, sample_plan(), rendered_markdown="")
+        accept_plan_version(session, alternative.id)
+        assert request.status == "cancelled"
+        if attach_first:
+            assert obsolete.status == "superseded"
+        with pytest.raises(ValueError, match="not awaiting a draft"):
+            attach_revision_draft(session, request.id, sample_plan(), rendered_markdown="")
+        assert request_revision(session, first.training_plan_id, "Try again").status == "pending"
