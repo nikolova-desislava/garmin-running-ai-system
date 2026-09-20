@@ -654,6 +654,15 @@ def openai_client() -> OpenAI:
     return OpenAI(api_key=api_key)
 
 
+def load_recent_feedback_context() -> str:
+    from garmin_training.db import create_db_engine, create_session_factory
+    from garmin_training.training_feedback import format_recent_feedback_context
+
+    session_factory = create_session_factory(create_db_engine())
+    with session_factory() as session:
+        return format_recent_feedback_context(session)
+
+
 def _store_draft_and_export(response_text: str, *, planner_metadata: dict) -> PlanGenerationResult:
     from garmin_training.db import create_db_engine, create_session_factory
     from garmin_training.planning_lifecycle import create_plan_draft
@@ -690,6 +699,7 @@ def _store_draft_and_export(response_text: str, *, planner_metadata: dict) -> Pl
 def generate_training_plan(planning_window: str = "next_7_days") -> PlanGenerationResult:
     start, end = planning_window_dates(planning_window)
     planning_context = load_planning_context()
+    feedback_context = load_recent_feedback_context()
     workout_menu = format_workout_menu()
     exercise_selection_guide = format_exercise_selection_guide()
 
@@ -700,6 +710,7 @@ def generate_training_plan(planning_window: str = "next_7_days") -> PlanGenerati
         instructions=PLANNER_INSTRUCTIONS,
         input=(
             f"Planning context:\n\n{planning_context}\n\n"
+            f"Recent recorded feedback:\n\n{feedback_context}\n\n"
             f"Candidate workout menu:\n\n{workout_menu}\n\n"
             f"Exercise selection guide:\n\n{exercise_selection_guide}\n\n"
             f"Required output schema:\n\n{PLAN_OUTPUT_SCHEMA}\n\n"
@@ -729,6 +740,10 @@ def revise_training_plan(feedback: str) -> PlanGenerationResult:
         get_active_plan,
         request_revision,
     )
+    from garmin_training.training_feedback import (
+        format_recent_feedback_context,
+        latest_recovery_checkin,
+    )
 
     session_factory = create_session_factory(create_db_engine())
     with session_factory.begin() as session:
@@ -738,7 +753,13 @@ def revise_training_plan(feedback: str) -> PlanGenerationResult:
         current = accepted_version(plan)
         if current is None:
             raise ValueError("The active training plan has no accepted version")
-        revision = request_revision(session, plan.id, feedback)
+        feedback_context = format_recent_feedback_context(session)
+        revision = request_revision(
+            session,
+            plan.id,
+            feedback,
+            recovery_checkin=latest_recovery_checkin(session),
+        )
         revision_id = revision.id
         current_plan_markdown = current.rendered_markdown
 
@@ -757,6 +778,7 @@ def revise_training_plan(feedback: str) -> PlanGenerationResult:
             ),
             input=(
                 f"Planning context:\n\n{planning_context}\n\n"
+                f"Recent recorded feedback:\n\n{feedback_context}\n\n"
                 f"Candidate workout menu:\n\n{workout_menu}\n\n"
                 f"Exercise selection guide:\n\n{exercise_selection_guide}\n\n"
                 f"Required output schema:\n\n{PLAN_OUTPUT_SCHEMA}\n\n"

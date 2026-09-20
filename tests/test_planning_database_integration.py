@@ -10,6 +10,7 @@ from garmin_training.db.base import Base
 from garmin_training.db.models import PlanVersion, RevisionRequest
 from garmin_training.planning import generate_training_plan, revise_training_plan
 from garmin_training.planning_lifecycle import accept_plan_version
+from garmin_training.training_feedback import create_recovery_checkin, record_session_outcome
 
 
 def plan_payload(session_name: str) -> dict:
@@ -55,22 +56,23 @@ def response_text(payload: dict) -> str:
 class FakeResponses:
     def __init__(self, outputs: list[str]):
         self.outputs = iter(outputs)
+        self.calls = []
 
-    def create(self, **_kwargs):
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
         return SimpleNamespace(output_text=next(self.outputs))
 
 
 def test_generation_revision_and_acceptance_use_database_versions(tmp_path, monkeypatch) -> None:
     engine = create_engine(f"sqlite+pysqlite:///{tmp_path / 'plans.db'}")
     Base.metadata.create_all(engine)
-    fake_client = SimpleNamespace(
-        responses=FakeResponses(
-            [
-                response_text(plan_payload("Easy run")),
-                response_text(plan_payload("Short easy run")),
-            ]
-        )
+    fake_responses = FakeResponses(
+        [
+            response_text(plan_payload("Easy run")),
+            response_text(plan_payload("Short easy run")),
+        ]
     )
+    fake_client = SimpleNamespace(responses=fake_responses)
 
     monkeypatch.setattr("garmin_training.db.create_db_engine", lambda: engine)
     monkeypatch.setattr("garmin_training.planning.openai_client", lambda: fake_client)
@@ -90,12 +92,32 @@ def test_generation_revision_and_acceptance_use_database_versions(tmp_path, monk
 
     with Session(engine) as session:
         accept_plan_version(session, generated.version_id)
+        accepted = session.get(PlanVersion, generated.version_id)
+        record_session_outcome(
+            session,
+            accepted.sessions[0].id,
+            status="modified",
+            actual_duration_min=20,
+            perceived_exertion=6,
+            change_reason="Legs felt tired",
+        )
+        create_recovery_checkin(
+            session,
+            energy=3,
+            leg_freshness=2,
+            sleep_quality=4,
+            motivation=4,
+            notes="Prefer a lighter session.",
+        )
         session.commit()
 
     revised = revise_training_plan("Make Monday shorter")
     assert revised.version_number == 2
     assert revised.status == "draft"
     assert revised.markdown_path.name.endswith("_v2.md")
+    revision_prompt = fake_responses.calls[1]["input"]
+    assert "Legs felt tired" in revision_prompt
+    assert "Prefer a lighter session." in revision_prompt
 
     with Session(engine) as session:
         versions = session.scalars(select(PlanVersion).order_by(PlanVersion.version_number)).all()

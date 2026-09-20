@@ -28,6 +28,7 @@ from garmin_training.planning_lifecycle import (
     plan_version_to_json,
 )
 from garmin_training.reports import OUTPUT as REPORT_PATH, generate_performance_report
+from garmin_training.training_feedback import create_recovery_checkin, record_session_outcome
 from garmin_training.weekly_inputs import SECTION_HEADINGS, WeeklyInputs, load_weekly_inputs, save_weekly_inputs
 
 
@@ -98,6 +99,116 @@ def render_report_tab() -> None:
 
     with st.expander("Report markdown", expanded=True):
         render_markdown_with_local_images(report_text, report_path.parent)
+
+
+def render_session_outcome_form(current, session_factory) -> None:
+    st.markdown("#### Record session outcome")
+    sessions = sorted(current.sessions, key=lambda item: (item.scheduled_date, item.name))
+    labels = {
+        f"{item.scheduled_date.isoformat()} — {item.name}": item
+        for item in sessions
+    }
+    selected_label = st.selectbox("Planned session", list(labels), key="outcome_session")
+    planned_session = labels[selected_label]
+    existing = planned_session.outcome
+    statuses = ["completed", "modified", "skipped", "moved"]
+    intensities = ["very_easy", "easy", "moderate", "hard", "variable"]
+
+    with st.form(f"session_outcome_{planned_session.id}"):
+        status = st.selectbox(
+            "Outcome",
+            statuses,
+            index=statuses.index(existing.status) if existing else 0,
+        )
+        actual_date = st.date_input(
+            "Actual date",
+            value=existing.actual_date if existing and existing.actual_date else planned_session.scheduled_date,
+        )
+        duration = st.number_input(
+            "Actual duration (minutes)",
+            min_value=0,
+            value=int(existing.actual_duration_min if existing and existing.actual_duration_min is not None else planned_session.planned_duration_min or 0),
+        )
+        default_intensity = (
+            existing.perceived_intensity
+            if existing and existing.perceived_intensity in intensities
+            else planned_session.intensity if planned_session.intensity in intensities else "moderate"
+        )
+        perceived_intensity = st.selectbox(
+            "Perceived intensity",
+            intensities,
+            index=intensities.index(default_intensity),
+        )
+        perceived_exertion = st.slider(
+            "Perceived exertion (RPE)",
+            1,
+            10,
+            int(existing.perceived_exertion if existing and existing.perceived_exertion else 5),
+        )
+        change_reason = st.text_input(
+            "Reason for changing, moving, or skipping",
+            value=existing.change_reason if existing and existing.change_reason else "",
+        )
+        replacement = st.text_input(
+            "Replacement session",
+            value=existing.replacement_description if existing and existing.replacement_description else "",
+        )
+        notes = st.text_area(
+            "Outcome notes",
+            value=existing.notes if existing and existing.notes else "",
+        )
+        submitted = st.form_submit_button("Save session outcome")
+
+    if submitted:
+        try:
+            with session_factory.begin() as session:
+                record_session_outcome(
+                    session,
+                    planned_session.id,
+                    status=status,
+                    actual_date=actual_date,
+                    actual_duration_min=int(duration),
+                    perceived_intensity=perceived_intensity,
+                    perceived_exertion=float(perceived_exertion),
+                    change_reason=change_reason,
+                    replacement_description=replacement,
+                    notes=notes,
+                )
+        except Exception as error:
+            st.error(f"Could not save session outcome: {error}")
+        else:
+            st.success("Session outcome saved.")
+
+
+def render_recovery_checkin_form(session_factory) -> None:
+    st.markdown("#### Recovery check-in")
+    with st.form("recovery_checkin"):
+        energy = st.slider("Energy", 1, 5, 3)
+        leg_freshness = st.slider("Leg freshness", 1, 5, 3)
+        sleep_quality = st.slider("Sleep quality", 1, 5, 3)
+        motivation = st.slider("Motivation", 1, 5, 3)
+        available_time = st.number_input("Available training time (minutes)", min_value=0, value=60)
+        pain_warning = st.text_input("Pain or warning note")
+        notes = st.text_area("Recovery notes")
+        submitted = st.form_submit_button("Save recovery check-in")
+
+    if submitted:
+        try:
+            with session_factory.begin() as session:
+                create_recovery_checkin(
+                    session,
+                    energy=energy,
+                    leg_freshness=leg_freshness,
+                    sleep_quality=sleep_quality,
+                    motivation=motivation,
+                    pain_warning=pain_warning,
+                    available_time_min=int(available_time),
+                    notes=notes,
+                )
+        except Exception as error:
+            st.error(f"Could not save recovery check-in: {error}")
+        else:
+            st.success("Recovery check-in saved.")
 
 
 def render_plan_tab() -> tuple[str, date, date]:
@@ -203,6 +314,10 @@ def render_plan_tab() -> tuple[str, date, date]:
     )
     with st.expander("Accepted plan markdown", expanded=draft is None):
         st.markdown(current.rendered_markdown)
+
+    with st.expander("Daily feedback", expanded=True):
+        render_session_outcome_form(current, session_factory)
+        render_recovery_checkin_form(session_factory)
 
     if draft is None:
         with st.expander("Revise accepted plan", expanded=True):

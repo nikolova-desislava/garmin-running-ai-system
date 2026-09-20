@@ -78,6 +78,12 @@ These tests also check that the planner can format a candidate workout menu and 
 
 Checks that the adaptive-planning schema contains the expected tables, persists a plan/version/session/outcome lifecycle, prevents multiple accepted versions of the same plan, and can run the initial Alembic migration both forwards and backwards against a temporary database.
 
+### Planning Lifecycle And Feedback Contracts
+
+`tests/test_planning_lifecycle.py`, `tests/test_planning_database_integration.py`, and `tests/test_training_feedback.py`
+
+Checks draft acceptance/discarding, revision status transitions, database-backed LLM generation without real API calls, session-outcome updates, recovery check-ins, and inclusion of recent recorded feedback in revision prompts.
+
 ### Workout Library Contracts
 
 `tests/test_workout_library_contracts.py`
