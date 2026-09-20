@@ -44,6 +44,7 @@ def get_active_plan(session: Session) -> TrainingPlan | None:
         select(TrainingPlan)
         .where(TrainingPlan.status == "active")
         .options(
+            selectinload(TrainingPlan.versions).selectinload(PlanVersion.training_plan),
             selectinload(TrainingPlan.versions)
             .selectinload(PlanVersion.sessions)
             .selectinload(PlannedSession.outcome)
