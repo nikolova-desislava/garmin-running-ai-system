@@ -267,7 +267,7 @@ def render_plan_tab() -> tuple[str, date, date]:
                 if changes:
                     st.dataframe(changes, use_container_width=True, hide_index=True)
                 else:
-                    st.info("No schedule-level changes detected.")
+                    st.info("No structured plan changes detected.")
 
         st.download_button(
             "Download draft markdown",

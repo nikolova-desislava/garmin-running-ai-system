@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, time
+import json
 from typing import Any
 from uuid import UUID
 
@@ -121,24 +122,41 @@ def plan_version_to_json(version: PlanVersion) -> dict[str, Any]:
 
 
 def compare_plan_versions(current: PlanVersion, proposed: PlanVersion) -> list[dict[str, str]]:
-    """Summarize schedule-level differences for user review."""
+    """Compare all prescriptions without dropping sessions sharing a date."""
 
-    current_by_date = {item.scheduled_date: item for item in current.sessions}
-    proposed_by_date = {item.scheduled_date: item for item in proposed.sessions}
+    before_plan = plan_version_to_json(current)
+    after_plan = plan_version_to_json(proposed)
+
+    def group_sessions(payload):
+        grouped = {}
+        for item in payload["sessions"]:
+            grouped.setdefault(item["date"], []).append(item)
+        return {
+            day: sorted(items, key=lambda item: json.dumps(item, sort_keys=True))
+            for day, items in grouped.items()
+        }
+
+    def describe(value):
+        return json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True) if value else "—"
+
+    current_by_date = group_sessions(before_plan)
+    proposed_by_date = group_sessions(after_plan)
     changes = []
     for scheduled_date in sorted(set(current_by_date) | set(proposed_by_date)):
-        before = current_by_date.get(scheduled_date)
-        after = proposed_by_date.get(scheduled_date)
-        before_summary = "—" if before is None else f"{before.name} ({before.intensity}, {before.planned_duration_min or 0} min)"
-        after_summary = "—" if after is None else f"{after.name} ({after.intensity}, {after.planned_duration_min or 0} min)"
-        if before_summary != after_summary:
+        before = current_by_date.get(scheduled_date, [])
+        after = proposed_by_date.get(scheduled_date, [])
+        if before != after:
             changes.append(
                 {
-                    "date": scheduled_date.isoformat(),
-                    "accepted": before_summary,
-                    "proposed": after_summary,
+                    "date": scheduled_date,
+                    "accepted": describe(before),
+                    "proposed": describe(after),
                 }
             )
+    before_details = {key: value for key, value in before_plan.items() if key != "sessions"}
+    after_details = {key: value for key, value in after_plan.items() if key != "sessions"}
+    if before_details != after_details:
+        changes.append({"date": "Plan details", "accepted": describe(before_details), "proposed": describe(after_details)})
     return changes
 
 

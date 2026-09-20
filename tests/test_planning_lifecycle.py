@@ -11,6 +11,7 @@ from garmin_training.planning_lifecycle import (
     accepted_version,
     attach_revision_draft,
     create_plan_draft,
+    compare_plan_versions,
     discard_plan_version,
     get_active_plan,
     request_revision,
@@ -181,3 +182,27 @@ def test_draft_rejects_invalid_session_dates(change, message):
     payload["sessions"][0].update(change)
     with Session(engine) as session, pytest.raises(ValueError, match=message):
         create_plan_draft(session, payload, rendered_markdown="")
+
+
+@pytest.mark.parametrize("field, changed", [
+    ("run_format", "20 minutes run/walk"),
+    ("exercises", [{"name": "Calf raise", "sets": 3}]),
+    ("fallback", "Walk instead"),
+    ("is_fixed", True),
+    ("scheduled_time", "18:00:00"),
+])
+def test_comparison_reports_prescription_changes_on_multi_session_days(field, changed):
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        payload = sample_plan()
+        payload["sessions"].append({**payload["sessions"][0], "session": "Evening run"})
+        first = create_plan_draft(session, payload, rendered_markdown="")
+        payload["sessions"][0][field] = changed
+        draft = create_plan_draft(session, payload, rendered_markdown="")
+        changes = compare_plan_versions(first, draft)
+        assert len(changes) == 1
+        assert field in changes[0]["proposed"]
+        assert "Evening run" in changes[0]["proposed"]
+        assert "Easy run" in changes[0]["proposed"]
+        assert changes[0]["accepted"] != changes[0]["proposed"]
