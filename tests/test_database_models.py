@@ -103,10 +103,12 @@ def test_only_one_plan_version_can_be_accepted(db_session: Session) -> None:
         db_session.commit()
 
 
-def test_initial_migration_upgrades_and_downgrades(tmp_path) -> None:
+def test_initial_migration_upgrades_and_downgrades(tmp_path, monkeypatch) -> None:
     database_path = tmp_path / "migration.db"
+    database_url = f"sqlite:///{database_path}"
+    monkeypatch.setenv("GARMIN_DATABASE_URL", database_url)
     config = Config("alembic.ini")
-    config.set_main_option("sqlalchemy.url", f"sqlite:///{database_path}")
+    config.set_main_option("sqlalchemy.url", database_url)
 
     command.upgrade(config, "head")
     engine = create_engine(f"sqlite:///{database_path}")
