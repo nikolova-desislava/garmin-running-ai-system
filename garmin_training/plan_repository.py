@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 import json
+import re
 from pathlib import Path
 from typing import Iterable
 
@@ -34,7 +35,7 @@ def _rendered_markdown(json_path: Path) -> str:
 
 def _source_files(plan: TrainingPlan) -> set[str]:
     return {
-        str(version.planner_metadata.get("source_file"))
+        str(Path(version.planner_metadata["source_file"]).resolve())
         for version in plan.versions
         if version.planner_metadata.get("source_file")
     }
@@ -46,11 +47,17 @@ def import_plan_files(session: Session, paths: Iterable[Path]) -> PlanImportResu
     The caller owns the transaction. Re-importing the same source files is safe.
     """
 
-    parsed = [(path, _read_plan(path)) for path in paths]
-    parsed.sort(key=lambda item: (item[0].stat().st_mtime_ns, item[0].name))
-
     plans_created = versions_created = sessions_created = files_skipped = 0
-    imported_plans: list[TrainingPlan] = []
+    parsed = []
+    for path in paths:
+        if re.search(r"_v\d+$", path.stem):
+            # Database exports are not legacy imports or evidence of approval.
+            files_skipped += 1
+            continue
+        parsed.append((path, _read_plan(path)))
+    parsed.sort(key=lambda item: (item[0].stem.count("_revised"), item[0].name))
+    new_plans: list[TrainingPlan] = []
+    had_active_plan = session.scalar(select(TrainingPlan.id).where(TrainingPlan.status == "active")) is not None
 
     for path, plan_data in parsed:
         start = date.fromisoformat(plan_data["week_start"])
@@ -66,31 +73,31 @@ def import_plan_files(session: Session, paths: Iterable[Path]) -> PlanImportResu
             session.add(plan)
             session.flush()
             plans_created += 1
-        if plan not in imported_plans:
-            imported_plans.append(plan)
+            new_plans.append(plan)
 
-        source_file = str(path)
+        source_file = str(path.resolve())
         if source_file in _source_files(plan):
             files_skipped += 1
             continue
 
-        accepted_versions = [version for version in plan.versions if version.status == "accepted"]
+        bootstrap = plan in new_plans
+        accepted_versions = [version for version in plan.versions if version.status == "accepted"] if bootstrap else []
         for version in accepted_versions:
             version.status = "superseded"
         if accepted_versions:
             session.flush()
 
-        previous_sessions = {
-            planned_session.scheduled_date: planned_session
+        previous_sessions = [
+            planned_session
             for version in plan.versions
             for planned_session in version.sessions
             if version.version_number == max(existing.version_number for existing in plan.versions)
-        } if plan.versions else {}
+        ] if plan.versions else []
 
         version = PlanVersion(
             training_plan=plan,
             version_number=max((existing.version_number for existing in plan.versions), default=0) + 1,
-            status="accepted",
+            status="accepted" if bootstrap else "draft",
             focus=plan_data["focus"],
             main_risk=plan_data["main_risk"],
             rationale=plan_data["rationale"],
@@ -103,9 +110,20 @@ def import_plan_files(session: Session, paths: Iterable[Path]) -> PlanImportResu
 
         for session_data in plan_data["sessions"]:
             scheduled_date = date.fromisoformat(session_data["date"])
+            matches = [item for item in previous_sessions if (
+                item.scheduled_date == scheduled_date
+                and item.session_type == session_data["type"]
+                and item.template_id == session_data["template_id"]
+                and item.name == session_data["session"]
+            )]
+            if not matches:
+                matches = [item for item in previous_sessions if item.scheduled_date == scheduled_date]
+            predecessor = matches[0] if len(matches) == 1 else None
+            if predecessor is not None:
+                previous_sessions.remove(predecessor)
             version.sessions.append(
                 PlannedSession(
-                    supersedes=previous_sessions.get(scheduled_date),
+                    supersedes=predecessor,
                     scheduled_date=scheduled_date,
                     name=session_data["session"],
                     template_id=session_data["template_id"],
@@ -121,16 +139,15 @@ def import_plan_files(session: Session, paths: Iterable[Path]) -> PlanImportResu
                 )
             )
 
-        plan.status = "active"
         session.add(version)
         session.flush()
         versions_created += 1
         sessions_created += len(version.sessions)
 
-    if imported_plans:
-        latest_plan = max(imported_plans, key=lambda item: (item.end_date, item.start_date))
-        for plan in imported_plans:
-            plan.status = "active" if plan is latest_plan else "superseded"
+    if new_plans:
+        latest_plan = max(new_plans, key=lambda item: (item.end_date, item.start_date))
+        for plan in new_plans:
+            plan.status = "active" if plan is latest_plan and not had_active_plan else "superseded"
 
     return PlanImportResult(
         plans_created=plans_created,

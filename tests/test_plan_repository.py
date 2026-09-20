@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session
 from garmin_training.db.base import Base
 from garmin_training.db.models import PlanVersion, PlannedSession, TrainingPlan
 from garmin_training.plan_repository import import_plan_files
+from garmin_training.planning_lifecycle import accept_plan_version, create_plan_draft, get_active_plan
+from test_planning_lifecycle import sample_plan
 
 
 def _write_plan(path: Path, *, session_name: str) -> None:
@@ -80,3 +82,38 @@ def test_import_creates_version_history_and_is_idempotent(tmp_path) -> None:
         assert repeated.versions_created == 0
         assert repeated.files_skipped == 2
         assert len(session.scalars(select(PlanVersion)).all()) == 2
+
+
+def test_reimport_does_not_reactivate_old_plan_or_accept_exports(tmp_path):
+    legacy = tmp_path / "training_plan_2026-09-21.json"
+    exported = tmp_path / "training_plan_2026-09-21_v2.json"
+    _write_plan(legacy, session_name="Old run")
+    _write_plan(exported, session_name="Unapproved run")
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        import_plan_files(session, [legacy])
+        payload = sample_plan()
+        payload.update(week_start="2026-09-28", week_end="2026-10-04")
+        payload["sessions"][0]["date"] = "2026-09-28"
+        new = create_plan_draft(session, payload, rendered_markdown="")
+        accept_plan_version(session, new.id)
+        result = import_plan_files(session, [legacy, exported])
+        session.flush()
+        assert result.files_skipped == 2
+        assert result.versions_created == 0
+        assert get_active_plan(session).id == new.training_plan_id
+        assert len(session.scalars(select(TrainingPlan).where(TrainingPlan.status == "active")).all()) == 1
+
+
+def test_new_legacy_file_cannot_replace_existing_accepted_version(tmp_path):
+    legacy = tmp_path / "training_plan_revised.json"
+    _write_plan(legacy, session_name="Imported suggestion")
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        accepted = create_plan_draft(session, sample_plan(), rendered_markdown="")
+        accept_plan_version(session, accepted.id)
+        import_plan_files(session, [legacy])
+        assert accepted.status == "accepted"
+        assert accepted.training_plan.versions[-1].status == "draft"
