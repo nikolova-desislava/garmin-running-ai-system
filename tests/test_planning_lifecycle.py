@@ -1,0 +1,107 @@
+from __future__ import annotations
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from garmin_training.db.base import Base
+from garmin_training.db.models import TrainingPlan
+from garmin_training.planning_lifecycle import (
+    accept_plan_version,
+    accepted_version,
+    attach_revision_draft,
+    create_plan_draft,
+    get_active_plan,
+    request_revision,
+)
+
+
+def sample_plan(session_name: str = "Easy run") -> dict:
+    return {
+        "week_start": "2026-09-21",
+        "week_end": "2026-09-27",
+        "focus": "HYROX preparation",
+        "main_risk": "Leg fatigue",
+        "sessions": [
+            {
+                "day": "Monday",
+                "date": "2026-09-21",
+                "session": session_name,
+                "template_id": "easy_run",
+                "type": "run",
+                "intensity": "easy",
+                "duration_min": 30,
+                "lower_body_load": "low_to_medium",
+                "exercises": [],
+                "run_format": "30 minutes conversational",
+                "purpose": "Aerobic support",
+                "fallback": "Shorten if tired",
+            }
+        ],
+        "load_check": {"runs": "1"},
+        "risk_flags": {"recovery": "monitor"},
+        "adjustments": {"if_tired": "shorten"},
+        "rationale": "Keep the week manageable.",
+    }
+
+
+def test_plan_revision_acceptance_lifecycle() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+
+    with Session(engine) as session:
+        first = create_plan_draft(
+            session,
+            sample_plan(),
+            rendered_markdown="# Version 1",
+            planner_metadata={"model": "test-model"},
+        )
+        assert first.version_number == 1
+        assert first.status == "draft"
+        assert get_active_plan(session) is None
+
+        accept_plan_version(session, first.id)
+        session.commit()
+        plan = session.get(TrainingPlan, first.training_plan_id)
+        assert plan is not None and plan.status == "active"
+        assert accepted_version(plan) is first
+
+        revision = request_revision(session, plan.id, "Make Monday shorter")
+        second = attach_revision_draft(
+            session,
+            revision.id,
+            sample_plan("Short easy run"),
+            rendered_markdown="# Version 2",
+        )
+        assert second.version_number == 2
+        assert second.status == "draft"
+        assert second.sessions[0].supersedes_session_id == first.sessions[0].id
+
+        accept_plan_version(session, second.id)
+        session.commit()
+
+        active = get_active_plan(session)
+        assert active is not None and active.id == plan.id
+        assert first.status == "superseded"
+        assert second.status == "accepted"
+        assert revision.status == "completed"
+
+
+def test_accepting_new_plan_supersedes_previous_active_plan() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+
+    with Session(engine) as session:
+        first = create_plan_draft(session, sample_plan(), rendered_markdown="# First")
+        accept_plan_version(session, first.id)
+
+        next_week = sample_plan()
+        next_week["week_start"] = "2026-09-28"
+        next_week["week_end"] = "2026-10-04"
+        next_week["sessions"][0]["date"] = "2026-09-28"
+        second = create_plan_draft(session, next_week, rendered_markdown="# Second")
+        accept_plan_version(session, second.id)
+        session.commit()
+
+        assert first.training_plan.status == "superseded"
+        assert second.training_plan.status == "active"
+        assert get_active_plan(session).id == second.training_plan.id
