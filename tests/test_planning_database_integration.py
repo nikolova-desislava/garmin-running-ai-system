@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from types import SimpleNamespace
 import pytest
 
@@ -153,3 +154,16 @@ def test_revision_setup_failure_does_not_block_retry(tmp_path, monkeypatch, fail
     with Session(engine) as session:
         assert session.scalar(select(RevisionRequest)).status == "failed"
         assert request_revision(session, plan_id, "Retry").status == "pending"
+
+
+def test_generation_rejects_wrong_requested_window_before_saving(monkeypatch):
+    from garmin_training.planning import _store_draft_and_export
+
+    def unexpected_database_access():
+        pytest.fail("A rejected window must not access the database")
+    monkeypatch.setattr("garmin_training.db.create_db_engine", unexpected_database_access)
+    with pytest.raises(ValueError, match="requested date range"):
+        _store_draft_and_export(
+            response_text(plan_payload("Run")), planner_metadata={},
+            expected_window=(date(2026, 9, 28), date(2026, 10, 4)),
+        )

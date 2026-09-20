@@ -485,9 +485,18 @@ def valid_template_ids() -> set[str]:
 
 def validate_plan_json_content(plan: dict) -> None:
     validate_plan_json(plan)
+    start = date.fromisoformat(plan["week_start"])
+    end = date.fromisoformat(plan["week_end"])
+    if start > end:
+        raise ValueError("Plan start date must not follow its end date")
 
     allowed_template_ids = valid_template_ids()
     for index, session in enumerate(plan["sessions"]):
+        scheduled = date.fromisoformat(session["date"])
+        if not start <= scheduled <= end:
+            raise ValueError(f"Plan JSON session {index} is outside the plan date range")
+        if session["day"] != scheduled.strftime("%A"):
+            raise ValueError(f"Plan JSON session {index} weekday does not match its date")
         template_id = session["template_id"]
         session_type = session["type"]
         intensity = session["intensity"]
@@ -663,11 +672,17 @@ def load_recent_feedback_context() -> str:
         return format_recent_feedback_context(session)
 
 
-def _store_draft_and_export(response_text: str, *, planner_metadata: dict) -> PlanGenerationResult:
+def _store_draft_and_export(
+    response_text: str, *, planner_metadata: dict, expected_window: tuple[date, date] | None = None,
+) -> PlanGenerationResult:
     from garmin_training.db import create_db_engine, create_session_factory
     from garmin_training.planning_lifecycle import create_plan_draft
 
     plan_json = extract_plan_json(response_text)
+    if expected_window is not None and (
+        plan_json["week_start"], plan_json["week_end"]
+    ) != tuple(day.isoformat() for day in expected_window):
+        raise ValueError("Generated plan must match the requested date range")
     markdown = strip_plan_json_block(response_text)
     session_factory = create_session_factory(create_db_engine())
     with session_factory.begin() as session:
@@ -728,6 +743,7 @@ def generate_training_plan(planning_window: str = "next_7_days") -> PlanGenerati
     return _store_draft_and_export(
         response.output_text + "\n",
         planner_metadata={"model": model, "operation": "generate"},
+        expected_window=(start, end),
     )
 
 

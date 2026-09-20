@@ -168,3 +168,16 @@ def test_accepting_alternative_cancels_obsolete_revision(attach_first):
         with pytest.raises(ValueError, match="not awaiting a draft"):
             attach_revision_draft(session, request.id, sample_plan(), rendered_markdown="")
         assert request_revision(session, first.training_plan_id, "Try again").status == "pending"
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"date": "2030-01-01"}, "outside"),
+    ({"day": "Tuesday"}, "weekday"),
+])
+def test_draft_rejects_invalid_session_dates(change, message):
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    payload = sample_plan()
+    payload["sessions"][0].update(change)
+    with Session(engine) as session, pytest.raises(ValueError, match=message):
+        create_plan_draft(session, payload, rendered_markdown="")

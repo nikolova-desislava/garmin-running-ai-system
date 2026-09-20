@@ -334,6 +334,7 @@ def accept_plan_version(session: Session, version_id: UUID) -> PlanVersion:
         raise ValueError("Only a draft plan version can be accepted")
 
     plan = _plan_with_versions(session, version.training_plan_id)
+    validate_plan_json_content(plan_version_to_json(version))
     # A revision may change upcoming work, but must preserve recorded sessions.
     from garmin_training.training_feedback import get_session_outcome
 
