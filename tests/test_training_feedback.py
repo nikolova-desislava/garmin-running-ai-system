@@ -14,6 +14,7 @@ from garmin_training.training_feedback import (
     get_recent_checkins,
     get_recent_outcomes,
     get_today_sessions,
+    get_session_outcome,
     record_session_outcome,
 )
 
@@ -98,3 +99,36 @@ def test_outcomes_and_checkins_feed_planning_context() -> None:
         assert "Easy run — completed, 22 min, RPE 5/10" in context
         assert "energy 3/5, legs 2/5, sleep 4/5, motivation 4/5" in context
         assert "Prefer a lighter session." in context
+
+
+def test_outcome_survives_two_revisions_without_duplicate_history():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        first = create_plan_draft(session, plan_payload(), rendered_markdown="# First")
+        accept_plan_version(session, first.id)
+        original = record_session_outcome(session, first.sessions[0].id, status="completed", actual_duration_min=25)
+        for _ in range(2):
+            draft = create_plan_draft(session, plan_payload(), rendered_markdown="# Revision")
+            accept_plan_version(session, draft.id)
+            assert get_session_outcome(session, draft.sessions[0]) is original
+            result = record_session_outcome(session, draft.sessions[0].id, status="completed", actual_duration_min=26)
+            assert result.id == original.id
+        assert session.scalar(select(func.count()).select_from(SessionOutcome)) == 1
+        assert original.planned_session_id == first.sessions[0].id
+
+
+def test_completed_session_cannot_be_rewritten_by_acceptance():
+    import pytest
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        first = create_plan_draft(session, plan_payload(), rendered_markdown="# First")
+        accept_plan_version(session, first.id)
+        record_session_outcome(session, first.sessions[0].id, status="completed")
+        changed = plan_payload()
+        changed["sessions"][0]["duration_min"] = 60
+        draft = create_plan_draft(session, changed, rendered_markdown="# Changed")
+        with pytest.raises(ValueError, match="preserve sessions"):
+            accept_plan_version(session, draft.id)
+        assert first.status == "accepted"

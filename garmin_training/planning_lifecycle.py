@@ -164,10 +164,8 @@ def create_plan_draft(
         session.flush()
 
     previous = accepted_version(plan)
-    previous_sessions = {
-        planned_session.scheduled_date: planned_session
-        for planned_session in (previous.sessions if previous else [])
-    }
+    previous_sessions = list(previous.sessions) if previous else []
+    used_predecessors = set()
     version = PlanVersion(
         training_plan=plan,
         version_number=max((item.version_number for item in plan.versions), default=0) + 1,
@@ -183,9 +181,26 @@ def create_plan_draft(
     )
     for item in plan_data["sessions"]:
         scheduled_date = date.fromisoformat(item["date"])
+        source_id = item.get("source_session_id")
+        candidates = [old for old in previous_sessions if (
+            str(old.id) == source_id if source_id else (
+                old.scheduled_date == scheduled_date
+                and old.session_type == item["type"]
+                and old.template_id == item["template_id"]
+            )
+        )]
+        if source_id and len(candidates) != 1:
+            raise ValueError("source_session_id must reference the accepted version")
+        if len(candidates) > 1:
+            raise ValueError("Ambiguous session lineage; provide source_session_id")
+        predecessor = candidates[0] if candidates else None
+        if predecessor and predecessor.id in used_predecessors:
+            raise ValueError("A source session may only be used once per version")
+        if predecessor:
+            used_predecessors.add(predecessor.id)
         version.sessions.append(
             PlannedSession(
-                supersedes=previous_sessions.get(scheduled_date),
+                supersedes=predecessor,
                 scheduled_date=scheduled_date,
                 name=item["session"],
                 template_id=item["template_id"],
@@ -315,6 +330,20 @@ def accept_plan_version(session: Session, version_id: UUID) -> PlanVersion:
         raise ValueError("Only a draft plan version can be accepted")
 
     plan = _plan_with_versions(session, version.training_plan_id)
+    # A revision may change upcoming work, but must preserve recorded sessions.
+    from garmin_training.training_feedback import get_session_outcome
+
+    previous = accepted_version(plan)
+    if previous:
+        fields = ("scheduled_date", "scheduled_time", "name", "template_id", "session_type",
+                  "intensity", "planned_duration_min", "lower_body_load", "exercises", "run_format")
+        successors = {item.supersedes_session_id: item for item in version.sessions}
+        for old in previous.sessions:
+            outcome = get_session_outcome(session, old)
+            if outcome is not None and outcome.status in {"completed", "modified"}:
+                replacement = successors.get(old.id)
+                if replacement is None or any(getattr(old, field) != getattr(replacement, field) for field in fields):
+                    raise ValueError("A draft must preserve sessions with recorded completed/modified outcomes")
     for other_plan in session.scalars(
         select(TrainingPlan).where(
             TrainingPlan.status == "active",

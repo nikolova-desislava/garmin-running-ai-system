@@ -19,6 +19,19 @@ OUTCOME_STATUSES = {"completed", "modified", "skipped", "moved"}
 PERCEIVED_INTENSITIES = {"very_easy", "easy", "moderate", "hard", "variable"}
 
 
+def get_session_outcome(session: Session, planned: PlannedSession) -> SessionOutcome | None:
+    """Resolve the original outcome through this session's version lineage."""
+    seen = set()
+    while planned is not None:
+        if planned.id in seen:
+            raise ValueError("Session lineage contains a cycle")
+        seen.add(planned.id)
+        if planned.outcome is not None:
+            return planned.outcome
+        planned = session.get(PlannedSession, planned.supersedes_session_id) if planned.supersedes_session_id else None
+    return None
+
+
 def get_today_sessions(session: Session, *, on_date: date | None = None) -> list[PlannedSession]:
     """Return sessions from the accepted version of the active plan for one date."""
 
@@ -76,7 +89,9 @@ def record_session_outcome(
     if planned_session.plan_version.status != "accepted" or planned_session.plan_version.training_plan.status != "active":
         raise ValueError("Outcomes can only be recorded against the active accepted plan")
 
-    outcome = planned_session.outcome or SessionOutcome(planned_session=planned_session, status=status)
+    outcome = get_session_outcome(session, planned_session)
+    if outcome is None:
+        outcome = SessionOutcome(planned_session=planned_session, status=status)
     outcome.status = status
     outcome.actual_date = actual_date
     outcome.actual_duration_min = actual_duration_min

@@ -69,7 +69,7 @@ def test_generation_revision_and_acceptance_use_database_versions(tmp_path, monk
     fake_responses = FakeResponses(
         [
             response_text(plan_payload("Easy run")),
-            response_text(plan_payload("Short easy run")),
+            response_text(plan_payload("Easy run")),
         ]
     )
     fake_client = SimpleNamespace(responses=fake_responses)

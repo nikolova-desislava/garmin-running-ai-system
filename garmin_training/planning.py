@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 import json
 import os
 import re
@@ -738,6 +738,7 @@ def revise_training_plan(feedback: str) -> PlanGenerationResult:
         attach_revision_draft,
         fail_revision_request,
         get_active_plan,
+        plan_version_to_json,
         request_revision,
     )
     from garmin_training.training_feedback import (
@@ -762,6 +763,11 @@ def revise_training_plan(feedback: str) -> PlanGenerationResult:
         )
         revision_id = revision.id
         current_plan_markdown = current.rendered_markdown
+        current_plan_data = plan_version_to_json(current)
+        for item, stored in zip(current_plan_data["sessions"], sorted(
+            current.sessions, key=lambda item: (item.scheduled_date, item.scheduled_time or time.min)
+        )):
+            item["source_session_id"] = str(stored.id)
 
     planning_context = load_planning_context()
     workout_menu = format_workout_menu()
@@ -784,6 +790,9 @@ def revise_training_plan(feedback: str) -> PlanGenerationResult:
                 f"Required output schema:\n\n{PLAN_OUTPUT_SCHEMA}\n\n"
                 f"Required JSON schema:\n\n```json\n{PLAN_JSON_SCHEMA}\n```\n\n"
                 f"Current accepted plan from PostgreSQL:\n\n{current_plan_markdown}\n\n"
+                f"Accepted session identities:\n{json.dumps(current_plan_data)}\n\n"
+                "Preserve source_session_id for retained or moved sessions; omit it for new sessions. "
+                "Preserve completed/modified session prescriptions exactly; adjust only remaining work. "
                 f"User feedback:\n\n{feedback}\n\n"
                 "Create the revised day-by-day plan for the same week. Use the schema exactly. "
                 "After the markdown, include exactly one fenced plan_json block matching the JSON schema."

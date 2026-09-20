@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
@@ -129,3 +130,21 @@ def test_discarding_revision_draft_cancels_request() -> None:
         assert first.status == "accepted"
         assert draft.status == "superseded"
         assert revision.status == "cancelled"
+
+
+def test_explicit_lineage_handles_same_day_sessions_and_moves():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        payload = sample_plan()
+        payload["sessions"].append({**payload["sessions"][0], "session": "Evening run"})
+        first = create_plan_draft(session, payload, rendered_markdown="")
+        accept_plan_version(session, first.id)
+        with pytest.raises(ValueError, match="Ambiguous session lineage"):
+            with session.begin_nested():
+                create_plan_draft(session, payload, rendered_markdown="")
+        for item, stored in zip(payload["sessions"], first.sessions):
+            item["source_session_id"] = str(stored.id)
+        payload["sessions"][1].update(date="2026-09-22", day="Tuesday")
+        draft = create_plan_draft(session, payload, rendered_markdown="")
+        assert [item.supersedes_session_id for item in draft.sessions] == [item.id for item in first.sessions]

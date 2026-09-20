@@ -28,7 +28,7 @@ from garmin_training.planning_lifecycle import (
     plan_version_to_json,
 )
 from garmin_training.reports import OUTPUT as REPORT_PATH, generate_performance_report
-from garmin_training.training_feedback import create_recovery_checkin, record_session_outcome
+from garmin_training.training_feedback import create_recovery_checkin, get_session_outcome, record_session_outcome
 from garmin_training.weekly_inputs import SECTION_HEADINGS, WeeklyInputs, load_weekly_inputs, save_weekly_inputs
 
 
@@ -101,7 +101,7 @@ def render_report_tab() -> None:
         render_markdown_with_local_images(report_text, report_path.parent)
 
 
-def render_session_outcome_form(current, session_factory) -> None:
+def render_session_outcome_form(current, session_factory, outcomes) -> None:
     st.markdown("#### Record session outcome")
     sessions = sorted(current.sessions, key=lambda item: (item.scheduled_date, item.name))
     labels = {
@@ -110,7 +110,7 @@ def render_session_outcome_form(current, session_factory) -> None:
     }
     selected_label = st.selectbox("Planned session", list(labels), key="outcome_session")
     planned_session = labels[selected_label]
-    existing = planned_session.outcome
+    existing = outcomes.get(planned_session.id)
     statuses = ["completed", "modified", "skipped", "moved"]
     intensities = ["very_easy", "easy", "moderate", "hard", "variable"]
 
@@ -238,6 +238,7 @@ def render_plan_tab() -> tuple[str, date, date]:
         with session_factory() as session:
             active_plan = get_active_plan(session)
             current = accepted_version(active_plan) if active_plan else None
+            outcomes = {item.id: get_session_outcome(session, item) for item in current.sessions} if current else {}
             draft_id = st.session_state.get("draft_version_id")
             if draft_id:
                 try:
@@ -316,7 +317,7 @@ def render_plan_tab() -> tuple[str, date, date]:
         st.markdown(current.rendered_markdown)
 
     with st.expander("Daily feedback", expanded=True):
-        render_session_outcome_form(current, session_factory)
+        render_session_outcome_form(current, session_factory, outcomes)
         render_recovery_checkin_form(session_factory)
 
     if draft is None:
