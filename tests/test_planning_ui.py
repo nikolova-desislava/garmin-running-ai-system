@@ -21,4 +21,8 @@ def test_accepted_plan_renders_after_database_session_closes(tmp_path, monkeypat
     assert not app.exception
     assert any(item.value == "Accepted plan · v1" for item in app.subheader)
     assert any(item.label == "Save session outcome" for item in app.button)
+    next(item for item in app.selectbox if item.label == "Outcome").select("skipped").run()
+    assert not app.exception
+    assert not any(item.label == "Actual duration (minutes)" for item in app.number_input)
+    assert not any(item.label == "Perceived exertion (RPE)" for item in app.selectbox)
     engine.dispose()

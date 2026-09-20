@@ -98,6 +98,7 @@ def plan_version_to_json(version: PlanVersion) -> dict[str, Any]:
             {
                 "day": item.scheduled_date.strftime("%A"),
                 "date": item.scheduled_date.isoformat(),
+                "scheduled_time": item.scheduled_time.isoformat() if item.scheduled_time else None,
                 "session": item.name,
                 "template_id": item.template_id,
                 "type": item.session_type,
@@ -202,6 +203,7 @@ def create_plan_draft(
             PlannedSession(
                 supersedes=predecessor,
                 scheduled_date=scheduled_date,
+                scheduled_time=time.fromisoformat(item["scheduled_time"]) if item.get("scheduled_time") else None,
                 name=item["session"],
                 template_id=item["template_id"],
                 session_type=item["type"],

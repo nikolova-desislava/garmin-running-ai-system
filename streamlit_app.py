@@ -105,46 +105,49 @@ def render_session_outcome_form(current, session_factory, outcomes) -> None:
     st.markdown("#### Record session outcome")
     sessions = sorted(current.sessions, key=lambda item: (item.scheduled_date, item.name))
     labels = {
-        f"{item.scheduled_date.isoformat()} — {item.name}": item
-        for item in sessions
+        f"{index + 1}. {item.scheduled_date.isoformat()} — {item.name}": item
+        for index, item in enumerate(sessions)
     }
     selected_label = st.selectbox("Planned session", list(labels), key="outcome_session")
     planned_session = labels[selected_label]
     existing = outcomes.get(planned_session.id)
     statuses = ["completed", "modified", "skipped", "moved"]
-    intensities = ["very_easy", "easy", "moderate", "hard", "variable"]
+    intensities = [None, "very_easy", "easy", "moderate", "hard", "variable"]
+    status = st.selectbox(
+        "Outcome", statuses, index=statuses.index(existing.status) if existing else 0,
+        key=f"outcome_status_{planned_session.id}",
+    )
+    performed = status in {"completed", "modified"}
+    if status == "moved":
+        st.caption("Creates and accepts a new schedule version, replacing pending drafts. Review recovery spacing yourself; no LLM is called.")
 
     with st.form(f"session_outcome_{planned_session.id}"):
-        status = st.selectbox(
-            "Outcome",
-            statuses,
-            index=statuses.index(existing.status) if existing else 0,
-        )
-        actual_date = st.date_input(
-            "Actual date",
-            value=existing.actual_date if existing and existing.actual_date else planned_session.scheduled_date,
-        )
-        duration = st.number_input(
-            "Actual duration (minutes)",
-            min_value=0,
-            value=int(existing.actual_duration_min if existing and existing.actual_duration_min is not None else planned_session.planned_duration_min or 0),
-        )
-        default_intensity = (
-            existing.perceived_intensity
-            if existing and existing.perceived_intensity in intensities
-            else planned_session.intensity if planned_session.intensity in intensities else "moderate"
-        )
-        perceived_intensity = st.selectbox(
-            "Perceived intensity",
-            intensities,
-            index=intensities.index(default_intensity),
-        )
-        perceived_exertion = st.slider(
-            "Perceived exertion (RPE)",
-            1,
-            10,
-            int(existing.perceived_exertion if existing and existing.perceived_exertion else 5),
-        )
+        actual_date = duration = perceived_intensity = perceived_exertion = moved_to_date = None
+        if performed:
+            actual_date = st.date_input(
+                "Actual date", value=existing.actual_date if existing and existing.actual_date else planned_session.scheduled_date,
+            )
+            duration = st.number_input(
+                "Actual duration (minutes)", min_value=0,
+                value=existing.actual_duration_min if existing else None,
+                placeholder="Leave blank if unknown",
+            )
+            perceived_intensity = st.selectbox(
+                "Perceived intensity", intensities,
+                index=intensities.index(existing.perceived_intensity) if existing else 0,
+                format_func=lambda value: value or "Not recorded",
+            )
+            exertions = [None, *range(1, 11)]
+            perceived_exertion = st.selectbox(
+                "Perceived exertion (RPE)", exertions,
+                index=exertions.index(existing.perceived_exertion) if existing and existing.perceived_exertion in exertions else 0,
+                format_func=lambda value: str(value) if value is not None else "Not recorded",
+            )
+        elif status == "moved":
+            moved_to_date = st.date_input(
+                "Move to date", value=planned_session.scheduled_date,
+                min_value=current.training_plan.start_date, max_value=current.training_plan.end_date,
+            )
         change_reason = st.text_input(
             "Reason for changing, moving, or skipping",
             value=existing.change_reason if existing and existing.change_reason else "",
@@ -157,7 +160,7 @@ def render_session_outcome_form(current, session_factory, outcomes) -> None:
             "Outcome notes",
             value=existing.notes if existing and existing.notes else "",
         )
-        submitted = st.form_submit_button("Save session outcome")
+        submitted = st.form_submit_button("Move session and accept schedule" if status == "moved" else "Save session outcome")
 
     if submitted:
         try:
@@ -167,9 +170,10 @@ def render_session_outcome_form(current, session_factory, outcomes) -> None:
                     planned_session.id,
                     status=status,
                     actual_date=actual_date,
-                    actual_duration_min=int(duration),
+                    moved_to_date=moved_to_date,
+                    actual_duration_min=int(duration) if duration is not None else None,
                     perceived_intensity=perceived_intensity,
-                    perceived_exertion=float(perceived_exertion),
+                    perceived_exertion=float(perceived_exertion) if perceived_exertion is not None else None,
                     change_reason=change_reason,
                     replacement_description=replacement,
                     notes=notes,
@@ -178,6 +182,7 @@ def render_session_outcome_form(current, session_factory, outcomes) -> None:
             st.error(f"Could not save session outcome: {error}")
         else:
             st.success("Session outcome saved.")
+            st.rerun()
 
 
 def render_recovery_checkin_form(session_factory) -> None:

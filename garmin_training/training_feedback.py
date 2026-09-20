@@ -58,6 +58,7 @@ def record_session_outcome(
     *,
     status: str,
     actual_date: date | None = None,
+    moved_to_date: date | None = None,
     actual_duration_min: int | None = None,
     perceived_intensity: str | None = None,
     perceived_exertion: float | None = None,
@@ -90,6 +91,19 @@ def record_session_outcome(
         raise ValueError("Outcomes can only be recorded against the active accepted plan")
 
     outcome = get_session_outcome(session, planned_session)
+    if status == "moved":
+        if moved_to_date is None:
+            raise ValueError("Moving a session requires a destination date")
+        if planned_session.is_fixed:
+            raise ValueError("A fixed session cannot be moved")
+        if outcome is not None and outcome.status in {"completed", "modified"}:
+            raise ValueError("A performed session cannot be moved")
+    if status in {"skipped", "moved"}:
+        actual_date = actual_duration_min = perceived_intensity = perceived_exertion = None
+    else:
+        actual_date = actual_date or planned_session.scheduled_date
+    if status == "moved":
+        replacement_description = f"Rescheduled to {moved_to_date.isoformat()}. {replacement_description or ''}".strip()
     if outcome is None:
         outcome = SessionOutcome(planned_session=planned_session, status=status)
     outcome.status = status
@@ -106,7 +120,43 @@ def record_session_outcome(
     outcome.notes = notes.strip() if notes and notes.strip() else None
     session.add(outcome)
     session.flush()
+    if status == "moved":
+        _move_session_schedule(session, planned_session, moved_to_date)
     return outcome
+
+
+def _move_session_schedule(session: Session, planned: PlannedSession, destination: date) -> None:
+    """Apply an explicitly approved manual move as a new immutable version."""
+    from garmin_training.planning_lifecycle import (
+        accept_plan_version, create_plan_draft, plan_version_to_json,
+    )
+
+    if destination == planned.scheduled_date:
+        raise ValueError("Choose a different date for the move")
+    current = planned.plan_version
+    payload = plan_version_to_json(current)
+    for item, stored in zip(payload["sessions"], sorted(
+        current.sessions, key=lambda item: (item.scheduled_date, item.scheduled_time or time.min),
+    )):
+        item["source_session_id"] = str(stored.id)
+        if stored.id == planned.id:
+            item.update(date=destination.isoformat(), day=destination.strftime("%A"))
+    # Regenerate the schedule rather than retaining markdown with the old date.
+    lines = ["# Training Plan", f"\n{payload['week_start']} to {payload['week_end']}",
+             f"\nFocus: {payload['focus']}", f"\nMain risk: {payload['main_risk']}"]
+    for item in sorted(payload["sessions"], key=lambda item: item["date"]):
+        lines.append(f"\n## {item['date']} ({item['day']}) — {item['session']}")
+        for key, value in item.items():
+            if key not in {"source_session_id", "date", "day", "session"}:
+                lines.append(f"- {key.replace('_', ' ')}: {value}")
+    for key in ("load_check", "risk_flags", "adjustments", "rationale"):
+        lines.append(f"\n## {key.replace('_', ' ').title()}\n{payload[key]}")
+    lines.append("\nManual schedule move; training load and recovery spacing have not been re-evaluated.")
+    draft = create_plan_draft(
+        session, payload, rendered_markdown="\n".join(lines),
+        planner_metadata={"operation": "manual_move", "from_version_id": str(current.id)},
+    )
+    accept_plan_version(session, draft.id)
 
 
 def create_recovery_checkin(

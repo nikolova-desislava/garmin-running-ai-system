@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from garmin_training.db.base import Base
 from garmin_training.db.models import SessionOutcome
-from garmin_training.planning_lifecycle import accept_plan_version, create_plan_draft
+from garmin_training.planning_lifecycle import accept_plan_version, accepted_version, create_plan_draft, get_active_plan
 from garmin_training.training_feedback import (
     create_recovery_checkin,
     format_recent_feedback_context,
@@ -132,3 +132,38 @@ def test_completed_session_cannot_be_rewritten_by_acceptance():
         with pytest.raises(ValueError, match="preserve sessions"):
             accept_plan_version(session, draft.id)
         assert first.status == "accepted"
+
+
+def test_skipped_session_has_no_performance_metrics():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        first = create_plan_draft(session, plan_payload(), rendered_markdown="")
+        accept_plan_version(session, first.id)
+        outcome = record_session_outcome(
+            session, first.sessions[0].id, status="skipped",
+            actual_duration_min=30, perceived_exertion=5, perceived_intensity="easy",
+        )
+        assert outcome.actual_duration_min is outcome.perceived_exertion is outcome.perceived_intensity is None
+
+
+def test_move_creates_accepted_schedule_version_and_reuses_outcome():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        first = create_plan_draft(session, plan_payload(), rendered_markdown="# Original")
+        accept_plan_version(session, first.id)
+        outcome = record_session_outcome(
+            session, first.sessions[0].id, status="moved", moved_to_date=date(2026, 9, 22),
+            actual_duration_min=30, perceived_exertion=5,
+        )
+        current = accepted_version(get_active_plan(session))
+        assert first.status == "superseded" and current.version_number == 2
+        assert first.sessions[0].scheduled_date == date(2026, 9, 21)
+        assert current.sessions[0].scheduled_date == date(2026, 9, 22)
+        assert "2026-09-22 (Tuesday)" in current.rendered_markdown
+        assert outcome.actual_date is outcome.actual_duration_min is outcome.perceived_exertion is None
+        assert get_today_sessions(session, on_date=date(2026, 9, 21)) == []
+        result = record_session_outcome(session, current.sessions[0].id, status="completed")
+        assert result.id == outcome.id and result.actual_date == date(2026, 9, 22)
+        assert session.scalar(select(func.count()).select_from(SessionOutcome)) == 1
