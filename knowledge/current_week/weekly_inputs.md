@@ -2,8 +2,8 @@
 
 ## Week
 
-- Week start: 2026-09-19
-- Week end: 2026-09-25
+- Week start: 2026-09-20
+- Week end: 2026-09-26
 - Status: draft inputs for planning
 
 ## Current Goal Focus
@@ -18,10 +18,11 @@
 -2026-09-16: ran 6.2 km.
 -2026-09-17: lower body strength
 -2026-09-18: completed a pole dance workout (upper body strength)
+-2026-09-19: Ran a progressive 7km run.
 
 ## Fixed Or Planned Sessions
 
-- 2026-09-19: interval run (I plan on doing 3 or 4 1km intervals at 5:15-5:20 min/km)
+I want to have a light full body seassion on Sunday (20.09),  Interval Run on Monday (1km repeats), Lower Body Strength on Tuesday, Easy Run on Thursday, LR on Saturday and 2 more strength sessions which you think are appropriate for my goals.
 
 ## Current Recovery Notes
 
