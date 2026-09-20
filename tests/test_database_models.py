@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
+from io import StringIO
 
 import pytest
 from alembic import command
@@ -116,3 +117,14 @@ def test_initial_migration_upgrades_and_downgrades(tmp_path, monkeypatch) -> Non
 
     command.downgrade(config, "base")
     assert not (EXPECTED_TABLES & set(inspect(engine).get_table_names()))
+
+
+def test_migrations_preserve_percent_encoded_database_passwords(monkeypatch):
+    # Offline mode exercises Alembic configuration without connecting anywhere.
+    url = "postgresql+psycopg://test:p%40ss%25word@localhost/test"
+    monkeypatch.setenv("GARMIN_DATABASE_URL", url)
+    output = StringIO()
+    config = Config("alembic.ini", output_buffer=output)
+    command.upgrade(config, "head", sql=True)
+    assert config.get_main_option("sqlalchemy.url") == url
+    assert "CREATE TABLE training_plans" in output.getvalue()

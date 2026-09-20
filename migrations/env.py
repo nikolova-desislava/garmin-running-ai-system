@@ -15,7 +15,8 @@ config = context.config
 load_dotenv()
 configured_url = config.get_main_option("sqlalchemy.url")
 environment_url = os.getenv("GARMIN_DATABASE_URL")
-config.set_main_option("sqlalchemy.url", environment_url or configured_url)
+# Alembic's ConfigParser treats % as interpolation, while URLs use it for escapes.
+config.set_main_option("sqlalchemy.url", (environment_url or configured_url).replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
