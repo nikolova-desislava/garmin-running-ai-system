@@ -28,3 +28,24 @@ def processed() -> dict[str, pd.DataFrame]:
 @pytest.fixture(scope="session")
 def model_metrics() -> dict:
     return json.loads((MODEL_ARTIFACTS / "metrics.json").read_text())
+from datetime import date, datetime, timezone
+
+import pytest
+
+
+@pytest.fixture
+def feedback_clock(monkeypatch):
+    """Keep feedback tests at a known instant, independently of the host clock."""
+    class FixedDate(date):
+        @classmethod
+        def today(cls):
+            return date(2026, 9, 21)
+
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            instant = datetime(2026, 9, 21, 12, tzinfo=timezone.utc)
+            return instant.astimezone(tz) if tz else instant.replace(tzinfo=None)
+
+    monkeypatch.setattr("garmin_training.training_feedback.date", FixedDate)
+    monkeypatch.setattr("garmin_training.training_feedback.datetime", FixedDateTime)

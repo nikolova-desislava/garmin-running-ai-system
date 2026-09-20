@@ -48,7 +48,7 @@ def plan_payload() -> dict:
     }
 
 
-def test_outcomes_and_checkins_feed_planning_context() -> None:
+def test_outcomes_and_checkins_feed_planning_context(feedback_clock) -> None:
     engine = create_engine("sqlite+pysqlite:///:memory:")
     Base.metadata.create_all(engine)
 

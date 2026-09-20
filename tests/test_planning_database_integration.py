@@ -65,7 +65,7 @@ class FakeResponses:
         return SimpleNamespace(output_text=next(self.outputs))
 
 
-def test_generation_revision_and_acceptance_use_database_versions(tmp_path, monkeypatch) -> None:
+def test_generation_revision_and_acceptance_use_database_versions(tmp_path, monkeypatch, feedback_clock) -> None:
     engine = create_engine(f"sqlite+pysqlite:///{tmp_path / 'plans.db'}")
     Base.metadata.create_all(engine)
     fake_responses = FakeResponses(
