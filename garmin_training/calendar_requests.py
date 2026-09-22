@@ -73,7 +73,7 @@ class CalendarWorkoutRequest(BaseModel):
         }
 
     Accept Python dates or ISO YYYY-MM-DD strings, never timestamps. Multiple
-    requests may share a date. Persistence will supply record identities later.
+    requests may share a date. Record identities belong to the separate database rows.
     Run, strength, and dance require only the activity type within ``workout``;
     details can be left unresolved for future planning. Other requires a short
     description to identify the requested activity.

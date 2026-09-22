@@ -51,6 +51,66 @@ class WeeklyTrainingTargets(TimestampMixin, Base):
     recovery_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
+class CalendarWorkoutRequest(Base):
+    """User calendar inputs, independent of plans and weekly target records.
+
+    Non-null workout details are supplied inputs; null means unresolved.
+    The input contract lives in garmin_training.calendar_requests. CRUD and
+    contract-to-row conversion will be added separately.
+    """
+
+    __tablename__ = "calendar_workout_requests"
+    __table_args__ = (
+        Index("ix_calendar_requests_week_date", "week_start", "request_date"),
+        CheckConstraint(
+            "activity_type IN ('run', 'strength', 'dance', 'other')",
+            name="ck_calendar_request_activity",
+        ),
+        CheckConstraint(
+            "subtype IS NULL OR "
+            "(activity_type = 'run' AND subtype IN ('easy', 'long', 'intervals', 'tempo')) OR "
+            "(activity_type = 'strength' AND subtype IN ('upper_body', 'lower_body', 'hyrox', 'full_body'))",
+            name="ck_calendar_request_subtype",
+        ),
+        CheckConstraint(
+            "intensity IS NULL OR intensity IN ('very_easy', 'easy', 'moderate', 'hard', 'variable')",
+            name="ck_calendar_request_intensity",
+        ),
+        CheckConstraint(
+            "distance_km IS NULL OR "
+            "(activity_type = 'run' AND distance_km > 0 AND distance_km <= 1.7976931348623157e308)",
+            name="ck_calendar_request_distance",
+        ),
+        CheckConstraint(
+            "duration_min IS NULL OR "
+            "(activity_type IN ('strength', 'dance', 'other') "
+            "AND duration_min > 0 AND duration_min <= 1.7976931348623157e308)",
+            name="ck_calendar_request_duration",
+        ),
+        CheckConstraint(
+            "(activity_type = 'other' AND description IS NOT NULL "
+            "AND length(trim(description)) BETWEEN 1 AND 200) OR "
+            "(activity_type <> 'other' AND description IS NULL)",
+            name="ck_calendar_request_description",
+        ),
+        # Date arithmetic differs across the production and test databases.
+        CheckConstraint("EXTRACT(ISODOW FROM week_start) = 1", name="ck_calendar_request_monday").ddl_if(dialect="postgresql"),
+        CheckConstraint("request_date BETWEEN week_start AND week_start + 6", name="ck_calendar_request_week").ddl_if(dialect="postgresql"),
+        CheckConstraint("strftime('%w', week_start) = '1'", name="ck_calendar_request_monday").ddl_if(dialect="sqlite"),
+        CheckConstraint("request_date BETWEEN week_start AND date(week_start, '+6 days')", name="ck_calendar_request_week").ddl_if(dialect="sqlite"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    week_start: Mapped[date] = mapped_column(Date, nullable=False)
+    request_date: Mapped[date] = mapped_column(Date, nullable=False)
+    activity_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    subtype: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    distance_km: Mapped[float | None] = mapped_column(Float, nullable=True)
+    duration_min: Mapped[float | None] = mapped_column(Float, nullable=True)
+    intensity: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    description: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
 class TrainingPlan(TimestampMixin, Base):
     __tablename__ = "training_plans"
     __table_args__ = (
