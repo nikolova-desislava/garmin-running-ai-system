@@ -8,6 +8,7 @@ for a planner. This module does not enforce those future planning constraints.
 
 from datetime import date, datetime
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -112,3 +113,9 @@ class CalendarWorkoutRequest(BaseModel):
         if not 0 <= (self.request_date - self.week_start).days <= 6:
             raise ValueError("Workout date must belong to the selected Monday–Sunday week")
         return self
+
+
+class StoredCalendarWorkoutRequest(CalendarWorkoutRequest):
+    """Validated calendar input plus its persistent identity, safe outside a DB session."""
+
+    id: UUID

@@ -1,6 +1,6 @@
 # Calendar Planning Implementation Plan
 
-Status: incremental implementation started. Weekly target persistence, typed validation, and a Streamlit editor are delivered. Workout requests now have a Pydantic contract, a separate SQLAlchemy table, and a tested migration applied to local PostgreSQL. The next increment is reusable workout-request CRUD and contract-to-row conversion, followed by a small Streamlit week editor. Scheduling, input snapshots, planner integration, and FastAPI remain pending; generation does not yet consume these inputs.
+Status: incremental implementation started. Weekly target persistence, typed validation, and a Streamlit editor are delivered. Workout requests now have Pydantic contracts, a separate SQLAlchemy table, a tested migration applied to local PostgreSQL, and reusable CRUD/date-move services. Next evaluate a Streamlit calendar component and build the visual week editor. Scheduling, input snapshots, planner integration, and FastAPI remain pending; generation does not yet consume these inputs.
 
 Frontend direction was revised after discussion: validate the workflow with a small Streamlit interface first, add FastAPI, and reconsider React once interface limitations justify it. The original React stage below is deferred, not an immediate migration commitment.
 
@@ -14,6 +14,7 @@ Frontend direction was revised after discussion: validate the workflow with a sm
 - Add numeric weekly controls for running, strength, dance, and recovery days.
 - Keep weekly free-text notes short and optional. Use code and typed data for selections, counts, locking, and validation.
 - Preserve accepted plan versions, completed/modified prescriptions, and workout feedback.
+- Display a Monday–Sunday calendar with dated workout cards, click-to-add/edit, week switching, and drag-and-drop date moves. Build on the reusable backend; evaluate component support before choosing a Streamlit calendar dependency. No component is selected or installed yet.
 - Account for a future polished frontend and mobile use. Google Calendar remains a later integration.
 
 ## Recommended decisions
@@ -111,12 +112,18 @@ Migration `c4f91a7e2d60` (after `b8e61f24c093`) creates only this table and inde
 
 Storage verification: the full suite passed **269 tests**. All **58 new storage cases** also passed in a disposable local PostgreSQL database, which was removed afterward. Tests exercise both metadata-created and migrated schemas, null details, stable IDs, fresh-session reloads, same-date requests, date/week boundaries, invalid direct writes, schema agreement, and preservation of all synthetic existing plan/feedback/target rows through upgrade, request insert/edit/delete, downgrade, and re-upgrade. The PostgreSQL suite can be repeated using `GARMIN_CALENDAR_TEST_DATABASE_URL` pointing to an empty disposable database named `calendar_requests_test_*`; its fixture removes test tables after each case. Live user data was not used for automated tests.
 
-Next: reusable CRUD services and conversion between the nested input contract and flat database rows. The Streamlit editor, planner integration, and user-led live workflow verification remain pending. No LLM calls or UI changes were introduced by this increment.
+Service increment completed: `garmin_training/calendar_request_service.py` provides `create_workout_request`, `get_workout_request`, `list_workout_requests`, `update_workout_request`, `move_workout_request`, and `delete_workout_request`. It converts between the nested Pydantic input and flat SQLAlchemy row, returning `StoredCalendarWorkoutRequest` records with stable UUIDs that remain usable after the database session closes. The caller owns the session and transaction; writes flush but never commit.
+
+Detail edits submit a complete replacement workout: omitted/null optional fields become unspecified, changing activity clears irrelevant old fields, and the date/week/ID remain unchanged. A date move accepts only a calendar date and derives its Monday-start week, preserving ID and all workout details even across week/month/year boundaries. Multiple requests can share the destination date, and same-date moves are valid. A missing single read returns None; missing edit/move/delete raises `WorkoutRequestNotFoundError`. Weekly listing requires a Monday and orders results by date then ID. The move function can support either calendar dragging or a date picker; it does not move accepted plan sessions or check target/recovery constraints.
+
+Service verification: **309 tests passed** in the full suite. All **40 new service cases** also passed against a disposable PostgreSQL database, removed afterward. Tests cover all activity types and optional details, reloads, empty reads, week isolation, duplicate dates, detail clearing/type changes, cross-week/year moves, missing IDs, invalid edits/dates without partial writes, rollback of every mutation, and preservation of every existing synthetic plan/feedback/target table. No new migration, application-record writes, or LLM calls were needed.
+
+Next: evaluate a Streamlit component for the requested visual calendar and then implement the editor over these services. The calendar UI, planner integration, and user-led live workflow verification remain pending.
 
 - Completed: a `CalendarWorkoutRequest` table with a stable ID and a separate Pydantic input contract for the selected calendar week, workout date, activity type, subtype, and optional distance/duration/intensity/description fields.
 - Use date-only values; do not add start times, time zones, hourly availability, or Google Calendar behavior.
 - Keep these requests separate from generated `PlannedSession` rows. Editing a request must not mutate an accepted plan or create a plan version.
-- Add reusable create/update/delete/list services with explicit activity-specific validation.
+- Completed: reusable create/get/list/update/move/delete services with explicit activity-specific validation and transaction ownership.
 - Add a small Streamlit week editor that displays Monday-Sunday dates and supports multiple requested workouts on a date.
 - Do not call an LLM and do not make plan generation consume the requests in this slice.
 - Test database migration, date/week boundaries, activity-specific validation, CRUD persistence, multiple same-date requests, app reload, and absence of plan/LLM side effects.
