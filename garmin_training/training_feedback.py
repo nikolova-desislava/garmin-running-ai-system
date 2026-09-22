@@ -17,6 +17,13 @@ from garmin_training.db.models import (
 
 OUTCOME_STATUSES = {"completed", "modified", "skipped", "moved"}
 PERCEIVED_INTENSITIES = {"very_easy", "easy", "moderate", "hard", "variable"}
+WORKOUT_FEELINGS = {"strong": "Felt strong", "neutral": "Neutral", "weak": "Felt weak"}
+WEAK_REASONS = {
+    "sore_muscles": "Sore muscles",
+    "pace_too_hard": "Pace felt too hard",
+    "low_energy": "Low energy",
+    "other": "Other",
+}
 
 
 def get_session_outcome(session: Session, planned: PlannedSession) -> SessionOutcome | None:
@@ -62,6 +69,8 @@ def record_session_outcome(
     actual_duration_min: int | None = None,
     perceived_intensity: str | None = None,
     perceived_exertion: float | None = None,
+    feeling: str | None = None,
+    weak_reasons: list[str] | None = None,
     change_reason: str | None = None,
     replacement_description: str | None = None,
     notes: str | None = None,
@@ -76,6 +85,16 @@ def record_session_outcome(
         raise ValueError("Actual duration cannot be negative")
     if perceived_exertion is not None and not 1 <= perceived_exertion <= 10:
         raise ValueError("Perceived exertion must be between 1 and 10")
+    if feeling is not None and feeling not in WORKOUT_FEELINGS:
+        raise ValueError(f"Unknown workout feeling: {feeling}")
+    if weak_reasons is not None and (
+        not isinstance(weak_reasons, list)
+        or any(not isinstance(reason, str) or reason not in WEAK_REASONS for reason in weak_reasons)
+    ):
+        raise ValueError("Unknown reason for feeling weak")
+    weak_reasons = list(dict.fromkeys(weak_reasons or []))
+    if status in {"completed", "modified"} and weak_reasons and feeling != "weak":
+        raise ValueError("Reasons for feeling weak require a weak feeling")
 
     planned_session = session.scalar(
         select(PlannedSession)
@@ -100,6 +119,7 @@ def record_session_outcome(
             raise ValueError("A performed session cannot be moved")
     if status in {"skipped", "moved"}:
         actual_date = actual_duration_min = perceived_intensity = perceived_exertion = None
+        feeling, weak_reasons = None, []
     else:
         actual_date = actual_date or planned_session.scheduled_date
     if status == "moved":
@@ -111,6 +131,8 @@ def record_session_outcome(
     outcome.actual_duration_min = actual_duration_min
     outcome.perceived_intensity = perceived_intensity
     outcome.perceived_exertion = perceived_exertion
+    outcome.feeling = feeling
+    outcome.weak_reasons = weak_reasons
     outcome.change_reason = change_reason.strip() if change_reason and change_reason.strip() else None
     outcome.replacement_description = (
         replacement_description.strip()
@@ -262,6 +284,10 @@ def format_recent_feedback_context(session: Session, *, days: int = 14, as_of: d
     lines = ["# Recent Training Feedback"]
 
     lines.append("\n## Session Outcomes")
+    lines.append(
+        "Workout feelings and reasons are subjective user reports, not RPE or measured performance. "
+        "Do not infer pace targets or a need to reduce training from a feeling alone."
+    )
     if not outcomes:
         lines.append("- No recorded outcomes in this period.")
     for outcome in outcomes:
@@ -272,7 +298,11 @@ def format_recent_feedback_context(session: Session, *, days: int = 14, as_of: d
             details.append(f"{outcome.actual_duration_min} min")
         if outcome.perceived_exertion is not None:
             details.append(f"RPE {outcome.perceived_exertion:g}/10")
+        if outcome.feeling is not None:
+            details.append(WORKOUT_FEELINGS[outcome.feeling])
         lines.append(f"- {actual_day.isoformat()}: {planned.name} — {', '.join(details)}")
+        if outcome.weak_reasons:
+            lines.append("  - user-reported reasons: " + ", ".join(WEAK_REASONS[reason] for reason in outcome.weak_reasons))
         if outcome.change_reason:
             lines.append(f"  - change reason: {outcome.change_reason}")
         if outcome.replacement_description:

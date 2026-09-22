@@ -1,15 +1,24 @@
+from datetime import date
 from pathlib import Path
 
-from sqlalchemy import create_engine
+import pytest
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 from streamlit.testing.v1 import AppTest
 
 from garmin_training.db.base import Base
-from garmin_training.planning_lifecycle import accept_plan_version, create_plan_draft
+from garmin_training.db.models import PlanVersion, RevisionRequest, SessionOutcome
+from garmin_training.planning_lifecycle import accept_plan_version, accepted_version, create_plan_draft, get_active_plan
+from garmin_training.training_feedback import record_session_outcome
+from garmin_training.weekly_inputs import WeeklyInputs
 from test_planning_lifecycle import sample_plan
 
 
-def test_accepted_plan_renders_after_database_session_closes(tmp_path, monkeypatch):
+APP_PATH = Path(__file__).resolve().parents[1] / "streamlit_app.py"
+
+
+@pytest.fixture
+def ui_engine(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'ui.db'}")
     Base.metadata.create_all(engine)
     with Session(engine) as session:
@@ -17,12 +26,140 @@ def test_accepted_plan_renders_after_database_session_closes(tmp_path, monkeypat
         accept_plan_version(session, draft.id)
         session.commit()
     monkeypatch.setattr("garmin_training.db.create_db_engine", lambda: engine)
-    app = AppTest.from_file(Path(__file__).resolve().parents[1] / "streamlit_app.py").run(timeout=20)
-    assert not app.exception
-    assert any(item.value == "Accepted plan · v1" for item in app.subheader)
-    assert any(item.label == "Save session outcome" for item in app.button)
-    next(item for item in app.selectbox if item.label == "Outcome").select("skipped").run()
-    assert not app.exception
-    assert not any(item.label == "Actual duration (minutes)" for item in app.number_input)
-    assert not any(item.label == "Perceived exertion (RPE)" for item in app.selectbox)
+    monkeypatch.setattr("garmin_training.reports.OUTPUT", tmp_path / "report.md")
+    monkeypatch.setattr(
+        "garmin_training.weekly_inputs.load_weekly_inputs",
+        lambda: WeeklyInputs(date(2026, 9, 21), date(2026, 9, 27), "Test inputs", {}),
+    )
+    def unexpected_llm_call():
+        pytest.fail("Saving feedback and moving workouts must not call the LLM")
+    monkeypatch.setattr("garmin_training.planning.openai_client", unexpected_llm_call)
+    yield engine
     engine.dispose()
+
+
+def widget(elements, label):
+    return next(item for item in elements if item.label == label)
+
+
+def start_app():
+    app = AppTest.from_file(APP_PATH, default_timeout=20).run()
+    assert not app.exception
+    return app
+
+
+def test_accepted_plan_renders_after_database_session_closes(ui_engine):
+    app = start_app()
+    assert any(item.value == "Accepted plan · v1" for item in app.subheader)
+    assert widget(app.segmented_control, "Outcome").options == ["Completed", "Changed", "Skipped"]
+    assert widget(app.segmented_control, "How did it feel?").value is None
+    assert not any(item.label == "Actual duration (minutes)" for item in app.number_input)
+    assert not any(item.label in {"Perceived exertion (RPE)", "Perceived intensity"} for item in app.selectbox)
+    assert not widget(app.expander, "Recovery check-in (optional)").proto.expanded
+    assert not app.pills
+    # Selecting a feeling alone must not save feedback or create a revision.
+    widget(app.segmented_control, "How did it feel?").set_value("neutral").run()
+    with Session(ui_engine) as session:
+        assert session.scalar(select(func.count()).select_from(SessionOutcome)) == 0
+    widget(app.button, "Save feedback").click().run()
+    assert not app.exception
+    assert any("Feedback saved" in item.value for item in app.success)
+    with Session(ui_engine) as session:
+        outcome = session.scalar(select(SessionOutcome))
+        assert outcome.status == "completed" and outcome.feeling == "neutral"
+        assert outcome.actual_duration_min is outcome.perceived_exertion is None
+        assert session.scalar(select(func.count()).select_from(PlanVersion)) == 1
+        assert session.scalar(select(func.count()).select_from(RevisionRequest)) == 0
+
+
+def test_weak_feedback_persists_and_edit_clears_reasons(ui_engine):
+    app = start_app()
+    widget(app.segmented_control, "How did it feel?").set_value("weak").run()
+    app.pills[0].set_value(["sore_muscles", "pace_too_hard"]).run()
+    widget(app.text_area, "Workout note (optional)").input("Hills felt difficult").run()
+    widget(app.button, "Save feedback").click().run()
+    assert not app.exception
+    # A fresh app instance verifies database persistence, not just widget state.
+    app = start_app()
+    assert widget(app.segmented_control, "How did it feel?").value == "weak"
+    assert app.pills[0].value == ["sore_muscles", "pace_too_hard"]
+    assert widget(app.text_area, "Workout note (optional)").value == "Hills felt difficult"
+    widget(app.segmented_control, "How did it feel?").set_value("strong").run()
+    assert not app.pills
+    widget(app.button, "Save feedback").click().run()
+    assert not app.exception
+    with Session(ui_engine) as session:
+        outcome = session.scalar(select(SessionOutcome))
+        assert outcome.feeling == "strong" and outcome.weak_reasons == []
+        assert outcome.notes == "Hills felt difficult"
+        assert session.scalar(select(func.count()).select_from(SessionOutcome)) == 1
+
+
+def test_simplified_feedback_preserves_previously_recorded_metrics(ui_engine):
+    with Session(ui_engine) as session:
+        current = accepted_version(get_active_plan(session))
+        record_session_outcome(
+            session, current.sessions[0].id, status="modified", actual_date=date(2026, 9, 22),
+            actual_duration_min=22, perceived_intensity="hard", perceived_exertion=7,
+            replacement_description="Shorter route", change_reason="Limited time", notes="Existing note",
+        )
+        session.commit()
+    app = start_app()
+    widget(app.segmented_control, "How did it feel?").set_value("weak").run()
+    widget(app.button, "Save feedback").click().run()
+    assert not app.exception
+    with Session(ui_engine) as session:
+        outcome = session.scalar(select(SessionOutcome))
+        assert outcome.actual_duration_min == 22 and outcome.perceived_exertion == 7
+        assert outcome.actual_date == date(2026, 9, 22) and outcome.perceived_intensity == "hard"
+        assert outcome.replacement_description == "Shorter route" and outcome.change_reason == "Limited time"
+        assert outcome.notes == "Existing note" and outcome.feeling == "weak"
+        assert outcome.weak_reasons == []
+
+
+def test_changed_and_skipped_show_only_relevant_questions(ui_engine):
+    app = start_app()
+    widget(app.segmented_control, "Outcome").set_value("modified").run()
+    widget(app.text_input, "What changed? (optional)").input("Shortened the run").run()
+    widget(app.segmented_control, "How did it feel?").set_value("weak").run()
+    app.pills[0].set_value(["low_energy", "other"]).run()
+    widget(app.button, "Save feedback").click().run()
+    with Session(ui_engine) as session:
+        outcome = session.scalar(select(SessionOutcome))
+        assert outcome.status == "modified" and outcome.replacement_description == "Shortened the run"
+    widget(app.segmented_control, "Outcome").set_value("skipped").run()
+    assert not app.pills
+    assert not any(item.label == "How did it feel?" for item in app.segmented_control)
+    assert not any(item.label == "What changed? (optional)" for item in app.text_input)
+    widget(app.text_input, "Why did you skip it? (optional)").input("Work conflict").run()
+    widget(app.button, "Save feedback").click().run()
+    assert not app.exception
+    with Session(ui_engine) as session:
+        outcome = session.scalar(select(SessionOutcome))
+        assert outcome.status == "skipped" and outcome.change_reason == "Work conflict"
+        assert outcome.feeling is None and outcome.weak_reasons == []
+        assert outcome.actual_date is outcome.actual_duration_min is outcome.perceived_exertion is None
+        assert outcome.replacement_description is None
+
+
+def test_separate_move_action_keeps_version_history(ui_engine):
+    app = start_app()
+    widget(app.date_input, "Move to date").set_value(date(2026, 9, 22))
+    widget(app.button, "Move workout and accept schedule").click().run()
+    assert not app.exception
+    with Session(ui_engine) as session:
+        versions = session.scalars(select(PlanVersion).order_by(PlanVersion.version_number)).all()
+        assert [version.status for version in versions] == ["superseded", "accepted"]
+        assert versions[0].sessions[0].scheduled_date == date(2026, 9, 21)
+        assert versions[1].sessions[0].scheduled_date == date(2026, 9, 22)
+        outcome = session.scalar(select(SessionOutcome))
+        assert outcome.status == "moved" and outcome.feeling is None
+        assert outcome.actual_date is outcome.actual_duration_min is outcome.perceived_exertion is None
+    widget(app.segmented_control, "How did it feel?").set_value("strong").run()
+    widget(app.button, "Save feedback").click().run()
+    assert not app.exception
+    with Session(ui_engine) as session:
+        outcome = session.scalar(select(SessionOutcome))
+        assert outcome.status == "completed" and outcome.feeling == "strong"
+        assert outcome.actual_date == date(2026, 9, 22)
+        assert session.scalar(select(func.count()).select_from(SessionOutcome)) == 1

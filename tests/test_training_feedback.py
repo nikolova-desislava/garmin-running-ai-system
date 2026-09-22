@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
+import pytest
+
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
@@ -144,8 +146,10 @@ def test_skipped_session_has_no_performance_metrics():
         outcome = record_session_outcome(
             session, first.sessions[0].id, status="skipped",
             actual_duration_min=30, perceived_exertion=5, perceived_intensity="easy",
+            feeling="weak", weak_reasons=["sore_muscles"],
         )
         assert outcome.actual_duration_min is outcome.perceived_exertion is outcome.perceived_intensity is None
+        assert outcome.feeling is None and outcome.weak_reasons == []
 
 
 def test_move_creates_accepted_schedule_version_and_reuses_outcome():
@@ -157,6 +161,7 @@ def test_move_creates_accepted_schedule_version_and_reuses_outcome():
         outcome = record_session_outcome(
             session, first.sessions[0].id, status="moved", moved_to_date=date(2026, 9, 22),
             actual_duration_min=30, perceived_exertion=5,
+            feeling="weak", weak_reasons=["sore_muscles"],
         )
         current = accepted_version(get_active_plan(session))
         assert first.status == "superseded" and current.version_number == 2
@@ -164,6 +169,7 @@ def test_move_creates_accepted_schedule_version_and_reuses_outcome():
         assert current.sessions[0].scheduled_date == date(2026, 9, 22)
         assert "2026-09-22 (Tuesday)" in current.rendered_markdown
         assert outcome.actual_date is outcome.actual_duration_min is outcome.perceived_exertion is None
+        assert outcome.feeling is None and outcome.weak_reasons == []
         assert get_today_sessions(session, on_date=date(2026, 9, 21)) == []
         result = record_session_outcome(session, current.sessions[0].id, status="completed")
         assert result.id == outcome.id and result.actual_date == date(2026, 9, 22)
@@ -192,3 +198,49 @@ def test_recent_feedback_excludes_future_and_stale_records(feedback_clock):
         recent = create_recovery_checkin(session, checked_in_at=datetime(2026, 9, 21, 11, tzinfo=timezone.utc), **ratings)
         assert get_recent_checkins(session) == [recent]
         assert latest_recovery_checkin(session) is recent
+
+
+def test_workout_feelings_survive_revision_lineage_and_remain_subjective():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        first = create_plan_draft(session, plan_payload(), rendered_markdown="# Original")
+        accept_plan_version(session, first.id)
+        outcome = record_session_outcome(
+            session, first.sessions[0].id, status="completed", feeling="weak",
+            weak_reasons=["sore_muscles", "pace_too_hard", "sore_muscles"],
+        )
+        outcome_id = outcome.id
+        draft = create_plan_draft(session, plan_payload(), rendered_markdown="# Revised")
+        accept_plan_version(session, draft.id)
+        session.commit()
+    with Session(engine) as session:
+        current = accepted_version(get_active_plan(session))
+        outcome = get_session_outcome(session, current.sessions[0])
+        assert outcome.id == outcome_id and outcome.feeling == "weak"
+        assert outcome.weak_reasons == ["sore_muscles", "pace_too_hard"]
+        assert outcome.actual_duration_min is outcome.perceived_exertion is outcome.perceived_intensity is None
+        context = format_recent_feedback_context(session, as_of=date(2026, 9, 21))
+        assert "Easy run — completed, Felt weak" in context
+        assert "user-reported reasons: Sore muscles, Pace felt too hard" in context
+        assert "Do not infer pace targets" in context
+        assert "RPE 5" not in context
+    engine.dispose()
+
+
+@pytest.mark.parametrize("fields, message", [
+    ({"feeling": "tired"}, "Unknown workout feeling"),
+    ({"feeling": "weak", "weak_reasons": ["diagnosis"]}, "Unknown reason"),
+    ({"feeling": "weak", "weak_reasons": "sore_muscles"}, "Unknown reason"),
+    ({"feeling": "strong", "weak_reasons": ["low_energy"]}, "require a weak feeling"),
+])
+def test_invalid_workout_feelings_do_not_save_outcomes(fields, message):
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        first = create_plan_draft(session, plan_payload(), rendered_markdown="# Plan")
+        accept_plan_version(session, first.id)
+        with pytest.raises(ValueError, match=message):
+            record_session_outcome(session, first.sessions[0].id, status="completed", **fields)
+        assert session.scalar(select(func.count()).select_from(SessionOutcome)) == 0
+    engine.dispose()

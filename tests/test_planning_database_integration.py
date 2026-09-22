@@ -78,6 +78,9 @@ def test_generation_revision_and_acceptance_use_database_versions(tmp_path, monk
 
     monkeypatch.setattr("garmin_training.db.create_db_engine", lambda: engine)
     monkeypatch.setattr("garmin_training.planning.openai_client", lambda: fake_client)
+    monkeypatch.setattr("garmin_training.planning.load_planning_context", lambda: "Synthetic planning context")
+    monkeypatch.setattr("garmin_training.planning.format_workout_menu", lambda: "Easy run")
+    monkeypatch.setattr("garmin_training.planning.format_exercise_selection_guide", lambda: "Test exercise guide")
     monkeypatch.setattr(
         "garmin_training.planning.planning_window_dates",
         lambda _window: (__import__("datetime").date(2026, 9, 21), __import__("datetime").date(2026, 9, 27)),
@@ -102,6 +105,8 @@ def test_generation_revision_and_acceptance_use_database_versions(tmp_path, monk
             actual_duration_min=20,
             perceived_exertion=6,
             change_reason="Legs felt tired",
+            feeling="weak",
+            weak_reasons=["sore_muscles"],
         )
         create_recovery_checkin(
             session,
@@ -120,6 +125,9 @@ def test_generation_revision_and_acceptance_use_database_versions(tmp_path, monk
     revision_prompt = fake_responses.calls[1]["input"]
     assert "Legs felt tired" in revision_prompt
     assert "Prefer a lighter session." in revision_prompt
+    assert "Felt weak" in revision_prompt
+    assert "user-reported reasons: Sore muscles" in revision_prompt
+    assert "Do not infer pace targets" in revision_prompt
 
     with Session(engine) as session:
         versions = session.scalars(select(PlanVersion).order_by(PlanVersion.version_number)).all()

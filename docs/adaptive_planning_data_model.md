@@ -77,12 +77,18 @@ Key fields:
 - `status`: `completed`, `modified`, `skipped`, or `moved`
 - actual date, duration, and perceived intensity
 - optional perceived exertion and notes
+- optional `feeling`: `strong`, `neutral`, or `weak`; no selection remains unknown
+- optional `weak_reasons`: a list of `sore_muscles`, `pace_too_hard`, `low_energy`, and/or `other`, used only for a weak feeling on a completed/modified workout
 - skip/change reason
 - optional replacement-session description
 - optional links to one or more imported Garmin activities later
 - `recorded_at`
 
 The outcome is deliberately separate from Garmin activity data. Garmin can show that an activity occurred, but usually cannot explain whether it satisfied the plan, was modified, or was skipped for a particular reason.
+
+The Streamlit form displays `modified` as **Changed** and keeps **Move workout** separate. It asks for a feeling and optional reasons instead of manual duration, intensity, and RPE; older factual metrics remain stored when feedback is edited. Skipped/moved outcomes have no workout feeling or performance metrics. Saving feedback does not trigger a revision. Feelings and reasons enter planning context as subjective user reports and must not be converted to RPE, pace targets, or automatic load reductions. Recovery check-ins remain available in a collapsed optional section.
+
+Migration `a72d4e9b031f` adds nullable feeling/reason fields without backfilling guesses into existing feedback. Apply it with `alembic upgrade head` before using the updated app.
 
 ### RecoveryCheckIn
 

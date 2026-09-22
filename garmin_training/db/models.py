@@ -173,6 +173,7 @@ class SessionOutcome(TimestampMixin, Base):
         ),
         CheckConstraint("actual_duration_min IS NULL OR actual_duration_min >= 0", name="ck_actual_duration"),
         CheckConstraint("perceived_exertion IS NULL OR perceived_exertion BETWEEN 1 AND 10", name="ck_outcome_rpe"),
+        CheckConstraint("feeling IS NULL OR feeling IN ('strong', 'neutral', 'weak')", name="ck_outcome_feeling"),
         UniqueConstraint("planned_session_id", name="uq_outcome_planned_session"),
     )
 
@@ -185,6 +186,8 @@ class SessionOutcome(TimestampMixin, Base):
     actual_duration_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
     perceived_intensity: Mapped[str | None] = mapped_column(String(30), nullable=True)
     perceived_exertion: Mapped[float | None] = mapped_column(Float, nullable=True)
+    feeling: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    weak_reasons: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     change_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     replacement_description: Mapped[str | None] = mapped_column(Text, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)

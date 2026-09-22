@@ -2,8 +2,8 @@
 
 ## Week
 
-- Week start: 2026-09-20
-- Week end: 2026-09-26
+- Week start: 2026-09-22
+- Week end: 2026-09-28
 - Status: draft inputs for planning
 
 ## Current Goal Focus
@@ -19,14 +19,16 @@
 -2026-09-17: lower body strength
 -2026-09-18: completed a pole dance workout (upper body strength)
 -2026-09-19: Ran a progressive 7km run.
+-2026-09-20: Did a full body  training with upper body focus (Rows, push ups, copenhagens, and single leg squats)
+-2026-09-21: Did a 4.5km Interval Run (1km warm up , 3 x1km at 5:20min/km pace, 0.5 km cool down) - was challenging
 
 ## Fixed Or Planned Sessions
 
-I want to have a light full body seassion on Sunday (20.09),  Interval Run on Monday (1km repeats), Lower Body Strength on Tuesday, Easy Run on Thursday, LR on Saturday and 2 more strength sessions which you think are appropriate for my goals.
+I want to have an easy 4km Run on Thursday and a 7 or 8 km  long run on Saturday, and an . Then I want you to figure out when to put 1 hyrox workout, 1 lower body workout and 1 upper body workout as well as the exercises. I want to have only 1 recovery day (you can add some mobility/upper body workout). Keep in mind that next Tuesday I have a 5km progressive run - it should be easier than intervals but still not an easy run.
 
 ## Current Recovery Notes
 
-- Legs feel only slightly tired from recent activities.
+- Legs and aerobic system feel sligthly  tired from recent activities.
 
 ## Flexible Preferences For This Week
 

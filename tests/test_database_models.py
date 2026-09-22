@@ -6,7 +6,7 @@ from io import StringIO
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -128,3 +128,43 @@ def test_migrations_preserve_percent_encoded_database_passwords(monkeypatch):
     command.upgrade(config, "head", sql=True)
     assert config.get_main_option("sqlalchemy.url") == url
     assert "CREATE TABLE training_plans" in output.getvalue()
+    assert "ADD COLUMN feeling" in output.getvalue()
+    assert "ck_outcome_feeling" in output.getvalue()
+
+
+def test_feeling_migration_preserves_existing_feedback(tmp_path, monkeypatch):
+    from uuid import uuid4
+    from garmin_training.planning_lifecycle import accept_plan_version, create_plan_draft
+    from test_planning_lifecycle import sample_plan
+
+    database_url = f"sqlite:///{tmp_path / 'existing_feedback.db'}"
+    monkeypatch.setenv("GARMIN_DATABASE_URL", database_url)
+    config = Config("alembic.ini")
+    command.upgrade(config, "5cbdc6c292da")
+    engine = create_engine(database_url)
+    with Session(engine) as session:
+        draft = create_plan_draft(session, sample_plan(), rendered_markdown="# Existing plan")
+        accept_plan_version(session, draft.id)
+        planned_id = draft.sessions[0].id
+        session.commit()
+    outcome_id = uuid4()
+    with engine.begin() as connection:
+        connection.execute(text(
+            "INSERT INTO session_outcomes "
+            "(id, planned_session_id, status, actual_duration_min, perceived_exertion, notes) "
+            "VALUES (:id, :planned_id, 'completed', 25, 6, 'Existing feedback')"
+        ), {"id": outcome_id.hex, "planned_id": planned_id.hex})
+    command.upgrade(config, "head")
+    with Session(engine) as session:
+        outcome = session.get(SessionOutcome, outcome_id)
+        assert outcome.feeling is None and outcome.weak_reasons is None
+        assert outcome.actual_duration_min == 25 and outcome.perceived_exertion == 6
+        assert outcome.notes == "Existing feedback"
+        outcome.feeling = "invalid"
+        with pytest.raises(IntegrityError):
+            session.flush()
+        session.rollback()
+    command.downgrade(config, "5cbdc6c292da")
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT notes FROM session_outcomes")).scalar() == "Existing feedback"
+    engine.dispose()

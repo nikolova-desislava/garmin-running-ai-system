@@ -4,6 +4,23 @@ Personal Garmin running analysis for understanding training progress, interval s
 
 Raw Garmin exports live under `data/` and are ignored by Git. Processed outputs are also ignored and can be regenerated.
 
+## Run the App
+
+From the repository root, with dependencies installed in `.venv` and database credentials configured in the ignored `.env`:
+
+```bash
+source .venv/bin/activate
+docker compose up -d --wait
+alembic upgrade head
+streamlit run streamlit_app.py
+```
+
+Open http://localhost:8501. Run `alembic upgrade head` after updating the code to apply pending database migrations.
+
+For an accepted plan, select a workout and mark **Completed**, **Changed**, or **Skipped**. Completed/changed workouts offer **Felt strong**, **Neutral**, and **Felt weak** buttons. Feeling weak reveals optional reasons (sore muscles, pace felt too hard, low energy, other); multiple reasons can be selected. Notes and date corrections are optional. **Save feedback** stores the outcome without generating a revision. Use **Revise accepted plan** separately to request a proposal, then review and accept or discard it.
+
+**Move workout** is a separate action that creates and accepts a schedule version. The separate recovery check-in is optional and collapsed by default. Feelings are stored independently of RPE and performance metrics; existing recorded metrics are retained when editing feedback. Garmin activity linking and pace derivation are not yet part of this flow.
+
 ## Current Pipeline
 
 Run from the repository root.
