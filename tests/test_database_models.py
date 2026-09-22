@@ -21,6 +21,7 @@ EXPECTED_TABLES = {
     "session_outcomes",
     "recovery_checkins",
     "revision_requests",
+    "weekly_training_targets",
 }
 
 
@@ -130,6 +131,7 @@ def test_migrations_preserve_percent_encoded_database_passwords(monkeypatch):
     assert "CREATE TABLE training_plans" in output.getvalue()
     assert "ADD COLUMN feeling" in output.getvalue()
     assert "ck_outcome_feeling" in output.getvalue()
+    assert "CREATE TABLE weekly_training_targets" in output.getvalue()
 
 
 def test_feeling_migration_preserves_existing_feedback(tmp_path, monkeypatch):

@@ -11,6 +11,7 @@ from garmin_training.db.models import PlanVersion, RevisionRequest, SessionOutco
 from garmin_training.planning_lifecycle import accept_plan_version, accepted_version, create_plan_draft, get_active_plan
 from garmin_training.training_feedback import record_session_outcome
 from garmin_training.weekly_inputs import WeeklyInputs
+from garmin_training.weekly_targets import get_weekly_targets
 from test_planning_lifecycle import sample_plan
 
 
@@ -163,3 +164,44 @@ def test_separate_move_action_keeps_version_history(ui_engine):
         assert outcome.status == "completed" and outcome.feeling == "strong"
         assert outcome.actual_date == date(2026, 9, 22)
         assert session.scalar(select(func.count()).select_from(SessionOutcome)) == 1
+
+
+def test_weekly_target_editor_saves_reloads_and_switches_weeks(ui_engine):
+    app = start_app()
+    widget(app.date_input, "Target week: choose any date").set_value(date(2026, 9, 23)).run()
+    assert widget(app.selectbox, "Run days").value == "Auto"
+    widget(app.selectbox, "Run days").select(3)
+    widget(app.selectbox, "Strength / HYROX days").select(2)
+    widget(app.selectbox, "Dance days").select(0)
+    widget(app.selectbox, "Recovery days").select(2)
+    widget(app.button, "Save weekly targets").click().run()
+    assert not app.exception
+    assert any("Weekly targets saved" in item.value for item in app.success)
+    with Session(ui_engine) as session:
+        saved = get_weekly_targets(session, date(2026, 9, 21))
+        assert (saved.run_days, saved.strength_days, saved.dance_days, saved.recovery_days) == (3, 2, 0, 2)
+        assert session.scalar(select(func.count()).select_from(PlanVersion)) == 1
+        assert session.scalar(select(func.count()).select_from(RevisionRequest)) == 0
+    app = start_app()
+    widget(app.date_input, "Target week: choose any date").set_value(date(2026, 9, 21)).run()
+    assert widget(app.selectbox, "Run days").value == 3
+    assert widget(app.selectbox, "Dance days").value == 0
+    widget(app.date_input, "Target week: choose any date").set_value(date(2026, 9, 28)).run()
+    assert widget(app.selectbox, "Run days").value == "Auto"
+    widget(app.date_input, "Target week: choose any date").set_value(date(2026, 9, 21)).run()
+    widget(app.selectbox, "Run days").select("Auto")
+    widget(app.button, "Save weekly targets").click().run()
+    with Session(ui_engine) as session:
+        assert get_weekly_targets(session, date(2026, 9, 21)).run_days is None
+
+
+def test_weekly_target_editor_rejects_conflict_without_saving(ui_engine):
+    app = start_app()
+    widget(app.date_input, "Target week: choose any date").set_value(date(2026, 9, 21)).run()
+    widget(app.selectbox, "Run days").select(6)
+    widget(app.selectbox, "Recovery days").select(2)
+    widget(app.button, "Save weekly targets").click().run()
+    assert not app.exception
+    assert any("Run days and recovery days cannot exceed 7" in item.value for item in app.error)
+    with Session(ui_engine) as session:
+        assert get_weekly_targets(session, date(2026, 9, 21)).run_days is None

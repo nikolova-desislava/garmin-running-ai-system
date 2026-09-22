@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from uuid import UUID
 
 import streamlit as st
+from pydantic import ValidationError
 
 from garmin_training.agent import ask_agent
 from garmin_training.db import create_db_engine, create_session_factory
@@ -36,6 +37,7 @@ from garmin_training.training_feedback import (
     record_session_outcome,
 )
 from garmin_training.weekly_inputs import SECTION_HEADINGS, WeeklyInputs, load_weekly_inputs, save_weekly_inputs
+from garmin_training.weekly_targets import TARGET_LABELS, WeeklyTargets, get_weekly_targets, save_weekly_targets
 
 
 CHAT_MODES = ["general", "performance", "planning", "evidence"]
@@ -385,8 +387,49 @@ def render_plan_tab() -> tuple[str, date, date]:
     return planning_window, plan_start, plan_end
 
 
+def render_weekly_targets() -> None:
+    st.subheader("Weekly targets")
+    st.info("These targets are saved for the upcoming calendar planner. Generate plan does not use them yet.")
+    selected_date = st.date_input("Target week: choose any date", value=date.today(), key="target_week_date")
+    try:
+        session_factory = create_session_factory(create_db_engine())
+        with session_factory() as session:
+            saved = get_weekly_targets(session, selected_date)
+    except Exception as error:
+        st.error(f"Could not load weekly targets: {error}")
+        return
+    st.caption(f"Calendar week: {saved.week_start.isoformat()} to {(saved.week_start + timedelta(days=6)).isoformat()} (Monday–Sunday)")
+    st.caption("Count days, not sessions. Auto leaves the count undecided; 0 means none. Different activities can share a day. Recovery days are reserved from training.")
+    options = ["Auto", *range(8)]
+    with st.form(f"weekly_targets_{saved.week_start.isoformat()}"):
+        values = {}
+        for column, (field, label) in zip(st.columns(4), TARGET_LABELS.items()):
+            with column:
+                stored_value = getattr(saved, field)
+                selected = st.selectbox(
+                    label, options, index=options.index("Auto" if stored_value is None else stored_value),
+                    key=f"target_{saved.week_start.isoformat()}_{field}",
+                )
+                values[field] = None if selected == "Auto" else selected
+        submitted = st.form_submit_button("Save weekly targets")
+    if submitted:
+        try:
+            targets = WeeklyTargets(week_start=saved.week_start, **values)
+            with session_factory.begin() as session:
+                save_weekly_targets(session, targets)
+        except ValidationError as error:
+            for detail in error.errors():
+                st.error(detail["msg"].removeprefix("Value error, "))
+        except Exception as error:
+            st.error(f"Could not save weekly targets: {error}")
+        else:
+            st.success(f"Weekly targets saved for {saved.week_start.isoformat()}.")
+
+
 def render_inputs_tab(plan_start: date, plan_end: date) -> None:
     st.header("Weekly Inputs")
+    render_weekly_targets()
+    st.subheader("Current planner inputs")
     st.caption("Save the context the planner should use for the selected planning range.")
     st.caption(f"Current range: {plan_start.isoformat()} to {plan_end.isoformat()}")
 

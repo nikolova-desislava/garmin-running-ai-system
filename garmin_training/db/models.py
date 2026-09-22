@@ -32,6 +32,25 @@ class TimestampMixin:
     )
 
 
+class WeeklyTrainingTargets(TimestampMixin, Base):
+    __tablename__ = "weekly_training_targets"
+    __table_args__ = (
+        CheckConstraint("run_days IS NULL OR run_days BETWEEN 0 AND 7", name="ck_weekly_target_runs"),
+        CheckConstraint("strength_days IS NULL OR strength_days BETWEEN 0 AND 7", name="ck_weekly_target_strength"),
+        CheckConstraint("dance_days IS NULL OR dance_days BETWEEN 0 AND 7", name="ck_weekly_target_dance"),
+        CheckConstraint("recovery_days IS NULL OR recovery_days BETWEEN 0 AND 7", name="ck_weekly_target_recovery"),
+        CheckConstraint("run_days + recovery_days <= 7", name="ck_weekly_runs_recovery"),
+        CheckConstraint("strength_days + recovery_days <= 7", name="ck_weekly_strength_recovery"),
+        CheckConstraint("dance_days + recovery_days <= 7", name="ck_weekly_dance_recovery"),
+    )
+
+    week_start: Mapped[date] = mapped_column(Date, primary_key=True)
+    run_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    strength_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    dance_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    recovery_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
 class TrainingPlan(TimestampMixin, Base):
     __tablename__ = "training_plans"
     __table_args__ = (

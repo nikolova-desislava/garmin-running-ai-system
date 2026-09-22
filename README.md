@@ -21,6 +21,8 @@ For an accepted plan, select a workout and mark **Completed**, **Changed**, or *
 
 **Move workout** is a separate action that creates and accepts a schedule version. The separate recovery check-in is optional and collapsed by default. Feelings are stored independently of RPE and performance metrics; existing recorded metrics are retained when editing feedback. Garmin activity linking and pace derivation are not yet part of this flow.
 
+In **Inputs → Weekly targets**, choose any date in a Monday–Sunday week and save run, strength/HYROX, dance, and recovery day counts (0–7 or **Auto**). These are distinct activity days, not session counts. Auto leaves a count undecided; zero requests none. Training categories can share a date; recovery days exclude training. Targets are saved separately in PostgreSQL. **They do not affect Generate plan yet**; the next calendar-planning steps will consume them. Existing planner inputs remain below this editor.
+
 ## Current Pipeline
 
 Run from the repository root.

@@ -24,7 +24,7 @@
 
 ## Fixed Or Planned Sessions
 
-I want to have an easy 4km Run on Thursday and a 7 or 8 km  long run on Saturday, and an . Then I want you to figure out when to put 1 hyrox workout, 1 lower body workout and 1 upper body workout as well as the exercises. I want to have only 1 recovery day (you can add some mobility/upper body workout). Keep in mind that next Tuesday I have a 5km progressive run - it should be easier than intervals but still not an easy run.
+I want to have an easy 4km Run on Thursday and a 7 or 8 km  long run on Saturday (this is moderate effort). Then I want you to figure out when to put 1 hyrox workout, 1 lower body workout and 1 upper body workout as well as the exercises. I want to have only 1 recovery day (you can add some mobility/upper body workout). Keep in mind that next Tuesday I have a 5km progressive run - it should be easier than intervals but still not an easy run.
 
 ## Current Recovery Notes
 
@@ -45,3 +45,4 @@ I want to have an easy 4km Run on Thursday and a 7 or 8 km  long run on Saturday
 - Add availability constraints if any.
 - Add recovery updates after Tuesday/Wednesday.
 - Add whether this week should bias toward speed, endurance, HYROX stations, strength, or recovery.
+- Alternate easy and hard sessions - I do not want a few easy sessions in a row or a few hard ones.
