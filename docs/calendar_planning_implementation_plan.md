@@ -1,6 +1,6 @@
 # Calendar Planning Implementation Plan
 
-Status: incremental implementation started. The first small delivery adds weekly target persistence, typed validation, and an editor in Streamlit. The targets are not yet consumed by plan generation. Calendar workout entry, scheduling, snapshots, and FastAPI remain pending.
+Status: incremental implementation started. Weekly target persistence, typed validation, and a Streamlit editor are delivered. The standalone workout-request Pydantic contract and its validation tests are now delivered too. The next increment is workout-request persistence and a migration, followed by CRUD and a small Streamlit week editor. Scheduling, input snapshots, planner integration, and FastAPI remain pending; generation does not yet consume these inputs.
 
 Frontend direction was revised after discussion: validate the workflow with a small Streamlit interface first, add FastAPI, and reconsider React once interface limitations justify it. The original React stage below is deferred, not an immediate migration commitment.
 
@@ -8,8 +8,9 @@ Frontend direction was revised after discussion: validate the workflow with a sm
 
 - Plan by calendar date only. Do not introduce start-time controls, hourly availability, or time-of-day scheduling in this milestone.
 - Allow the user to leave the entire week automatic, fix selected workout details, or specify all workouts.
-- Running choices: easy, long, intervals, tempo; optional total distance and target intensity.
-- Strength choices: upper body, lower body, HYROX, full body; optional target intensity. Dance has a duration; other activities have a short description.
+- Running choices: optional easy, long, intervals, or tempo subtype; optional total distance and target intensity.
+- Strength choices: optional upper body, lower body, HYROX, or full body subtype; optional duration and target intensity. Dance has optional duration/intensity; other activities require a short description and permit duration/intensity.
+- For run, strength, and dance, choosing the activity type and date is sufficient. Leave unspecified details null for the future planner to propose under constraints; supplied values remain fixed inputs.
 - Add numeric weekly controls for running, strength, dance, and recovery days.
 - Keep weekly free-text notes short and optional. Use code and typed data for selections, counts, locking, and validation.
 - Preserve accepted plan versions, completed/modified prescriptions, and workout feedback.
@@ -38,7 +39,8 @@ Use the existing Python modular monolith and PostgreSQL database.
 
 | Boundary | Responsibility |
 | --- | --- |
-| React planner | Weekly target controls, date grid, workout editor, draft comparison, acceptance, and feedback |
+| Streamlit validation UI | Small date grid/editor for testing targets and workout requests before committing to a richer frontend |
+| Possible later React planner | Rich responsive calendar, draft comparison, acceptance, and feedback if real use justifies migration |
 | FastAPI and Pydantic | Typed requests/responses and consistent validation/conflict errors |
 | Calendar input services | Save dated requests, day policies, weekly targets, and input revisions |
 | Scheduling service | Count activity days, choose eligible placements/templates, enforce locks, and report conflicts |
@@ -86,7 +88,7 @@ Saving calendar inputs does not mutate an accepted plan. A drag or date edit of 
 
 ### 1. Calendar inputs and weekly targets
 
-First slice delivered: `WeeklyTrainingTargets` stores counts independently of generated plans; `weekly_targets.py` validates 0–7/Auto values and Monday-start weeks; the Inputs tab saves/reloads each week's targets. Run/strength/dance days may overlap, but each category plus recovery days must fit within seven days. Migration: `b8e61f24c093`. This does not implement Auto resolution, calendar requests, input revisions/snapshots, or planner enforcement.
+First slice delivered: `WeeklyTrainingTargets` stores counts independently of generated plans; `weekly_targets.py` validates 0–7/Auto values and Monday-start weeks; the Inputs tab saves/reloads each week's targets. Run/strength/dance days may overlap, but each category plus recovery days must fit within seven days. Migration `b8e61f24c093` is applied to local PostgreSQL. The full suite passed 110 tests after this slice. This does not implement Auto resolution, calendar requests, input revisions/snapshots, or planner enforcement.
 
 - Add Pydantic contracts, database entities, and Alembic migrations.
 - Add reusable CRUD services for targets, requests, and day policies.
@@ -94,6 +96,24 @@ First slice delivered: `WeeklyTrainingTargets` stores counts independently of ge
 - Validate activity-specific fields, numeric bounds, dates, and fixed/Auto distinctions.
 
 Done when partially specified weeks round-trip through persistence, zero differs from Auto, and legacy plans/feedback remain readable.
+
+#### Next small slice: dated workout requests
+
+Contract-only increment completed (2026-09-22), with optional details clarified by the user: `garmin_training/calendar_requests.py` defines `CalendarWorkoutRequest` with `week_start`, `request_date`, and a `workout` object whose `activity_type` selects the allowed fields. Run permits an optional easy/long/intervals/tempo subtype and distance in km; strength permits optional upper_body/lower_body/hyrox/full_body and duration in minutes. Dance permits optional duration; other requires a trimmed description of 1–200 characters and permits duration. All four permit intensity (very_easy/easy/moderate/hard/variable). Run, strength, and dance can contain only the activity type. Optional fields remain null when omitted or explicitly null, leaving those details for future planning. Non-null supplied fields represent fixed inputs for later planning; no planner enforcement is implemented here.
+
+The contract accepts Python dates and ISO YYYY-MM-DD strings, rejects timestamps and timezones, and checks that each workout belongs to its selected Monday–Sunday week. Each activity has its own schema, matching the intended type-first form. Positive finite numeric amounts and activity-specific fields are validated; multiple requests can share a date. Record IDs, database storage, migration, CRUD, and UI remain pending. No migration was created or applied in this increment.
+
+Validation result after making workout details optional: 101 synthetic contract cases passed, including activity selection, type-only requests, omitted/explicit-null details, invalid cross-activity fields, numeric bounds, week/month/year boundaries, date-only JSON round trips, and same-date requests. The full suite passed **211 tests**. Calendar persistence/UI and user-led live workflow verification remain pending.
+
+- Add a `CalendarWorkoutRequest` table and Pydantic contract with a stable ID, selected calendar week, workout date, activity type, subtype, and optional distance/duration/intensity/description fields.
+- Use date-only values; do not add start times, time zones, hourly availability, or Google Calendar behavior.
+- Keep these requests separate from generated `PlannedSession` rows. Editing a request must not mutate an accepted plan or create a plan version.
+- Add reusable create/update/delete/list services with explicit activity-specific validation.
+- Add a small Streamlit week editor that displays Monday-Sunday dates and supports multiple requested workouts on a date.
+- Do not call an LLM and do not make plan generation consume the requests in this slice.
+- Test database migration, date/week boundaries, activity-specific validation, CRUD persistence, multiple same-date requests, app reload, and absence of plan/LLM side effects.
+
+Done when the user can enter Thursday and Sunday runs, optionally fix subtype/distance/intensity, add strength or dance on other dates, reload the app, and see the same requests preserved.
 
 ### 2. Scheduling and proposal validation
 
@@ -117,16 +137,13 @@ Done when an API client can perform the full planning loop on temporary data wit
 
 ### 4. Validate the small UI, then reassess React
 
-First implement a simple Streamlit week/date editor over the services and use it for real training weeks. The React scope below is a later option if the interface becomes the main limitation.
+First implement a simple Streamlit week/date editor over the services and use it for real training weeks. React is a later option if the interface becomes the main limitation.
 
-- Create a React + TypeScript frontend; Vite is the proposed build setup for an existing FastAPI backend.
-- Implement weekly target number controls with an explicit Auto choice and an optional short notes field.
-- Build a date-only weekly calendar with add/edit/remove actions and a workout editor. No hourly grid or time controls.
-- Show fixed versus generated values, target progress, remaining requirements, and conflicts. Manual editing remains possible when automatic filling is disabled.
-- Add draft review, acceptance/discard, and the existing strong/neutral/weak feedback flow.
-- Provide a compact agenda/day-card view on narrow screens instead of squeezing seven columns onto a phone.
-- Establish a small reusable set of layout, typography, color, form, and status components. Choose a calendar library only if it improves on a simple date grid; keep its event format outside the domain model.
-- Leave report/chat migration to later focused work.
+- Use the Streamlit editor for real planning weeks and record the interface limitations that actually appear.
+- If those limitations justify migration, create a React + TypeScript frontend over FastAPI; Vite is the proposed build setup.
+- A later rich frontend can show fixed versus generated values, target progress, remaining requirements, conflicts, draft review, and feedback.
+- A phone layout should use compact agenda/day cards instead of squeezing seven columns onto a narrow screen.
+- Leave report/chat migration to later focused work unless regular use demonstrates a clear benefit.
 
 Done when a user can set weekly counts, fix Thursday/Sunday runs, generate the remaining week, review/accept, record feedback, and reload with all state preserved.
 
