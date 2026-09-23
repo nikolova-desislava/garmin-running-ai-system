@@ -1,0 +1,203 @@
+"""Visual calendar and contextual editors over the existing request services."""
+
+from datetime import timedelta
+from uuid import UUID
+
+import streamlit as st
+from streamlit_calendar import calendar
+
+from garmin_training.calendar_component import calendar_action, calendar_event, calendar_options
+from garmin_training.calendar_request_service import (
+    create_workout_request, delete_workout_request, get_workout_request,
+    move_workout_request, update_workout_request,
+)
+from garmin_training.ui.feedback import render_session_outcome_form
+from garmin_training.ui.state import navigate, open_editor, refresh
+from garmin_training.weekly_targets import week_start_for
+
+
+def week_events(view, visible):
+    """Distinct IDs/states; never infer a request-to-prescription relationship."""
+    events = []
+    end = view.week_start + timedelta(days=6)
+    if "Requested" in visible:
+        for item in view.requests:
+            event = calendar_event(item)
+            event["title"] = "Requested · " + event["title"]
+            events.append(event)
+    for label, version in (("Accepted", view.accepted), ("Draft", view.draft)):
+        if version is None or label not in visible:
+            continue
+        for item in version.sessions:
+            if not view.week_start <= item.scheduled_date <= end:
+                continue
+            outcome = view.outcomes.get(item.id) if label == "Accepted" else None
+            status = {"completed": "Completed", "modified": "Changed", "skipped": "Skipped", "moved": "Moved"}
+            title = f"{label} · {item.name}"
+            if outcome:
+                title += f" · {status[outcome.status]}"
+            events.append({"id": str(item.id), "title": title, "start": item.scheduled_date.isoformat(),
+                           "allDay": True, "editable": False,
+                           "color": "#476782" if label == "Accepted" else "#95703b"})
+    return events
+
+
+def apply_calendar_action(action, view, session_factory):
+    """Consume an event from this displayed week; remount afterward to acknowledge it."""
+    if action.kind == "add":
+        if week_start_for(action.day) != view.week_start:
+            raise ValueError("That date is outside the displayed week. Please choose the week first.")
+        open_editor("new", day=action.day)
+        return None
+    request = next((r for r in view.requests if r.id == action.request_id), None)
+    if action.kind == "move":
+        if request is None:
+            raise ValueError("Only requested workouts can be dragged. Open an accepted workout to move its schedule.")
+        with session_factory.begin() as session:
+            current = get_workout_request(session, request.id)
+            if current is None or current.request_date != action.old_day:
+                raise ValueError("This workout changed elsewhere. The calendar has been reloaded.")
+            move_workout_request(session, request.id, action.day)
+        navigate(action.day)
+        return f"Moved workout to {action.day.isoformat()}."
+    if request:
+        open_editor("request", identity=str(request.id), snapshot=request.model_dump(mode="json"))
+        return None
+    for kind, version in (("accepted", view.accepted), ("draft", view.draft)):
+        if version and any(item.id == action.request_id for item in version.sessions):
+            open_editor(kind, identity=str(action.request_id))
+            return None
+    raise ValueError("This workout is no longer available. The calendar has been reloaded.")
+
+
+def render_calendar(view, session_factory, visible):
+    payload = calendar(
+        events=week_events(view, visible), options=calendar_options(view.week_start),
+        callbacks=["dateClick", "eventClick", "eventChange"],
+        key=f"training_calendar_{view.week_start}_{st.session_state.training_calendar_revision}",
+        custom_css=".fc-event { padding: 6px 4px; border-radius: 5px; cursor: pointer; } "
+                   ".fc-event-title { white-space: normal; } .fc-daygrid-day { cursor: pointer; }",
+    )
+    if payload:
+        try:
+            action = calendar_action(payload)
+            if action is None:
+                return
+            notice = apply_calendar_action(action, view, session_factory)
+        except Exception as error:
+            # A new key replaces an optimistic drag with the committed DB events.
+            st.session_state.training_error = f"Could not apply calendar action: {error}"
+            refresh()
+        else:
+            refresh(notice)
+
+
+def render_request_editor(view, session_factory, editor):
+    existing = next((r for r in view.requests if str(r.id) == editor["id"]), None)
+    if editor["kind"] == "request" and existing is None:
+        st.warning("This request no longer exists in this week. Select another date or card.")
+        return
+    fields = existing.workout.model_dump() if existing else {}
+    prefix = f"request_editor_{st.session_state.training_editor_revision}"
+    st.subheader("Edit workout" if existing else "Add workout")
+    day = existing.request_date if existing else editor["day"]
+    st.caption(f"Selected date: {day.isoformat()}")
+    kinds = ["run", "strength", "dance", "other"]
+    # Outside the form: choosing a type immediately replaces the relevant fields.
+    kind = st.selectbox("Workout type", kinds, index=kinds.index(fields.get("activity_type", "run")),
+                        format_func=str.title, key=f"{prefix}_type")
+    if kind != fields.get("activity_type"):
+        fields = {}
+    # Keep the widget's fallback None so clearing a saved amount stays empty.
+    # A non-null default would be restored by Streamlit when the user clears it.
+    amount_field = "distance_km" if kind == "run" else "duration_min"
+    amount_key = f"{prefix}_{kind}_{amount_field}"
+    st.session_state.setdefault(amount_key, fields.get(amount_field))
+    with st.form(f"{prefix}_{kind}"):
+        destination = st.date_input("Workout date", value=day, format="YYYY-MM-DD")
+        workout = {"activity_type": kind}
+        if kind in {"run", "strength"}:
+            subtypes = [None] + (["easy", "long", "intervals", "tempo"] if kind == "run" else
+                                 ["upper_body", "lower_body", "hyrox", "full_body"])
+            workout["subtype"] = st.selectbox(
+                "Workout style (optional)", subtypes, index=subtypes.index(fields.get("subtype")),
+                format_func=lambda value: value.replace("_", " ").title() if value else "Unspecified")
+        if kind == "run":
+            workout["distance_km"] = st.number_input("Distance in km (optional)", min_value=0.01,
+                                                     value=None, step=0.5, key=amount_key)
+        else:
+            workout["duration_min"] = st.number_input("Duration in minutes (optional)", min_value=0.01,
+                                                      value=None, step=5.0, key=amount_key)
+        if kind == "other":
+            workout["description"] = st.text_input("Short description", value=fields.get("description", ""), max_chars=200)
+        intensities = [None, "very_easy", "easy", "moderate", "hard", "variable"]
+        workout["intensity"] = st.selectbox(
+            "Intensity (optional)", intensities, index=intensities.index(fields.get("intensity")),
+            format_func=lambda value: value.replace("_", " ").title() if value else "Unspecified")
+        save = st.form_submit_button("Save workout", type="primary")
+    if save:
+        try:
+            with session_factory.begin() as session:
+                if existing:
+                    current = get_workout_request(session, existing.id)
+                    if current is None or current.model_dump(mode="json") != editor["snapshot"]:
+                        raise ValueError("This request changed elsewhere. Close and reopen its card before saving.")
+                    update_workout_request(session, existing.id, workout)
+                    move_workout_request(session, existing.id, destination)
+                else:
+                    create_workout_request(session, {"week_start": week_start_for(destination),
+                                                       "request_date": destination, "workout": workout})
+        except Exception as error:
+            st.error(f"Could not save workout: {error}")
+        else:
+            navigate(destination)
+            refresh(f"Saved workout for {destination.isoformat()}.")
+    if existing and st.button("Delete workout", key=f"delete_{existing.id}"):
+        try:
+            with session_factory.begin() as session:
+                current = get_workout_request(session, existing.id)
+                if current is None or current.model_dump(mode="json") != editor["snapshot"]:
+                    raise ValueError("This request changed elsewhere. Close and reopen its card before deleting.")
+                delete_workout_request(session, existing.id)
+        except Exception as error:
+            st.error(f"Could not delete workout: {error}")
+        else:
+            open_editor()
+            refresh("Deleted requested workout.")
+
+
+def render_details(view, session_factory):
+    editor = st.session_state.training_editor
+    if not editor:
+        st.subheader("Workout details")
+        st.write("Click a date to add a workout. Click a card to edit a request or record feedback.")
+        st.caption("Drag requested cards to move dates. Accepted workouts use an explicit schedule move.")
+        return
+    if editor["kind"] in {"new", "request"}:
+        render_request_editor(view, session_factory, editor)
+    else:
+        version = view.accepted if editor["kind"] == "accepted" else view.draft
+        item = next((s for s in version.sessions if s.id == UUID(editor["id"])), None) if version else None
+        if item is None:
+            st.warning("This plan has changed. Select a current card.")
+        else:
+            st.subheader("Accepted workout" if editor["kind"] == "accepted" else "Proposed workout")
+            st.write(item.name)
+            st.caption(f"{item.scheduled_date} · {item.session_type} · {item.intensity}")
+            if item.planned_duration_min is not None:
+                st.write(f"Duration: {item.planned_duration_min:g} minutes")
+            if item.run_format:
+                st.write(item.run_format)
+            if item.exercises:
+                st.dataframe(item.exercises, hide_index=True, width="stretch")
+            if item.purpose:
+                st.write(item.purpose)
+            if item.fallback:
+                st.caption(f"Fallback: {item.fallback}")
+            if editor["kind"] == "accepted":
+                render_session_outcome_form(version, session_factory, view.outcomes, item)
+            else:
+                st.caption("Review and accept or discard the whole proposal below the calendar.")
+    if st.button("Close details"):
+        open_editor()
+        refresh()

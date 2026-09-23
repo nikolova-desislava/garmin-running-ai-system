@@ -1,4 +1,4 @@
-"""Date-only adapter for the streamlit-calendar 1.4.0 prototype.
+"""Date-only adapter shared by the Training workspace and calendar prototype.
 
 The renderer uses a fixed UTC coordinate system solely to prevent the wrapper's
 dateClick.toISOString() from shifting the clicked day. No timezone conversion

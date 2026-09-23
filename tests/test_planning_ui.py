@@ -5,9 +5,10 @@ import pytest
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 from streamlit.testing.v1 import AppTest
+import streamlit as st
 
 from garmin_training.db.base import Base
-from garmin_training.db.models import PlanVersion, RevisionRequest, SessionOutcome
+from garmin_training.db.models import CalendarWorkoutRequest, PlanVersion, RevisionRequest, SessionOutcome
 from garmin_training.planning_lifecycle import accept_plan_version, accepted_version, create_plan_draft, get_active_plan
 from garmin_training.training_feedback import record_session_outcome
 from garmin_training.weekly_inputs import WeeklyInputs
@@ -35,6 +36,8 @@ def ui_engine(tmp_path, monkeypatch):
     def unexpected_llm_call():
         pytest.fail("Saving feedback and moving workouts must not call the LLM")
     monkeypatch.setattr("garmin_training.planning.openai_client", unexpected_llm_call)
+    monkeypatch.setattr("garmin_training.ui.calendar_editor.calendar",
+                        lambda **kwargs: st.session_state.pop("test_calendar_payload", {}))
     yield engine
     engine.dispose()
 
@@ -43,10 +46,32 @@ def widget(elements, label):
     return next(item for item in elements if item.label == label)
 
 
-def start_app():
-    app = AppTest.from_file(APP_PATH, default_timeout=20).run()
+def start_app(*, select_accepted=True):
+    app = AppTest.from_file(APP_PATH, default_timeout=20)
+    app.session_state["training_week"] = date(2026, 9, 21)
+    app.run()
     assert not app.exception
+    if select_accepted:
+        from garmin_training import db
+        with Session(db.create_db_engine()) as session:
+            current = accepted_version(get_active_plan(session))
+            identity = current.sessions[0].id
+        click_card(app, identity)
     return app
+
+
+def click_card(app, identity):
+    app.session_state["test_calendar_payload"] = {
+        "callback": "eventClick", "eventClick": {"event": {"id": str(identity), "allDay": True}}}
+    app.run()
+    assert not app.exception
+
+
+def click_day(app, day):
+    app.session_state["test_calendar_payload"] = {
+        "callback": "dateClick", "dateClick": {"allDay": True, "date": f"{day}T00:00:00.000Z"}}
+    app.run()
+    assert not app.exception
 
 
 def test_accepted_plan_renders_after_database_session_closes(ui_engine):
@@ -156,6 +181,8 @@ def test_separate_move_action_keeps_version_history(ui_engine):
         outcome = session.scalar(select(SessionOutcome))
         assert outcome.status == "moved" and outcome.feeling is None
         assert outcome.actual_date is outcome.actual_duration_min is outcome.perceived_exertion is None
+        moved_id = versions[1].sessions[0].id
+    click_card(app, moved_id)
     widget(app.segmented_control, "How did it feel?").set_value("strong").run()
     widget(app.button, "Save feedback").click().run()
     assert not app.exception
@@ -168,7 +195,7 @@ def test_separate_move_action_keeps_version_history(ui_engine):
 
 def test_weekly_target_editor_saves_reloads_and_switches_weeks(ui_engine):
     app = start_app()
-    widget(app.date_input, "Target week: choose any date").set_value(date(2026, 9, 23)).run()
+    widget(app.date_input, "Week").set_value(date(2026, 9, 23)).run()
     assert widget(app.selectbox, "Run days").value == "Auto"
     widget(app.selectbox, "Run days").select(3)
     widget(app.selectbox, "Strength / HYROX days").select(2)
@@ -183,12 +210,12 @@ def test_weekly_target_editor_saves_reloads_and_switches_weeks(ui_engine):
         assert session.scalar(select(func.count()).select_from(PlanVersion)) == 1
         assert session.scalar(select(func.count()).select_from(RevisionRequest)) == 0
     app = start_app()
-    widget(app.date_input, "Target week: choose any date").set_value(date(2026, 9, 21)).run()
+    widget(app.date_input, "Week").set_value(date(2026, 9, 21)).run()
     assert widget(app.selectbox, "Run days").value == 3
     assert widget(app.selectbox, "Dance days").value == 0
-    widget(app.date_input, "Target week: choose any date").set_value(date(2026, 9, 28)).run()
+    widget(app.date_input, "Week").set_value(date(2026, 9, 28)).run()
     assert widget(app.selectbox, "Run days").value == "Auto"
-    widget(app.date_input, "Target week: choose any date").set_value(date(2026, 9, 21)).run()
+    widget(app.date_input, "Week").set_value(date(2026, 9, 21)).run()
     widget(app.selectbox, "Run days").select("Auto")
     widget(app.button, "Save weekly targets").click().run()
     with Session(ui_engine) as session:
@@ -197,7 +224,7 @@ def test_weekly_target_editor_saves_reloads_and_switches_weeks(ui_engine):
 
 def test_weekly_target_editor_rejects_conflict_without_saving(ui_engine):
     app = start_app()
-    widget(app.date_input, "Target week: choose any date").set_value(date(2026, 9, 21)).run()
+    widget(app.date_input, "Week").set_value(date(2026, 9, 21)).run()
     widget(app.selectbox, "Run days").select(6)
     widget(app.selectbox, "Recovery days").select(2)
     widget(app.button, "Save weekly targets").click().run()
@@ -205,3 +232,23 @@ def test_weekly_target_editor_rejects_conflict_without_saving(ui_engine):
     assert any("Run days and recovery days cannot exceed 7" in item.value for item in app.error)
     with Session(ui_engine) as session:
         assert get_weekly_targets(session, date(2026, 9, 21)).run_days is None
+
+
+def test_calendar_request_editor_saves_and_validator_reads_the_week(ui_engine):
+    app = start_app(select_accepted=False)
+    click_day(app, "2026-09-24")
+    widget(app.number_input, "Distance in km (optional)").set_value(6.0)
+    widget(app.button, "Save workout").click().run()
+    assert not app.exception
+    assert any("Saved workout" in item.value for item in app.success)
+    with Session(ui_engine) as session:
+        request = session.query(CalendarWorkoutRequest).one()
+        assert request.week_start == date(2026, 9, 21)
+        assert request.request_date == date(2026, 9, 24)
+        assert request.activity_type == "run" and request.distance_km == 6
+        request_id = request.id
+    app = start_app(select_accepted=False)
+    click_card(app, request_id)
+    assert widget(app.number_input, "Distance in km (optional)").value == 6.0
+    progress = next(item.value for item in app.dataframe if "Accounted days" in item.value.columns)
+    assert progress.loc[progress.Activity == "Run", "Accounted days"].iloc[0] == 1
