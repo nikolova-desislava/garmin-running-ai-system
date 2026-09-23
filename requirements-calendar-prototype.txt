@@ -1,0 +1,4 @@
+# Optional, isolated calendar evaluation; install after requirements.txt.
+streamlit==1.64.0
+streamlit-calendar==1.4.0
+playwright==1.63.0

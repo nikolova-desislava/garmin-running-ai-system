@@ -1,6 +1,6 @@
 # Calendar Planning Implementation Plan
 
-Status: incremental implementation started. Weekly target persistence, typed validation, and a Streamlit editor are delivered. Workout requests now have Pydantic contracts, a separate SQLAlchemy table, a tested migration applied to local PostgreSQL, and reusable CRUD/date-move services. Next evaluate a Streamlit calendar component and build the visual week editor. Scheduling, input snapshots, planner integration, and FastAPI remain pending; generation does not yet consume these inputs.
+Status: incremental implementation started. Weekly target persistence, typed validation, and a Streamlit editor are delivered. Workout requests now have Pydantic contracts, a separate SQLAlchemy table, a tested migration applied to local PostgreSQL, reusable CRUD/date-move services, and a passing synthetic visual calendar prototype. Next integrate the tested calendar component into the real Streamlit workflow over PostgreSQL. Scheduling, input snapshots, planner integration, and FastAPI remain pending; generation does not yet consume these inputs.
 
 Frontend direction was revised after discussion: validate the workflow with a small Streamlit interface first, add FastAPI, and reconsider React once interface limitations justify it. The original React stage below is deferred, not an immediate migration commitment.
 
@@ -14,7 +14,7 @@ Frontend direction was revised after discussion: validate the workflow with a sm
 - Add numeric weekly controls for running, strength, dance, and recovery days.
 - Keep weekly free-text notes short and optional. Use code and typed data for selections, counts, locking, and validation.
 - Preserve accepted plan versions, completed/modified prescriptions, and workout feedback.
-- Display a Monday–Sunday calendar with dated workout cards, click-to-add/edit, week switching, and drag-and-drop date moves. Build on the reusable backend; evaluate component support before choosing a Streamlit calendar dependency. No component is selected or installed yet.
+- Display a Monday–Sunday calendar with dated workout cards, click-to-add/edit, week switching, and drag-and-drop date moves. The prototype selects `streamlit-calendar==1.4.0`; Calendar is the first tab and the component is pinned for the first real editor.
 - Account for a future polished frontend and mobile use. Google Calendar remains a later integration.
 
 ## Recommended decisions
@@ -52,6 +52,16 @@ Use the existing Python modular monolith and PostgreSQL database.
 | Future Google adapter | Translate accepted workouts and external events without embedding Google behavior in the scheduler |
 
 The frontend never owns the only copy of a planning rule. Client-side validation is convenience; Python validation is authoritative. Calendar display performs no LLM calls.
+
+### Calendar component evaluation (2026-09-23)
+
+The prototype uses `streamlit-calendar==1.4.0`, a Streamlit wrapper around FullCalendar. Its all-day `dayGridWeek` view supports the required Monday–Sunday cards, multiple requests on one date, date click, event click, and event changes from dragging. The adapter sets `firstDay=1`, `timeZone="UTC"`, `editable=True`, and disables duration resizing. The UTC setting applies only to the component’s browser wire format; domain values remain date-only and the adapter accepts only the component’s exact all-day midnight payload.
+
+The prototype puts Calendar first in `st.tabs`. The component has an open issue describing blank rendering when it is placed in a later tab after navigation. Keeping Calendar first is the tested workaround. The component also has an open dateClick daylight-saving issue; the adapter’s strict payload check and UTC rendering were tested across Berlin, Los Angeles, and Tokyo, including DST boundary weeks.
+
+The synthetic prototype is [calendar_prototype.py](../calendar_prototype.py), with the component adapter in `garmin_training/calendar_component.py` and the browser check in `scripts/check_calendar_prototype.py`. Install the isolated evaluation dependencies from `requirements-calendar-prototype.txt`; they are not yet part of the main runtime requirements. The browser check passed in all three time zones for render, add, edit, drag, week switching, tab navigation, failed-save rollback, DST/year boundary dates, and reset behavior. Python tests passed **318 tests**, including nine component tests. It uses in-memory synthetic data and does not access PostgreSQL, personal records, plans, or the LLM.
+
+Decision: proceed with `streamlit-calendar` for the first real editor prototype, pin the tested version, put Calendar first, use all-day events, and route every drag through `move_workout_request`. Reassess the component after real use; move to a custom component or React only if its tab/date behavior becomes a practical limitation.
 
 ### Proposed domain additions
 
@@ -118,7 +128,7 @@ Detail edits submit a complete replacement workout: omitted/null optional fields
 
 Service verification: **309 tests passed** in the full suite. All **40 new service cases** also passed against a disposable PostgreSQL database, removed afterward. Tests cover all activity types and optional details, reloads, empty reads, week isolation, duplicate dates, detail clearing/type changes, cross-week/year moves, missing IDs, invalid edits/dates without partial writes, rollback of every mutation, and preservation of every existing synthetic plan/feedback/target table. No new migration, application-record writes, or LLM calls were needed.
 
-Next: evaluate a Streamlit component for the requested visual calendar and then implement the editor over these services. The calendar UI, planner integration, and user-led live workflow verification remain pending.
+Next: integrate `streamlit-calendar==1.4.0` into the real Streamlit editor over PostgreSQL, keeping Calendar as the first tab and using the existing CRUD/move services. The planner integration and user-led live workflow verification remain pending.
 
 - Completed: a `CalendarWorkoutRequest` table with a stable ID and a separate Pydantic input contract for the selected calendar week, workout date, activity type, subtype, and optional distance/duration/intensity/description fields.
 - Use date-only values; do not add start times, time zones, hourly availability, or Google Calendar behavior.
