@@ -1,6 +1,6 @@
 # Calendar Planning Implementation Plan
 
-Status: incremental implementation started. Weekly target persistence, typed validation, and a Streamlit editor are delivered. Workout requests now have Pydantic contracts, a separate SQLAlchemy table, a tested migration applied to local PostgreSQL, reusable CRUD/date-move services, and a passing synthetic visual calendar prototype. Next integrate the tested calendar component into the real Streamlit workflow over PostgreSQL. Scheduling, input snapshots, planner integration, and FastAPI remain pending; generation does not yet consume these inputs.
+Status: incremental implementation started. Weekly target persistence, typed validation, and a Streamlit editor are delivered. Workout requests now have Pydantic contracts, a separate SQLAlchemy table, a tested migration applied to local PostgreSQL, reusable CRUD/date-move services, and a passing synthetic visual calendar prototype. A separate read-only weekly counting and feasibility backend is implemented; its policy is documented below. Next integrate the tested calendar component into the real Streamlit workflow over PostgreSQL. Scheduling, input snapshots, planner integration, and FastAPI remain pending; generation does not yet consume these inputs.
 
 Frontend direction was revised after discussion: validate the workflow with a small Streamlit interface first, add FastAPI, and reconsider React once interface limitations justify it. The original React stage below is deferred, not an immediate migration commitment.
 
@@ -141,6 +141,25 @@ Next: integrate `streamlit-calendar==1.4.0` into the real Streamlit editor over 
 Done when the user can enter Thursday and Sunday runs, optionally fix subtype/distance/intensity, add strength or dance on other dates, reload the app, and see the same requests preserved.
 
 ### 2. Scheduling and proposal validation
+
+#### Delivered increment: weekly counting and conflict validation
+
+`garmin_training/weekly_validation.py` provides typed inputs/results and the pure `validate_week` function. `garmin_training/weekly_validation_service.py` provides `validate_saved_week(session, week_start, as_of=...)`, loading saved targets, requests, and factual outcomes. Neither function creates schedules, modifies records, flushes/commits the caller's session, or calls the LLM. No migration or UI change is required. Validation is not yet connected to generation, revision, or acceptance.
+
+The explicit policy version is `weekly-day-counts-v1`:
+
+- Count distinct dates per run, strength/HYROX, dance, and recovery category. Multiple requests/outcomes in one category on one date contribute one day. The union of requested and performed dates avoids double-counting without asserting that a requested prescription was completed.
+- Numbers are exact targets; zero prohibits that category. Auto stays null and returns a feasible minimum/maximum conditional on the other targets and date restrictions. These marginal ranges are not jointly chosen targets or training recommendations. No automatic target is selected yet.
+- Completed run/strength/HYROX/dance/rest/recovery sessions map to their corresponding categories. Changed outcomes and completed mixed/prehab sessions require explicit classification through the transient `outcome_categories` argument; free text is never interpreted. `other` occupies a training date without contributing to run/strength/dance targets. Unknown classifications block confirmation.
+- Only completed/modified outcomes count as performed. Use actual date, falling back to scheduled date for legacy rows with no actual date; exclude dates outside the selected week and after `as_of`. Query outcomes across plan versions, so a single outcome attached to a superseded session remains factual and is counted once. Planned prescriptions without outcomes do not count as performed.
+- `WeekDayPolicy` accepts explicit recovery/unavailable dates and permission for multiple sessions across the week or on selected dates. These policy inputs are transient, with persistence and editing deferred. Recovery excludes training; a recovery activity alongside training does not make a recovery day. An unavailable date supplies no new capacity and is not implicitly recovery; an explicit recovery reservation can coincide with it. Actual training is still counted on an unavailable date.
+- Already fixed same-date categories are allowed. By default, feasibility can add one training category to an empty eligible date; adding categories to occupied dates or several categories to an empty date requires explicit multiple-session permission. Recovery/unavailable restrictions still apply. This counts category days, not individual session placements.
+- New capacity starts on `as_of`, inclusive. Past unperformed requests generate conflicts rather than silently satisfying a target; a same-category performance on that date resolves the day-count conflict only. Past empty dates are not retrospectively labeled recovery. Explicit recovery reservations count as commitments, not proof of past recovery.
+- Return structured conflicts for target excess, training on recovery dates, requests on unavailable dates, unknown performed categories, unperformed past requests, and insufficient remaining date capacity. Feasibility exhausts seven-day count possibilities and returns no schedule. It does not evaluate workload, spacing, medical safety, or exercise prescriptions.
+
+For example, four run days, three strength days, two dance days, and two recovery days cannot fit under the default one-new-category-per-date rule. They can fit when multiple sessions are explicitly permitted. Three already committed run dates always conflict with an exact target of two.
+
+Verification (2026-09-23): **399 tests passed**, including **81 new cases** (27 pure-policy cases and 54 adapter cases). Synthetic tests cover the counting contract, boundary dates, policy conflicts, independent enumeration of 80 small scheduling scenarios, saved-input reloads, outcome lineage, actual-date filtering, transient classifications, and preservation of all database state. Database adapter tests exercise both metadata-created and Alembic-migrated temporary SQLite schemas. This increment did not run against PostgreSQL or write application records. Live PostgreSQL/Streamlit/LLM verification remains separate.
 
 - Implement deterministic day counting, target feasibility, scheduling, and fixed-field preservation.
 - Reuse existing templates; retain model outputs as weak evidence, not planning authority.

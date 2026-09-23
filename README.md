@@ -23,6 +23,8 @@ For an accepted plan, select a workout and mark **Completed**, **Changed**, or *
 
 In **Inputs → Weekly targets**, choose any date in a Monday–Sunday week and save run, strength/HYROX, dance, and recovery day counts (0–7 or **Auto**). These are distinct activity days, not session counts. Auto leaves a count undecided; zero requests none. Training categories can share a date; recovery days exclude training. Targets are saved separately in PostgreSQL. **They do not affect Generate plan yet**; the next calendar-planning steps will consume them. Existing planner inputs remain below this editor.
 
+The reusable weekly validator now counts saved workout requests and performed days and checks exact targets, recovery/unavailable dates, and permission for multiple sessions. Auto returns feasible ranges without choosing a target. Use `validate_saved_week` in `garmin_training/weekly_validation_service.py` with an explicit week start and `as_of` date; it returns typed progress/conflicts without changing records or calling the LLM. It is not yet wired into the UI or planner. See the [counting policy](docs/calendar_planning_implementation_plan.md#delivered-increment-weekly-counting-and-conflict-validation).
+
 ## Current Pipeline
 
 Run from the repository root.
