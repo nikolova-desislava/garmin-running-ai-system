@@ -47,3 +47,8 @@ def feedback_clock(monkeypatch):
 
     monkeypatch.setattr("garmin_training.training_feedback.date", FixedDate)
     monkeypatch.setattr("garmin_training.training_feedback.datetime", FixedDateTime)
+    monkeypatch.setattr("garmin_training.planning_inputs.date", FixedDate)
+    monkeypatch.setattr("garmin_training.manual_planning.date", FixedDate)
+    monkeypatch.setattr("garmin_training.ui.accepted_editor.date", FixedDate)
+    monkeypatch.setattr("garmin_training.calendar_completion.date", FixedDate)
+    monkeypatch.setattr("garmin_training.ui.calendar_editor.date", FixedDate)

@@ -80,7 +80,7 @@ def render_session_outcome_form(current, session_factory, outcomes, planned_sess
 
     with st.expander("Move workout"):
         if planned_session.is_fixed:
-            st.caption("This workout is fixed and cannot be moved.")
+            st.caption("Use Edit workout above to change a fixed upcoming workout's date.")
         elif existing and existing.status in {"completed", "modified"}:
             st.caption("A completed or changed workout cannot be moved.")
         else:

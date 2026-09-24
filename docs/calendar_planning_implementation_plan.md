@@ -1,6 +1,6 @@
 # Calendar Planning Implementation Plan
 
-Status: the agreed Training workspace is implemented in Streamlit, with Insights and Assistant as the other two sections. Training combines a clickable Monday–Sunday calendar, weekly targets, contextual request editing/feedback, validation, and proposal review using one selected week. The tested drag-and-drop component is now integrated over the existing PostgreSQL services. Scheduling, input snapshots, planner integration, and FastAPI remain pending; generation does not yet consume calendar inputs.
+Status: Training shows one calendar of workouts with immediate manual saves and direct completion. Requested/Accepted distinctions remain internal; only AI proposals need acceptance. Calendar-aware proposals retain input snapshots and must pass fixed-field/day-count checks before storage and acceptance. Training remains the first Streamlit tab, with Insights and Assistant separate. FastAPI, persisted day policies and deterministic training-load/spacing evaluation remain pending.
 
 Frontend direction was revised after discussion: validate the workflow with a small Streamlit interface first, add FastAPI, and reconsider React once interface limitations justify it. The original React stage below is deferred, not an immediate migration commitment.
 
@@ -97,6 +97,12 @@ Saving calendar inputs does not mutate an accepted plan. A drag or date edit of 
 - Inventory existing weekly Markdown inputs for a reviewed transfer. Do not overwrite or automatically reinterpret the user's current notes.
 - Resolve the recommended counting semantics in the initial contract review.
 
+### Deferred user request: rest/recovery calendar entries (2026-09-24)
+
+- Review and clarify what **rest day** and **recovery day** mean in this app, whether they need distinct options, and how each counts toward weekly targets. The user expected them to mean the same thing; do not assume a distinction has already been agreed.
+- Allow adding rest/recovery days by clicking a calendar date, using the same simple flow as adding workouts, with editing and deletion. Include a way to explicitly record a past rest/recovery day so weekly accounting can use it without guessing from an empty date.
+- Keep the implementation simple and reuse the calendar workflow. This is a future requirement only: the user explicitly requested documentation now, with no code, target-policy or database changes. Exact-target relaxation has not been approved.
+
 ### 1. Calendar inputs and weekly targets
 
 First slice delivered: `WeeklyTrainingTargets` stores counts independently of generated plans; `weekly_targets.py` validates 0–7/Auto values and Monday-start weeks; the Inputs tab saves/reloads each week's targets. Run/strength/dance days may overlap, but each category plus recovery days must fit within seven days. Migration `b8e61f24c093` is applied to local PostgreSQL. The full suite passed 110 tests after this slice. This does not implement Auto resolution, calendar requests, input revisions/snapshots, or planner enforcement.
@@ -132,7 +138,7 @@ The initial form/table Calendar tab has been replaced by the agreed visual Train
 
 Clicking an empty date opens a contextual request editor, changing activity immediately updates its fields, and blank optional amounts remain null even after clearing saved values. Request edits/deletes detect stale editor snapshots; drag callbacks check the saved original date. A failed transaction remounts the calendar from committed data; a handled callback is not replayed. Accepted and draft cards cannot be dragged: accepted moves use the existing explicit lifecycle action and drafts are reviewed as whole proposals. Visibility controls distinguish requests, accepted sessions, and draft previews without inventing links between them.
 
-Weekly targets, progress, recovery check-ins, and plan review now share Training. Validation uses today's date and shows plain-language conflicts with dates, hiding raw codes and unavailable ranges. The existing single notes document lives in a collapsed panel with its original date range; switching the calendar week never overwrites or relabels it. Generation remains clearly labeled as using legacy notes/feedback and supports the selected current or next calendar week through existing services. Revisions retain their original plan window. Assistant adds the selected week's requests/targets/validation to questions. Per-week note persistence, calendar-aware generation, policy editors, and user-led live verification remain pending.
+Weekly targets, progress, recovery check-ins, and plan review share Training. Validation uses today's date and shows plain-language conflicts with dates. The existing single notes document retains its original date range across week navigation. Generation now accepts the selected calendar week and consumes saved calendar inputs; revisions retain their original plan window. Assistant adds selected-week requests/targets/validation to questions. Per-week note persistence, policy editors and user-led live verification remain pending.
 
 Browser verification uses the real application shell through `tests/fixtures/training_workspace_app.py`, with a synthetic temporary SQLite database and LLM calls blocked, via `scripts/check_training_workspace.py`. Python regressions cover the shared week, separate card states, immediate type switching, optional-value clearing, same-day requests, cross-year moves, stale edits, rollback, feedback, and draft acceptance/discard.
 
@@ -150,9 +156,31 @@ Done when the user can enter Thursday and Sunday runs, optionally fix subtype/di
 
 ### 2. Scheduling and proposal validation
 
+#### Delivered increment: one calendar and direct completion (2026-09-24)
+
+Ordinary workout cards replace the Requested/Accepted visibility controls. The remaining toggle previews AI proposals. Explicitly linked input/plan cards merge for display, while unrelated legacy records remain distinct. Manual additions and changes save immediately; AI changes still require acceptance. Cards expose editing, deletion and completion as applicable, with factual completed records protected against accidental rewriting.
+
+`calendar_completion.py` records a user's confirmation on the saved workout date. Inputs without a plan store only nullable `completed_on` (migration `e8b4c20d153f`); linked current prescriptions reuse existing `SessionOutcome` records. No plan or LLM call is needed and no actual distance, duration, effort or feeling is inferred. Future completions and stale edits are rejected. Direct completion is reversible with Undo completion; linked outcome corrections use the existing feedback editor.
+
+Weekly validation counts confirmed dates and removes completed inputs from pending obligations. Planning snapshots retain activity/date facts separately from fixed future requests, prevent double counting explicit links, and become stale when completion changes. Feedback context includes these facts without treating requested amounts as measured performance. This resolves past-input blockers when the user actually performed the workouts.
+
+Verification: **476 tests passed**, **57 integration/migration cases passed** against disposable PostgreSQL, and Chromium passed in Berlin, Los Angeles and Tokyo, including completion/reload/undo. Migration `e8b4c20d153f` is applied locally with no schema drift. The browser harness retains synthetic dependencies across overlapping reruns. No live LLM calls were made; full user-led planning verification remains pending.
+
+#### Delivered increment: accepted editing and calendar-aware proposals
+
+`manual_planning.change_accepted_workout` saves explicit edits/removals as a new accepted version, retaining prior sessions and feedback lineage. The contextual editor supports upcoming dates within the plan window, name, duration, intensity, run details/total distance and exercises. **Delete accepted workout** appears directly beneath the selected card's name/date, outside the collapsed editor, and permits removal of unperformed sessions even after their scheduled date. Completed/modified records show a disabled button with an explanation. Past prescriptions cannot be rewritten; feedback corrections are separate. Explicit manual changes supersede pending drafts. Linked request edits/deletions happen in the same transaction, while editing a request alone still leaves the accepted plan unchanged. Manual changes do not perform target/load/spacing optimization.
+
+`planning_inputs.py` captures the selected range's targets, requests, factual performances, feedback and accepted session identities in each proposal's metadata. `planning.py` uses these inputs for generation/revision; `planning_lifecycle.py` checks them both before storage and before acceptance. Checks cover one-to-one request fulfilment, all supplied fields/dates, exact category-day counts, completed/manual protections, canonical date-only values, no new past prescriptions and no additional same-date training beyond existing commitments. Auto counts remain model proposals for human review. A changed input, feedback, accepted version or calendar day makes an existing draft stale. Validation failures leave the accepted plan intact and failed revision attempts can be retried.
+
+Migration `d7a3b19f042e` adds nullable request UUIDs and typed workout JSON to immutable planned sessions, with no foreign key to mutable requests, and preserves fractional planned durations. Existing rows are left unlinked. The migration is applied locally and `alembic check` reports no new upgrade operations. PostgreSQL tests run through `scripts/check_calendar_planning_database.py` using a disposable database and synthetic records only. Browser checks include accepted edits/removal and reloads in three time zones. No live LLM generation or user-record editing was performed during verification.
+
+Remaining boundaries: no deterministic training-load/spacing solver, persisted recovery/unavailable-date policies, per-week notes or actual-category editor. Numeric targets require known performed categories; changed/mixed outcomes without classification block enforcement. Manual changes and old plans keep their historical prescriptions; new generated proposals use the snapshot checks. FastAPI/React and user-led real-week verification remain separate steps.
+
+Verification: the full regression run passed **454 tests**. A final correction makes a manually entered zero duration fail validation instead of clearing a linked request; all **40 focused calendar-planning tests** passed afterward, including the added regression. **38 PostgreSQL integration/migration cases** passed in a disposable database, and the browser checks passed in Berlin, Los Angeles and Tokyo. The local migration is applied; no live LLM calls or workout-record edits were made.
+
 #### Delivered increment: weekly counting and conflict validation
 
-`garmin_training/weekly_validation.py` provides typed inputs/results and the pure `validate_week` function. `garmin_training/weekly_validation_service.py` provides `validate_saved_week(session, week_start, as_of=...)`, loading saved targets, requests, and factual outcomes. Neither function creates schedules, modifies records, flushes/commits the caller's session, or calls the LLM. No migration or UI change is required. Validation is not yet connected to generation, revision, or acceptance.
+`garmin_training/weekly_validation.py` provides typed inputs/results and the pure `validate_week` function. `garmin_training/weekly_validation_service.py` provides `load_week_validation_input` and `validate_saved_week`, loading saved targets, requests, and factual outcomes without writes or LLM calls. The planning-input integration now uses this policy for preflight feasibility, with proposal-specific checks at draft creation and acceptance.
 
 The explicit policy version is `weekly-day-counts-v1`:
 

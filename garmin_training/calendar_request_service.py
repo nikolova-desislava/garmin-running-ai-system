@@ -50,6 +50,9 @@ def _write_row(session: Session, request_id: UUID | str) -> RequestRow:
     )
     if row is None:
         raise WorkoutRequestNotFoundError(f"Calendar workout request not found: {request_id}")
+    from garmin_training.calendar_completion import request_completion_dates
+    if request_id in request_completion_dates(session, [request_id]):
+        raise ValueError("This workout is completed. Undo its completion before editing, moving or deleting the request.")
     return row
 
 

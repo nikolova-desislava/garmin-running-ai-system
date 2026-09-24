@@ -1,6 +1,7 @@
 """Existing plan lifecycle controls, located below the Training calendar."""
 
 from datetime import date, timedelta
+import json
 
 import streamlit as st
 
@@ -10,7 +11,6 @@ from garmin_training.planning_lifecycle import (
     get_plan_version, plan_version_to_json,
 )
 from garmin_training.ui.state import navigate, open_editor, refresh
-from garmin_training.weekly_targets import week_start_for
 
 
 def plan_export_name(version):
@@ -51,6 +51,27 @@ def _proposal_created(result, session_factory):
     refresh("Proposal ready for review. It is not active until accepted.")
 
 
+def readable_changes(changes):
+    def describe(raw):
+        if raw == "—":
+            return "None"
+        value = json.loads(raw)
+        if isinstance(value, dict):
+            return value.get("rationale") or value.get("focus", "Plan notes updated")
+        return "; ".join(
+            f"{item['session']} · {item['intensity'].replace('_', ' ')}"
+            + (f" · {item['duration_min']:g} min" if item["duration_min"] is not None else "")
+            + (f" · {item['workout']['distance_km']:g} km" if (item.get("workout") or {}).get("distance_km") is not None else "")
+            for item in value)
+    rows = []
+    for change in changes:
+        before, after = describe(change["accepted"]), describe(change["proposed"])
+        if before == after:
+            after += " · details updated (see proposal details)"
+        rows.append({"Date": change["date"], "Current": before, "Proposed": after})
+    return rows
+
+
 def render_plan_review(view, session_factory):
     st.subheader("Plan review")
     current, draft = view.accepted, view.draft
@@ -59,9 +80,9 @@ def render_plan_review(view, session_factory):
         st.caption(f"Proposal dates: {draft.training_plan.start_date} to {draft.training_plan.end_date}. Accepting applies to the full proposal.")
         if current and current.training_plan_id == draft.training_plan_id:
             changes = compare_plan_versions(current, draft)
-            with st.expander("Changes from accepted version", expanded=True):
+            with st.expander("Proposed changes", expanded=True):
                 if changes:
-                    st.dataframe(changes, hide_index=True, width="stretch")
+                    st.dataframe(readable_changes(changes), hide_index=True, width="stretch")
                 else:
                     st.info("No structured plan changes detected.")
         with st.expander("Proposal details"):
@@ -86,31 +107,27 @@ def render_plan_review(view, session_factory):
                 refresh("Plan accepted." if action is accept_plan_version else "Proposal discarded.")
 
     if current:
-        st.subheader(f"Accepted plan · v{current.version_number}")
+        st.subheader(f"Current plan · v{current.version_number}")
         st.caption(f"Original plan dates: {current.training_plan.start_date} to {current.training_plan.end_date}.")
-        with st.expander("Accepted plan details"):
+        with st.expander("Current plan details"):
             st.markdown(current.rendered_markdown)
-            st.download_button("Download accepted markdown", data=current.rendered_markdown,
+            st.download_button("Download plan", data=current.rendered_markdown,
                                file_name=plan_export_name(current), mime="text/markdown")
         if current.training_plan.end_date < view.week_start or current.training_plan.start_date > view.week_start + timedelta(days=6):
-            st.caption("The accepted plan is outside the visible week.")
-            if st.button("Go to accepted plan"):
+            st.caption("The current plan is outside the visible week.")
+            if st.button("Go to current plan"):
                 navigate(current.training_plan.start_date)
                 refresh()
     elif not draft:
-        st.caption("No accepted plan yet. Requested workouts are saved as inputs.")
+        st.caption("Your workouts are saved. Generate a proposal when you want the AI to fill the week.")
 
-    with st.expander("Current planner · generate or revise"):
-        st.info("This planner uses your saved notes and feedback. Calendar requests and weekly targets are not used by generation or revision yet.")
-        today_week = week_start_for(date.today())
-        window = "current_week" if view.week_start == today_week else "next_calendar_week" if view.week_start == today_week + timedelta(days=7) else None
+    with st.expander("Generate or revise"):
+        st.caption("Uses your calendar workouts, weekly targets, notes and feedback. Your dates and details stay fixed; Auto counts are proposed for review.")
         st.caption(f"Generate for the selected week: {view.week_start} to {view.week_start + timedelta(days=6)}.")
-        if window is None:
-            st.caption("The current generator supports this week and next week. Navigate to either to generate a proposal.")
-        if st.button("Generate plan", disabled=window is None, type="primary"):
+        if st.button("Generate plan", disabled=view.week_start + timedelta(days=6) < date.today() or bool(draft), type="primary"):
             try:
                 with st.spinner("Generating proposal..."):
-                    result = planning.generate_training_plan(planning_window=window)
+                    result = planning.generate_training_plan(week_start=view.week_start)
             except Exception as error:
                 st.error(f"Could not generate plan: {error}")
             else:

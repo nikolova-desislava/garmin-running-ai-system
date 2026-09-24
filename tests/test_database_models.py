@@ -144,13 +144,15 @@ def test_feeling_migration_preserves_existing_feedback(tmp_path, monkeypatch):
     database_url = f"sqlite:///{tmp_path / 'existing_feedback.db'}"
     monkeypatch.setenv("GARMIN_DATABASE_URL", database_url)
     config = Config("alembic.ini")
-    command.upgrade(config, "5cbdc6c292da")
+    command.upgrade(config, "head")
     engine = create_engine(database_url)
     with Session(engine) as session:
         draft = create_plan_draft(session, sample_plan(), rendered_markdown="# Existing plan")
         accept_plan_version(session, draft.id)
         planned_id = draft.sessions[0].id
         session.commit()
+    # Remove later columns before inserting an old-format feedback record.
+    command.downgrade(config, "5cbdc6c292da")
     outcome_id = uuid4()
     with engine.begin() as connection:
         connection.execute(text(

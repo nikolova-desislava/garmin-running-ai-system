@@ -48,7 +48,7 @@ def test_workspace_read_and_navigation_do_not_write_or_relabel_plans(ui_engine):
     widget(app.button, "Next week").click().run()
     assert app.session_state["training_week"] == MON + timedelta(days=7)
     assert any("outside the visible week" in item.value for item in app.caption)
-    widget(app.button, "Go to accepted plan").click().run()
+    widget(app.button, "Go to current plan").click().run()
     assert app.session_state["training_week"] == MON
     assert snapshot(ui_engine) == before
 
@@ -74,6 +74,45 @@ def test_loader_and_calendar_keep_requests_accepted_and_drafts_distinct(ui_engin
     assert another.draft is None and another.requests == []
     assert week_events(another, ["Requested", "Accepted", "Draft"]) == []
     assert snapshot(ui_engine) == before
+
+
+def test_calendar_merges_explicitly_linked_workout_without_acceptance_controls(ui_engine):
+    request = saved_request(ui_engine, "2026-09-21")
+    with Session(ui_engine) as session:
+        payload = sample_plan()
+        payload["sessions"][0].update(calendar_request_id=str(request.id), workout=request.workout.model_dump())
+        linked = create_plan_draft(session, payload, rendered_markdown="")
+        from garmin_training.planning_lifecycle import accept_plan_version
+        accept_plan_version(session, linked.id)
+        session.commit()
+        view = load_training_week(session, MON, as_of=MON)
+    events = week_events(view, ["Requested", "Accepted"])
+    assert len(events) == 1 and events[0]["id"] == str(linked.sessions[0].id)
+    assert events[0]["title"] == "Easy run"
+    app = start_app(select_accepted=False)
+    assert [c.label for c in app.checkbox] == ["Preview AI proposal"]
+
+
+def test_calendar_completion_is_one_click_without_a_plan_change(ui_engine, feedback_clock):
+    from garmin_training.calendar_completion import request_completion_dates
+    request = saved_request(ui_engine, "2026-09-21", {"activity_type": "strength"})
+    app = start_app(select_accepted=False)
+    click_card(app, request.id)
+    widget(app.button, "Mark completed").click().run()
+    assert not app.exception and not app.error
+    assert any(h.value == "Completed workout" for h in app.subheader)
+    with Session(ui_engine) as session:
+        assert request_completion_dates(session) == {request.id: MON}
+        assert len(session.scalars(select(PlanVersion)).all()) == 1
+        view = load_training_week(session, MON, as_of=MON)
+        events = week_events(view, ["Requested", "Accepted"])
+        event = next(e for e in events if e["id"] == str(request.id))
+        assert event["title"] == "Completed · Strength" and not event["editable"]
+    app.run()
+    assert any(h.value == "Completed workout" for h in app.subheader)
+    widget(app.button, "Undo completion").click().run()
+    assert not app.exception and not app.error
+    assert widget(app.button, "Mark completed")
 
 
 def test_type_changes_are_immediate_and_empty_optional_details_are_saved(ui_engine):
@@ -155,7 +194,7 @@ def test_accepted_cards_reject_drag_and_keep_existing_schedule(ui_engine):
     before = snapshot(ui_engine)
     app = start_app(select_accepted=False)
     drag(app, identity, "2026-09-21", "2026-09-23")
-    assert any("Only requested workouts can be dragged" in item.value for item in app.error)
+    assert any("use Edit workout to change its date" in item.value for item in app.error)
     assert snapshot(ui_engine) == before
 
 
@@ -222,8 +261,8 @@ def test_generation_uses_shared_week_and_opens_new_draft_without_widget_state_er
     monkeypatch.setattr("garmin_training.ui.plan_review.date", FixedDate)
     calls = []
 
-    def generate(*, planning_window):
-        calls.append(planning_window)
+    def generate(*, week_start):
+        calls.append(week_start)
         with Session(ui_engine) as session:
             draft = create_plan_draft(session, sample_plan(), rendered_markdown="# Synthetic generation")
             session.commit()
@@ -232,9 +271,9 @@ def test_generation_uses_shared_week_and_opens_new_draft_without_widget_state_er
     monkeypatch.setattr("garmin_training.planning.generate_training_plan", generate)
     app = start_app(select_accepted=False)
     widget(app.button, "Generate plan").click().run()
-    assert not app.exception and calls == ["current_week"]
-    assert widget(app.checkbox, "Draft preview").value
+    assert not app.exception and calls == [date(2026, 9, 21)]
+    assert widget(app.checkbox, "Preview AI proposal").value
     assert any("Proposed draft" in item.value for item in app.subheader)
     widget(app.button, "Next week").click().run()
     widget(app.button, "Next week").click().run()
-    assert widget(app.button, "Generate plan").disabled
+    assert not widget(app.button, "Generate plan").disabled

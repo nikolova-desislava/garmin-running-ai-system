@@ -149,36 +149,11 @@ def record_session_outcome(
 
 def _move_session_schedule(session: Session, planned: PlannedSession, destination: date) -> None:
     """Apply an explicitly approved manual move as a new immutable version."""
-    from garmin_training.planning_lifecycle import (
-        accept_plan_version, create_plan_draft, plan_version_to_json,
-    )
+    from garmin_training.manual_planning import change_accepted_workout
 
     if destination == planned.scheduled_date:
         raise ValueError("Choose a different date for the move")
-    current = planned.plan_version
-    payload = plan_version_to_json(current)
-    for item, stored in zip(payload["sessions"], sorted(
-        current.sessions, key=lambda item: (item.scheduled_date, item.scheduled_time or time.min),
-    )):
-        item["source_session_id"] = str(stored.id)
-        if stored.id == planned.id:
-            item.update(date=destination.isoformat(), day=destination.strftime("%A"))
-    # Regenerate the schedule rather than retaining markdown with the old date.
-    lines = ["# Training Plan", f"\n{payload['week_start']} to {payload['week_end']}",
-             f"\nFocus: {payload['focus']}", f"\nMain risk: {payload['main_risk']}"]
-    for item in sorted(payload["sessions"], key=lambda item: item["date"]):
-        lines.append(f"\n## {item['date']} ({item['day']}) — {item['session']}")
-        for key, value in item.items():
-            if key not in {"source_session_id", "date", "day", "session"}:
-                lines.append(f"- {key.replace('_', ' ')}: {value}")
-    for key in ("load_check", "risk_flags", "adjustments", "rationale"):
-        lines.append(f"\n## {key.replace('_', ' ').title()}\n{payload[key]}")
-    lines.append("\nManual schedule move; training load and recovery spacing have not been re-evaluated.")
-    draft = create_plan_draft(
-        session, payload, rendered_markdown="\n".join(lines),
-        planner_metadata={"operation": "manual_move", "from_version_id": str(current.id)},
-    )
-    accept_plan_version(session, draft.id)
+    change_accepted_workout(session, planned.id, changes={"date": destination}, as_of=date.today())
 
 
 def create_recovery_checkin(
@@ -309,6 +284,18 @@ def format_recent_feedback_context(session: Session, *, days: int = 14, as_of: d
             lines.append(f"  - replacement: {outcome.replacement_description}")
         if outcome.notes:
             lines.append(f"  - notes: {outcome.notes}")
+
+    from garmin_training.db.models import CalendarWorkoutRequest
+    end = as_of or date.today()
+    linked = {o.planned_session.calendar_request_id for o in outcomes
+              if o.status in {"completed", "modified"}}
+    direct = session.scalars(select(CalendarWorkoutRequest).where(
+        CalendarWorkoutRequest.completed_on.between(end - timedelta(days=days - 1), end)
+    ).order_by(CalendarWorkoutRequest.completed_on, CalendarWorkoutRequest.id))
+    for item in direct:
+        if item.id not in linked:
+            lines.append(f"- {item.completed_on.isoformat()}: {item.activity_type} — user-confirmed completed. "
+                         "Actual distance, duration and effort were not supplied.")
 
     lines.append("\n## Recovery Check-ins")
     if not checkins:

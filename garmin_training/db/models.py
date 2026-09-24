@@ -105,6 +105,8 @@ class CalendarWorkoutRequest(Base):
     request_date: Mapped[date] = mapped_column(Date, nullable=False)
     activity_type: Mapped[str] = mapped_column(String(20), nullable=False)
     subtype: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    # Explicit user confirmation; optional requested amounts are not actual metrics.
+    completed_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     distance_km: Mapped[float | None] = mapped_column(Float, nullable=True)
     duration_min: Mapped[float | None] = mapped_column(Float, nullable=True)
     intensity: Mapped[str | None] = mapped_column(String(20), nullable=True)
@@ -207,7 +209,10 @@ class PlannedSession(TimestampMixin, Base):
     template_id: Mapped[str] = mapped_column(String(100), nullable=False)
     session_type: Mapped[str] = mapped_column(String(30), nullable=False)
     intensity: Mapped[str] = mapped_column(String(30), nullable=False)
-    planned_duration_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    planned_duration_min: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Snapshot values, deliberately not a foreign key to mutable calendar inputs.
+    calendar_request_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
+    workout: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     lower_body_load: Mapped[str] = mapped_column(String(30), nullable=False)
     exercises: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
     run_format: Mapped[str | None] = mapped_column(Text, nullable=True)

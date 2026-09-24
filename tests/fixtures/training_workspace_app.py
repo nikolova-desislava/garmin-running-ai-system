@@ -9,7 +9,6 @@ from pathlib import Path
 import runpy
 import sys
 import tempfile
-from unittest.mock import patch
 
 import streamlit as st
 from sqlalchemy import create_engine
@@ -59,6 +58,12 @@ def test_move(*args, **kwargs):
     return result
 
 
+class SyntheticDate(date):
+    @classmethod
+    def today(cls):
+        return date(2026, 9, 21)
+
+
 engine, directory = synthetic_database()
 st.session_state.setdefault("training_week", date(2026, 9, 21))
 st.sidebar.caption("Synthetic browser test only")
@@ -69,15 +74,32 @@ if st.sidebar.button("Reset synthetic test data"):
             del st.session_state[key]
     st.rerun()
 st.sidebar.checkbox("Simulate failed request move", key="synthetic_fail_move")
-with (
-    patch("garmin_training.db.create_db_engine", lambda: engine),
-    patch("garmin_training.reports.OUTPUT", directory / "no_report.md"),
-    patch("garmin_training.weekly_inputs.load_weekly_inputs",
-          lambda: WeeklyInputs(date(2026, 9, 21), date(2026, 9, 27), "Synthetic notes", {})),
-    patch("garmin_training.weekly_inputs.save_weekly_inputs", lambda value: directory / "synthetic_notes.md"),
-    patch("garmin_training.planning.openai_client", no_llm),
-    patch("garmin_training.agent.ask_agent", no_llm),
-    patch("garmin_training.ui.calendar_editor.move_workout_request", test_move),
-):
-    runpy.run_path(str(ROOT / "streamlit_app.py"), run_name="__main__")
+# This dedicated test server never restores production dependencies. Streamlit
+# can overlap rerun threads; temporary patch contexts can otherwise restore the
+# real database factory while another rerun is rendering.
+from garmin_training import agent, db, manual_planning, planning, reports, weekly_inputs
+from garmin_training import calendar_completion
+from garmin_training.ui import accepted_editor, calendar_editor
+
+db.create_db_engine = lambda: engine
+reports.OUTPUT = directory / "no_report.md"
+weekly_inputs.load_weekly_inputs = lambda: WeeklyInputs(
+    date(2026, 9, 21), date(2026, 9, 27), "Synthetic notes", {})
+weekly_inputs.save_weekly_inputs = lambda value: directory / "synthetic_notes.md"
+planning.openai_client = no_llm
+agent.ask_agent = no_llm
+calendar_editor.move_workout_request = test_move
+accepted_editor.date = SyntheticDate
+manual_planning.date = SyntheticDate
+
+
+class CompletionDate(date):
+    @classmethod
+    def today(cls):
+        return date(2026, 9, 24)
+
+
+calendar_completion.date = CompletionDate
+calendar_editor.date = CompletionDate
+runpy.run_path(str(ROOT / "streamlit_app.py"), run_name="__main__")
 st.sidebar.caption(f"Test ready: fail_move={st.session_state.get('synthetic_fail_move', False)}")

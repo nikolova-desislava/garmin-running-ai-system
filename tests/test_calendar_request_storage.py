@@ -6,6 +6,7 @@ calendar_requests_test_. Never point it at the application database.
 
 from datetime import date, datetime, timezone
 import os
+from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
@@ -70,7 +71,7 @@ def storage(database, request):
     if request.param == "metadata":
         Base.metadata.create_all(engine)
     else:
-        command.upgrade(config, REVISION)
+        command.upgrade(config, "head")
     return engine
 
 
@@ -94,7 +95,11 @@ def snapshot(engine):
 
 
 def seed_existing_data(engine):
-    with Session(engine) as session:
+    # Build current synthetic entities separately, then insert only columns that
+    # existed at this historical migration. Current ORM columns evolve over time.
+    seed_engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(seed_engine)
+    with Session(seed_engine) as session:
         draft = create_plan_draft(session, sample_plan(), rendered_markdown="# Synthetic accepted plan")
         accept_plan_version(session, draft.id)
         checkin = RecoveryCheckIn(checked_in_at=datetime(2026, 9, 21, 12, tzinfo=timezone.utc), energy=3)
@@ -109,6 +114,17 @@ def seed_existing_data(engine):
             WeeklyTrainingTargets(week_start=date(2026, 9, 21), run_days=0, strength_days=2),
         ])
         session.commit()
+    historical = MetaData()
+    historical.reflect(bind=engine)
+    with seed_engine.connect() as source, engine.begin() as target:
+        for table in historical.sorted_tables:
+            if table.name == "alembic_version":
+                continue
+            rows = source.execute(select(Base.metadata.tables[table.name])).mappings().all()
+            if rows:
+                target.execute(table.insert(), [{key: row[key].hex if isinstance(row[key], UUID)
+                    and engine.dialect.name == "sqlite" else row[key] for key in table.columns.keys()} for row in rows])
+    seed_engine.dispose()
 
 
 def test_reload_optional_details_ids_and_multiple_requests_per_date(storage):
@@ -195,8 +211,11 @@ def test_schema_has_date_only_columns_no_plan_links_and_matches_metadata(databas
     indexes = inspector.get_indexes(TABLE)
     assert any(index["column_names"] == ["week_start", "request_date"] and not index["unique"]
                for index in indexes)
+    command.upgrade(config, "head")
     with engine.connect() as connection:
-        assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
+        context = MigrationContext.configure(connection, opts={"include_object":
+            lambda obj, name, type_, reflected, compare_to: type_ != "table" or name == TABLE})
+        assert compare_metadata(context, Base.metadata) == []
 
 
 def test_upgrade_edits_and_downgrade_preserve_existing_plans_and_feedback(database):
@@ -208,33 +227,32 @@ def test_upgrade_edits_and_downgrade_preserve_existing_plans_and_feedback(databa
     command.upgrade(config, REVISION)
     assert snapshot(engine) == before
 
-    with Session(engine) as session:
-        row = stored_request()
-        session.add(row)
-        session.commit()
-        row_id = row.id
+    # Use this historical schema directly: current ORM fields may be newer.
+    historical = MetaData()
+    historical.reflect(engine)
+    table = historical.tables[TABLE]
+    identity = uuid4()
+    row_id = identity.hex if engine.dialect.name == "sqlite" else identity
+    values = {"id": row_id, "week_start": date(2026, 9, 21), "request_date": date(2026, 9, 24), "activity_type": "run"}
+    with engine.begin() as connection:
+        connection.execute(table.insert(), values)
     assert snapshot(engine) == before
-    with Session(engine) as session:
-        row = session.get(CalendarWorkoutRequest, row_id)
-        row.distance_km = 6
-        row.request_date = date(2026, 9, 27)
-        session.commit()
+    with engine.begin() as connection:
+        connection.execute(table.update().where(table.c.id == row_id).values(distance_km=6, request_date=date(2026, 9, 27)))
     assert snapshot(engine) == before
-    with Session(engine) as session:
-        row = session.get(CalendarWorkoutRequest, row_id)
+    with engine.begin() as connection:
+        row = connection.execute(select(table).where(table.c.id == row_id)).one()
         assert row.id == row_id and row.distance_km == 6
-        session.delete(row)
-        session.commit()
-        assert session.get(CalendarWorkoutRequest, row_id) is None
+        connection.execute(table.delete().where(table.c.id == row_id))
+        assert connection.execute(select(table)).first() is None
         # Downgrade is also tested with a populated request table.
-        session.add(stored_request(activity_type="dance"))
-        session.commit()
+        connection.execute(table.insert(), {**values, "activity_type": "dance"})
     assert snapshot(engine) == before
 
     command.downgrade(config, PREVIOUS_REVISION)
     assert TABLE not in inspect(engine).get_table_names()
     assert snapshot(engine) == before
     command.upgrade(config, REVISION)
-    with Session(engine) as session:
-        assert session.scalars(select(CalendarWorkoutRequest)).all() == []
+    with engine.connect() as connection:
+        assert connection.execute(select(table)).all() == []
     assert snapshot(engine) == before

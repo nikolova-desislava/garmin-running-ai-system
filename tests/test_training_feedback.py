@@ -152,7 +152,7 @@ def test_skipped_session_has_no_performance_metrics():
         assert outcome.feeling is None and outcome.weak_reasons == []
 
 
-def test_move_creates_accepted_schedule_version_and_reuses_outcome():
+def test_move_creates_accepted_schedule_version_and_reuses_outcome(feedback_clock):
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     with Session(engine) as session:

@@ -111,6 +111,8 @@ def plan_version_to_json(version: PlanVersion) -> dict[str, Any]:
                 "purpose": item.purpose,
                 "fallback": item.fallback,
                 "is_fixed": item.is_fixed,
+                **({"calendar_request_id": str(item.calendar_request_id)} if item.calendar_request_id else {}),
+                **({"workout": item.workout} if item.workout is not None else {}),
             }
             for item in sorted(version.sessions, key=lambda session: (session.scheduled_date, session.scheduled_time or time.min))
         ],
@@ -170,6 +172,10 @@ def create_plan_draft(
     """Create an immutable draft version from validated planner output."""
 
     validate_plan_json_content(plan_data)
+    if planner_metadata and planner_metadata.get("input_snapshot"):
+        from garmin_training.planning_inputs import validate_proposal, ensure_snapshot_current
+        ensure_snapshot_current(session, planner_metadata["input_snapshot"])
+        validate_proposal(plan_data, planner_metadata["input_snapshot"])
     start = date.fromisoformat(plan_data["week_start"])
     end = date.fromisoformat(plan_data["week_end"])
     plan = session.scalar(
@@ -233,6 +239,8 @@ def create_plan_draft(
                 purpose=item["purpose"],
                 fallback=item["fallback"],
                 is_fixed=bool(item.get("is_fixed", False)),
+                calendar_request_id=UUID(item["calendar_request_id"]) if item.get("calendar_request_id") else None,
+                workout=item.get("workout"),
             )
         )
     session.add(version)
@@ -355,13 +363,22 @@ def accept_plan_version(session: Session, version_id: UUID) -> PlanVersion:
 
     plan = _plan_with_versions(session, version.training_plan_id)
     validate_plan_json_content(plan_version_to_json(version))
+    if version.planner_metadata.get("input_snapshot"):
+        from garmin_training.planning_inputs import ensure_snapshot_current, validate_proposal
+        ensure_snapshot_current(session, version.planner_metadata["input_snapshot"])
+        payload = plan_version_to_json(version)
+        for item, stored in zip(payload["sessions"], sorted(version.sessions,
+                               key=lambda s: (s.scheduled_date, s.scheduled_time or time.min))):
+            if stored.supersedes_session_id:
+                item["source_session_id"] = str(stored.supersedes_session_id)
+        validate_proposal(payload, version.planner_metadata["input_snapshot"])
     # A revision may change upcoming work, but must preserve recorded sessions.
     from garmin_training.training_feedback import get_session_outcome
 
     previous = accepted_version(plan)
     if previous:
         fields = ("scheduled_date", "scheduled_time", "name", "template_id", "session_type",
-                  "intensity", "planned_duration_min", "lower_body_load", "exercises", "run_format")
+                  "intensity", "planned_duration_min", "lower_body_load", "exercises", "run_format", "workout")
         successors = {item.supersedes_session_id: item for item in version.sessions}
         for old in previous.sessions:
             outcome = get_session_outcome(session, old)

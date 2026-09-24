@@ -28,7 +28,7 @@ I want to have an easy 4km Run on Thursday and a 7 or 8 km  long run on Saturday
 
 ## Current Recovery Notes
 
-- Legs and aerobic system feel sligthly  tired from recent activities.
+- Recovery Day on Wednesday
 
 ## Flexible Preferences For This Week
 

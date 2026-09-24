@@ -1,29 +1,37 @@
 """Visual calendar and contextual editors over the existing request services."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 from uuid import UUID
 
 import streamlit as st
 from streamlit_calendar import calendar
 
 from garmin_training.calendar_component import calendar_action, calendar_event, calendar_options
+from garmin_training.calendar_completion import complete_workout_request, undo_request_completion
 from garmin_training.calendar_request_service import (
     create_workout_request, delete_workout_request, get_workout_request,
     move_workout_request, update_workout_request,
 )
 from garmin_training.ui.feedback import render_session_outcome_form
+from garmin_training.ui.accepted_editor import render_accepted_editor
 from garmin_training.ui.state import navigate, open_editor, refresh
 from garmin_training.weekly_targets import week_start_for
 
 
 def week_events(view, visible):
-    """Distinct IDs/states; never infer a request-to-prescription relationship."""
+    """One card per workout; merge only explicitly linked inputs/prescriptions."""
     events = []
     end = view.week_start + timedelta(days=6)
+    linked = {s.calendar_request_id for s in view.accepted.sessions} if view.accepted and "Accepted" in visible else set()
     if "Requested" in visible:
         for item in view.requests:
+            if item.id in linked:
+                continue
             event = calendar_event(item)
-            event["title"] = "Requested · " + event["title"]
+            if item.id in view.completions:
+                event["title"] = "Completed · " + event["title"]
+                event["editable"] = False
+                event["color"] = "#47765c"
             events.append(event)
     for label, version in (("Accepted", view.accepted), ("Draft", view.draft)):
         if version is None or label not in visible:
@@ -33,7 +41,7 @@ def week_events(view, visible):
                 continue
             outcome = view.outcomes.get(item.id) if label == "Accepted" else None
             status = {"completed": "Completed", "modified": "Changed", "skipped": "Skipped", "moved": "Moved"}
-            title = f"{label} · {item.name}"
+            title = f"Proposal · {item.name}" if label == "Draft" else item.name
             if outcome:
                 title += f" · {status[outcome.status]}"
             events.append({"id": str(item.id), "title": title, "start": item.scheduled_date.isoformat(),
@@ -52,7 +60,7 @@ def apply_calendar_action(action, view, session_factory):
     request = next((r for r in view.requests if r.id == action.request_id), None)
     if action.kind == "move":
         if request is None:
-            raise ValueError("Only requested workouts can be dragged. Open an accepted workout to move its schedule.")
+            raise ValueError("Open this workout and use Edit workout to change its date.")
         with session_factory.begin() as session:
             current = get_workout_request(session, request.id)
             if current is None or current.request_date != action.old_day:
@@ -97,6 +105,28 @@ def render_request_editor(view, session_factory, editor):
     if editor["kind"] == "request" and existing is None:
         st.warning("This request no longer exists in this week. Select another date or card.")
         return
+    if existing:
+        if existing.id in view.completions:
+            st.subheader("Completed workout")
+            st.write(f"{existing.workout.activity_type.title()} · {view.completions[existing.id]}")
+            st.caption("Recorded as completed. It counts toward your week and will not be scheduled again.")
+            if st.button("Undo completion", key=f"undo_{existing.id}"):
+                try:
+                    with session_factory.begin() as session:
+                        undo_request_completion(session, existing.id)
+                except Exception as error:
+                    st.error(str(error))
+                else:
+                    refresh("Completion undone.")
+            return
+        if st.button("Mark completed", key=f"complete_{existing.id}", disabled=existing.request_date > date.today()):
+            try:
+                with session_factory.begin() as session:
+                    complete_workout_request(session, existing.id, expected=editor["snapshot"])
+            except Exception as error:
+                st.error(f"Could not record completion: {error}")
+            else:
+                refresh("Workout marked completed.")
     fields = existing.workout.model_dump() if existing else {}
     prefix = f"request_editor_{st.session_state.training_editor_revision}"
     st.subheader("Edit workout" if existing else "Add workout")
@@ -163,15 +193,14 @@ def render_request_editor(view, session_factory, editor):
             st.error(f"Could not delete workout: {error}")
         else:
             open_editor()
-            refresh("Deleted requested workout.")
+            refresh("Workout deleted.")
 
 
 def render_details(view, session_factory):
     editor = st.session_state.training_editor
     if not editor:
         st.subheader("Workout details")
-        st.write("Click a date to add a workout. Click a card to edit a request or record feedback.")
-        st.caption("Drag requested cards to move dates. Accepted workouts use an explicit schedule move.")
+        st.write("Click a date to add a workout. Click a card to edit, delete or mark it completed.")
         return
     if editor["kind"] in {"new", "request"}:
         render_request_editor(view, session_factory, editor)
@@ -181,11 +210,15 @@ def render_details(view, session_factory):
         if item is None:
             st.warning("This plan has changed. Select a current card.")
         else:
-            st.subheader("Accepted workout" if editor["kind"] == "accepted" else "Proposed workout")
+            st.subheader("Workout" if editor["kind"] == "accepted" else "Proposed workout")
             st.write(item.name)
             st.caption(f"{item.scheduled_date} · {item.session_type} · {item.intensity}")
+            if editor["kind"] == "accepted":
+                render_accepted_editor(version, item, view.outcomes.get(item.id), session_factory)
             if item.planned_duration_min is not None:
                 st.write(f"Duration: {item.planned_duration_min:g} minutes")
+            if item.workout and item.workout.get("distance_km") is not None:
+                st.write(f"Total distance: {item.workout['distance_km']:g} km")
             if item.run_format:
                 st.write(item.run_format)
             if item.exercises:

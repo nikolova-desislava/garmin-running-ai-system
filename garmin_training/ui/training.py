@@ -70,12 +70,12 @@ def render_validation(result):
     else:
         st.warning(f"{len(result.conflicts)} issue(s) to review in this week.")
     with st.expander("Weekly progress and conflicts", expanded=not result.feasible):
-        st.caption("Counts combine requested and performed dates. Accepted prescriptions without an outcome are not counted as performed. New capacity starts today; adding categories to occupied dates is not assumed.")
+        st.caption("Counts combine fixed workout dates and completed dates. Workouts without recorded completion are not counted as performed. New capacity starts today.")
         rows = []
         for kind, p in result.progress.items():
             rows.append({"Activity": "Strength/HYROX" if kind == "strength" else kind.title(),
                          "Target": "Auto" if p.target is None else str(p.target),
-                         "Requested days": len(p.requested_dates), "Performed days": len(p.performed_dates),
+                         "Fixed days": len(p.requested_dates), "Performed days": len(p.performed_dates),
                          "Accounted days": p.accounted_days,
                          "Remaining": "Undecided" if p.remaining_days is None else str(p.remaining_days),
                          "Feasible range": "Resolve conflicts first" if p.feasible_min is None else f"{p.feasible_min}–{p.feasible_max}"})
@@ -106,15 +106,10 @@ def render_training():
     render_notes()
     if st.session_state.pop("training_open_draft", False):
         st.session_state.training_show_draft = True
-    first, second, third = st.columns(3)
-    visible = []
-    if first.checkbox("Requested", value=True, key="training_show_requested"):
-        visible.append("Requested")
-    if second.checkbox("Accepted", value=True, key="training_show_accepted"):
-        visible.append("Accepted")
-    if third.checkbox("Draft preview", value=view.draft is not None, key="training_show_draft"):
+    visible = ["Requested", "Accepted"]
+    if st.checkbox("Preview AI proposal", value=view.draft is not None, key="training_show_draft"):
         visible.append("Draft")
-    st.caption("Requested, accepted, and draft cards are separate entries. Click an empty date to add a request.")
+    st.caption("Add workouts by clicking a date. Your changes save immediately; only AI proposals need acceptance.")
     grid, details = st.columns([3, 1.4])
     with grid:
         render_calendar(view, session_factory, visible)

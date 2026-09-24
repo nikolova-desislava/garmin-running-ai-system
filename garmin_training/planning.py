@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, time, timedelta
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -102,6 +103,10 @@ PLAN_JSON_SCHEMA = """{
     {
       "day": "Monday",
       "date": "YYYY-MM-DD",
+      "source_session_id": null,
+      "calendar_request_id": null,
+      "workout": null,
+      "is_fixed": false,
       "session": "short session name",
       "template_id": "easy_run | intervals | lower_strength_glute | rest | etc",
       "type": "run | strength | hyrox | dance | recovery | rest | prehab | mixed",
@@ -154,6 +159,7 @@ ALLOWED_EXTERNAL_TEMPLATE_IDS = {
     "pole_dance",
     "mobility",
     "prehab",
+    "custom",
 }
 
 ALLOWED_SESSION_TYPES = {
@@ -450,8 +456,8 @@ def validate_plan_json(plan: dict) -> None:
     missing = required_top_level - set(plan)
     if missing:
         raise ValueError(f"Plan JSON missing fields: {sorted(missing)}")
-    if not isinstance(plan["sessions"], list) or not plan["sessions"]:
-        raise ValueError("Plan JSON must include at least one session")
+    if not isinstance(plan["sessions"], list):
+        raise ValueError("Plan JSON sessions must be a list")
 
     required_session_fields = {
         "day",
@@ -484,15 +490,17 @@ def valid_template_ids() -> set[str]:
 
 
 def validate_plan_json_content(plan: dict) -> None:
+    from garmin_training.calendar_requests import CalendarWorkoutRequest
+
     validate_plan_json(plan)
-    start = date.fromisoformat(plan["week_start"])
-    end = date.fromisoformat(plan["week_end"])
+    start = CalendarWorkoutRequest.require_calendar_date(plan["week_start"])
+    end = CalendarWorkoutRequest.require_calendar_date(plan["week_end"])
     if start > end:
         raise ValueError("Plan start date must not follow its end date")
 
     allowed_template_ids = valid_template_ids()
     for index, session in enumerate(plan["sessions"]):
-        scheduled = date.fromisoformat(session["date"])
+        scheduled = CalendarWorkoutRequest.require_calendar_date(session["date"])
         if not start <= scheduled <= end:
             raise ValueError(f"Plan JSON session {index} is outside the plan date range")
         if session["day"] != scheduled.strftime("%A"):
@@ -512,8 +520,11 @@ def validate_plan_json_content(plan: dict) -> None:
             raise ValueError(f"Plan JSON session {index} has invalid intensity: {intensity}")
         if lower_body_load not in ALLOWED_LOWER_BODY_LOADS:
             raise ValueError(f"Plan JSON session {index} has invalid lower_body_load: {lower_body_load}")
-        if duration_min is not None and not isinstance(duration_min, (int, float)):
-            raise ValueError(f"Plan JSON session {index} duration_min must be numeric or null")
+        if duration_min is not None and (isinstance(duration_min, bool) or not isinstance(duration_min, (int, float))
+                                         or not math.isfinite(duration_min) or duration_min < 0):
+            raise ValueError(f"Plan JSON session {index} duration_min must be finite, nonnegative or null")
+        from garmin_training.planning_inputs import validate_workout_details
+        validate_workout_details(session)
         if session_type in EXERCISE_REQUIRED_SESSION_TYPES and template_id not in ALLOWED_EXTERNAL_TEMPLATE_IDS and not exercises:
             raise ValueError(f"Plan JSON session {index} must include exercises for {session_type} session")
 
@@ -711,10 +722,22 @@ def _store_draft_and_export(
     )
 
 
-def generate_training_plan(planning_window: str = "next_7_days") -> PlanGenerationResult:
-    start, end = planning_window_dates(planning_window)
+def generate_training_plan(planning_window: str = "next_7_days", *, week_start: date | None = None) -> PlanGenerationResult:
+    from garmin_training.calendar_requests import CalendarWorkoutRequest
+    from garmin_training.db import create_db_engine, create_session_factory
+    from garmin_training.planning_inputs import load_input_snapshot, check_input_feasibility, snapshot_context
+
+    if week_start is not None:
+        start = CalendarWorkoutRequest.require_monday(CalendarWorkoutRequest.require_calendar_date(week_start))
+        end = start + timedelta(days=6)
+    else:
+        start, end = planning_window_dates(planning_window)
+    session_factory = create_session_factory(create_db_engine())
+    with session_factory() as session:
+        snapshot = load_input_snapshot(session, start, end)
+        check_input_feasibility(session, snapshot)
     planning_context = load_planning_context()
-    feedback_context = load_recent_feedback_context()
+    feedback_context = snapshot["feedback_context"]
     workout_menu = format_workout_menu()
     exercise_selection_guide = format_exercise_selection_guide()
 
@@ -726,6 +749,7 @@ def generate_training_plan(planning_window: str = "next_7_days") -> PlanGenerati
         input=(
             f"Planning context:\n\n{planning_context}\n\n"
             f"Recent recorded feedback:\n\n{feedback_context}\n\n"
+            f"{snapshot_context(snapshot)}\n\n"
             f"Candidate workout menu:\n\n{workout_menu}\n\n"
             f"Exercise selection guide:\n\n{exercise_selection_guide}\n\n"
             f"Required output schema:\n\n{PLAN_OUTPUT_SCHEMA}\n\n"
@@ -742,12 +766,14 @@ def generate_training_plan(planning_window: str = "next_7_days") -> PlanGenerati
 
     return _store_draft_and_export(
         response.output_text + "\n",
-        planner_metadata={"model": model, "operation": "generate"},
+        planner_metadata={"model": model, "operation": "generate", "input_snapshot": snapshot,
+                          "manual_removed": snapshot["manual_removed"]},
         expected_window=(start, end),
     )
 
 
 def revise_training_plan(feedback: str) -> PlanGenerationResult:
+    from garmin_training.planning_inputs import load_input_snapshot, check_input_feasibility, snapshot_context
     from garmin_training.db import create_db_engine, create_session_factory
     from garmin_training.planning_lifecycle import (
         accepted_version,
@@ -758,7 +784,6 @@ def revise_training_plan(feedback: str) -> PlanGenerationResult:
         request_revision,
     )
     from garmin_training.training_feedback import (
-        format_recent_feedback_context,
         latest_recovery_checkin,
     )
 
@@ -770,7 +795,9 @@ def revise_training_plan(feedback: str) -> PlanGenerationResult:
         current = accepted_version(plan)
         if current is None:
             raise ValueError("The active training plan has no accepted version")
-        feedback_context = format_recent_feedback_context(session)
+        snapshot = load_input_snapshot(session, plan.start_date, plan.end_date)
+        check_input_feasibility(session, snapshot)
+        feedback_context = snapshot["feedback_context"]
         revision = request_revision(
             session,
             plan.id,
@@ -801,6 +828,7 @@ def revise_training_plan(feedback: str) -> PlanGenerationResult:
             input=(
                 f"Planning context:\n\n{planning_context}\n\n"
                 f"Recent recorded feedback:\n\n{feedback_context}\n\n"
+                f"{snapshot_context(snapshot)}\n\n"
                 f"Candidate workout menu:\n\n{workout_menu}\n\n"
                 f"Exercise selection guide:\n\n{exercise_selection_guide}\n\n"
                 f"Required output schema:\n\n{PLAN_OUTPUT_SCHEMA}\n\n"
@@ -827,6 +855,8 @@ def revise_training_plan(feedback: str) -> PlanGenerationResult:
                     "model": model,
                     "operation": "revise",
                     "revision_request_id": str(revision_id),
+                    "input_snapshot": snapshot,
+                    "manual_removed": snapshot["manual_removed"],
                 },
             )
             plan_id = version.training_plan_id

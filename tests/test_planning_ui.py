@@ -76,7 +76,7 @@ def click_day(app, day):
 
 def test_accepted_plan_renders_after_database_session_closes(ui_engine):
     app = start_app()
-    assert any(item.value == "Accepted plan · v1" for item in app.subheader)
+    assert any(item.value == "Current plan · v1" for item in app.subheader)
     assert widget(app.segmented_control, "Outcome").options == ["Completed", "Changed", "Skipped"]
     assert widget(app.segmented_control, "How did it feel?").value is None
     assert not any(item.label == "Actual duration (minutes)" for item in app.number_input)
@@ -168,7 +168,7 @@ def test_changed_and_skipped_show_only_relevant_questions(ui_engine):
         assert outcome.replacement_description is None
 
 
-def test_separate_move_action_keeps_version_history(ui_engine):
+def test_separate_move_action_keeps_version_history(ui_engine, feedback_clock):
     app = start_app()
     widget(app.date_input, "Move to date").set_value(date(2026, 9, 22))
     widget(app.button, "Move workout and accept schedule").click().run()
