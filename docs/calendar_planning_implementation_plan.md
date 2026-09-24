@@ -97,11 +97,23 @@ Saving calendar inputs does not mutate an accepted plan. A drag or date edit of 
 - Inventory existing weekly Markdown inputs for a reviewed transfer. Do not overwrite or automatically reinterpret the user's current notes.
 - Resolve the recommended counting semantics in the initial contract review.
 
-### Deferred user request: rest/recovery calendar entries (2026-09-24)
+### Agreed calendar refinement: Rest/Recovery and actionable conflicts
 
-- Review and clarify what **rest day** and **recovery day** mean in this app, whether they need distinct options, and how each counts toward weekly targets. The user expected them to mean the same thing; do not assume a distinction has already been agreed.
-- Allow adding rest/recovery days by clicking a calendar date, using the same simple flow as adding workouts, with editing and deletion. Include a way to explicitly record a past rest/recovery day so weekly accounting can use it without guessing from an empty date.
-- Keep the implementation simple and reuse the calendar workflow. This is a future requirement only: the user explicitly requested documentation now, with no code, target-policy or database changes. Exact-target relaxation has not been approved.
+- Use one calendar category labeled **Rest/Recovery**, added by clicking a date through the existing workout-entry flow, with editing and deletion. Optional gentle walking/mobility suggestions belong to that rest entry and do not count as an additional training workout. Count it toward the existing recovery-day target; separate Rest and Active recovery categories are not wanted.
+- Include explicit recording of past Rest/Recovery days so weekly accounting can use them without guessing from an empty date. Keep planned reservations distinct from confirmed past activity.
+- Ensure strength offers the optional **Upper body / Lower body / Full body / HYROX** choices. Investigate the reported missing choices and reuse the existing subtype contract; include the fix in this increment if straightforward.
+- Keep supplied dates/details fixed and numeric weekly targets exact. Conflicts should explain the specific mismatch and suggest concrete changes for the user to choose. Do not silently reduce targets, move workouts, or add multiple sessions to resolve conflicts.
+- The user will independently test **next week's** calendar, completion and proposal/revision workflow. Do not claim that verification has passed until confirmed.
+- Keep this increment small and reuse existing services. The current discussion records architecture decisions only; implementation has not started.
+
+### Follow-up priorities from the user
+
+- Current plan quality is adequate for v1. Later, collect professional-plan examples and explicit instructions, then turn them into evaluation cases for planning improvements.
+- Generation latency needs investigation later; measure where time is spent before choosing an optimization. It is outside the current calendar increment.
+- Revisit the exploratory ML model after more Garmin data accumulates (the user anticipates roughly another week). Planning remains the priority; model/UI work is a separate workstream.
+- Retain the path through a typed FastAPI boundary to a later React frontend.
+- Keep evidence-grounded RAG and, if justified, agent orchestration on the roadmap. Portfolio/CV value matters, but each new tool needs a concrete role and evaluation rather than being added solely for novelty.
+- Future planning must consider training across week boundaries: retain weekly editing/acceptance while using recent actual training and known upcoming commitments to assess cumulative load and session spacing. The user's example is hard runs on Monday/Saturday, strength on Sunday, and another hard run early the following week. A Monday boundary must not reset training context. Unknown future workouts must remain unknown or explicitly provisional; do not invent them as commitments. Multiweek progression and evaluated spacing/load rules remain future work, not an implemented capability.
 
 ### 1. Calendar inputs and weekly targets
 
