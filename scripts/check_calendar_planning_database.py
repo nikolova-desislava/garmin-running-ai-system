@@ -26,7 +26,8 @@ def main():
     try:
         result = subprocess.run([sys.executable, "-m", "pytest", "--tb=short",
                                  "tests/test_calendar_planning.py", "tests/test_planning_input_migration.py",
-                                 "tests/test_calendar_completion.py", "tests/test_completion_migration.py"],
+                                 "tests/test_calendar_completion.py", "tests/test_completion_migration.py",
+                                 "tests/test_calendar_refinement.py", "tests/test_rest_recovery_migration.py"],
                                 env={**os.environ, "GARMIN_CALENDAR_TEST_DATABASE_URL":
                                      url.set(database=name).render_as_string(hide_password=False)}, check=False)
     finally:

@@ -63,7 +63,7 @@ class CalendarWorkoutRequest(Base):
     __table_args__ = (
         Index("ix_calendar_requests_week_date", "week_start", "request_date"),
         CheckConstraint(
-            "activity_type IN ('run', 'strength', 'dance', 'other')",
+            "activity_type IN ('run', 'strength', 'dance', 'other', 'recovery')",
             name="ck_calendar_request_activity",
         ),
         CheckConstraint(
@@ -76,6 +76,8 @@ class CalendarWorkoutRequest(Base):
             "intensity IS NULL OR intensity IN ('very_easy', 'easy', 'moderate', 'hard', 'variable')",
             name="ck_calendar_request_intensity",
         ),
+        CheckConstraint("activity_type <> 'recovery' OR intensity IS NULL",
+                        name="ck_calendar_request_recovery"),
         CheckConstraint(
             "distance_km IS NULL OR "
             "(activity_type = 'run' AND distance_km > 0 AND distance_km <= 1.7976931348623157e308)",

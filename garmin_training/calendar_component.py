@@ -12,7 +12,16 @@ from uuid import UUID
 from garmin_training.calendar_requests import CalendarWorkoutRequest, StoredCalendarWorkoutRequest
 
 
-COLORS = {"run": "#247461", "strength": "#7655a0", "dance": "#bd6340", "other": "#536d83"}
+COLORS = {"run": "#247461", "strength": "#7655a0", "dance": "#bd6340", "other": "#536d83",
+          "recovery": "#61796a"}
+
+
+def activity_label(value):
+    return "Rest/Recovery" if value == "recovery" else value.title()
+
+
+def subtype_label(value):
+    return "HYROX" if value == "hyrox" else value.replace("_", " ").title() if value else "Unspecified"
 
 
 def calendar_options(week_start: date) -> dict:
@@ -29,7 +38,7 @@ def calendar_options(week_start: date) -> dict:
 def calendar_event(request: StoredCalendarWorkoutRequest) -> dict:
     workout = request.workout
     detail = getattr(workout, "subtype", None)
-    title = (detail.replace("_", " ").title() + " " if detail else "") + workout.activity_type.title()
+    title = (subtype_label(detail) + " " if detail else "") + activity_label(workout.activity_type)
     if workout.activity_type == "other":
         title = workout.description
     if getattr(workout, "distance_km", None) is not None:

@@ -14,7 +14,7 @@ TARGET_LABELS = {
     "run_days": "Run days",
     "strength_days": "Strength / HYROX days",
     "dance_days": "Dance days",
-    "recovery_days": "Recovery days",
+    "recovery_days": "Rest/Recovery days",
 }
 
 

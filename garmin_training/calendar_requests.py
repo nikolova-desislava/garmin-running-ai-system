@@ -19,6 +19,13 @@ Intensity = Literal["very_easy", "easy", "moderate", "hard", "variable"]
 PositiveAmount = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
 ShortDescription = Annotated[str, Field(strict=True, min_length=1, max_length=200)]
 
+STRENGTH_TEMPLATES = {
+    "upper_body": ("upper_core_prehab",),
+    "lower_body": ("lower_strength_glute",),
+    "full_body": ("full_body_hyrox_strength",),
+    "hyrox": ("hyrox_station_technique", "hyrox_strength_endurance", "full_body_hyrox_strength"),
+}
+
 
 class _WorkoutInput(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -43,6 +50,13 @@ class DanceWorkoutInput(_WorkoutInput):
     duration_min: PositiveAmount | None = None
 
 
+class RecoveryWorkoutInput(BaseModel):
+    """A rest day; gentle walking/mobility is optional, not another workout."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    activity_type: Literal["recovery"]
+
+
 class OtherWorkoutInput(_WorkoutInput):
     activity_type: Literal["other"]
     description: ShortDescription
@@ -55,7 +69,7 @@ class OtherWorkoutInput(_WorkoutInput):
 
 
 WorkoutInput = Annotated[
-    RunWorkoutInput | StrengthWorkoutInput | DanceWorkoutInput | OtherWorkoutInput,
+    RunWorkoutInput | StrengthWorkoutInput | DanceWorkoutInput | OtherWorkoutInput | RecoveryWorkoutInput,
     Field(discriminator="activity_type"),
 ]
 

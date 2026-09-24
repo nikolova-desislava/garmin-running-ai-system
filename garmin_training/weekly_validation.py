@@ -19,6 +19,8 @@ CalendarDate = Annotated[date, BeforeValidator(CalendarWorkoutRequest.require_ca
 Category = Literal["run", "strength", "dance", "other", "recovery", "unknown"]
 COUNTED = ("run", "strength", "dance", "recovery")
 POLICY_VERSION = "weekly-day-counts-v1"
+LABELS = {"run": "Run", "strength": "Strength/HYROX", "dance": "Dance",
+          "recovery": "Rest/Recovery", "other": "Other"}
 
 
 class Contract(BaseModel):
@@ -106,6 +108,13 @@ class WeekConflict(Contract):
     category: str | None = None
     dates: tuple[CalendarDate, ...] = ()
     outcome_ids: tuple[UUID, ...] = ()
+    suggestions: tuple[str, ...] = ()
+
+
+def describe_conflict(conflict: WeekConflict) -> str:
+    """Use the same actionable explanation in the calendar and planner errors."""
+    dates = ", ".join(day.strftime("%a %d %b") for day in conflict.dates)
+    return " ".join([conflict.message, *([f"Dates: {dates}."] if dates else []), *conflict.suggestions])
 
 
 class WeekValidationResult(Contract):
@@ -142,13 +151,15 @@ def validate_week(inputs: WeekValidationInput) -> WeekValidationResult:
     accounted["recovery"] = requested["recovery"] | performed["recovery"]
     conflicts = []
 
-    def conflict(code, message, *, category=None, dates=(), outcome_ids=()):
+    def conflict(code, message, *, category=None, dates=(), outcome_ids=(), suggestions=()):
         conflicts.append(WeekConflict(code=code, message=message, category=category,
-                                      dates=tuple(sorted(dates)), outcome_ids=tuple(sorted(set(outcome_ids)))))
+                                      dates=tuple(sorted(dates)), outcome_ids=tuple(sorted(set(outcome_ids))),
+                                      suggestions=tuple(suggestions)))
 
-    overlap = policy.recovery_dates & training
+    overlap = requested["recovery"] & training
     if overlap:
-        conflict("training_on_recovery_date", "Training overlaps a reserved recovery date; change the request or recovery reservation.", dates=overlap)
+        conflict("training_on_recovery_date", "Training and Rest/Recovery are on the same date; it cannot count as a rest day.",
+                 dates=overlap, suggestions=["Move or delete the training entry or the Rest/Recovery entry on that date."])
     requested_training = set().union(*(requested[kind] for kind in ("run", "strength", "dance", "other")))
     overlap = requested_training & policy.unavailable_dates
     if overlap:
@@ -157,14 +168,19 @@ def validate_week(inputs: WeekValidationInput) -> WeekValidationResult:
     if unknown:
         conflict("unclassified_performed_workout", "Classify changed or mixed performed workouts before confirming weekly counts.",
                  dates={item.performed_date for item in unknown}, outcome_ids=[item.outcome_id for item in unknown])
-    for kind in ("run", "strength", "dance", "other"):
+    for kind in ("run", "strength", "dance", "other", "recovery"):
         overdue = {day for day in requested[kind] - performed[kind] if day < inputs.as_of}
         if overdue:
-            conflict("unperformed_past_request", "A past request has no recorded performance in this category; record the outcome, move or remove the request.", category=kind, dates=overdue)
+            conflict("unperformed_past_request", f"{LABELS[kind]} is in the past without recorded completion.",
+                     category=kind, dates=overdue, suggestions=[
+                         "Open the entry and choose Mark completed if it happened; otherwise move or delete it."])
     targets = tuple(getattr(inputs.targets, f"{kind}_days") for kind in COUNTED)
     for kind, target in zip(COUNTED, targets):
         if target is not None and len(accounted[kind]) > target:
-            conflict("target_exceeded", f"{kind.title()}: {len(accounted[kind])} committed days exceed the exact target of {target}; change the target or editable requests.", category=kind, dates=accounted[kind])
+            conflict("target_exceeded", f"{LABELS[kind]}: {len(accounted[kind])} committed days exceed the exact target of {target}.",
+                     category=kind, dates=accounted[kind], suggestions=[
+                         f"Increase the {LABELS[kind]} target to at least {len(accounted[kind])}, or remove an uncompleted entry. "
+                         "Moving it to another day in this week does not reduce the day count unless it shares a date in the same category."])
 
     # Each state is a count tuple, never a proposed schedule. Dynamic programming
     # merges equivalent states; at most 8**4 count tuples exist for seven dates.
@@ -193,7 +209,21 @@ def validate_week(inputs: WeekValidationInput) -> WeekValidationResult:
         states = next_states
     feasible_states = {state for state in states if all(target is None or count == target for count, target in zip(state, targets))}
     if not conflicts and not feasible_states:
-        conflict("insufficient_date_capacity", "Exact targets cannot fit the remaining eligible dates under the session policy. Reduce targets, move editable requests, change day restrictions, or explicitly allow multiple sessions.", dates=days)
+        remaining = ", ".join(f"{max(0, target - len(accounted[kind]))} {LABELS[kind]} day(s)"
+                              for kind, target in zip(COUNTED, targets)
+                              if target is not None and target > len(accounted[kind]))
+        available = [day for day in days if day >= inputs.as_of and day not in policy.unavailable_dates
+                     and day not in accounted["recovery"] and (day not in training or
+                     policy.allow_multiple_sessions or day in policy.multiple_session_dates)]
+        choices = ["Edit weekly targets to fit these dates, or explicitly add compatible training entries on a shared date. Rest/Recovery must stay separate from training."]
+        past_empty = [day for day in days if day < inputs.as_of and day not in training
+                      and day not in accounted["recovery"]]
+        if past_empty and targets[3] is not None and targets[3] > len(accounted["recovery"]):
+            choices.append("If you actually rested on " + ", ".join(day.strftime("%a %d %b") for day in past_empty)
+                           + ", add Rest/Recovery there and mark it completed. Empty past dates are not assumed to be rest.")
+        conflict("insufficient_date_capacity",
+                 f"Remaining targets need {remaining}. They cannot fit the {len(available)} date(s) available for additions under the current rules.",
+                 dates=available, suggestions=choices)
     progress = {}
     for index, kind in enumerate(COUNTED):
         target = targets[index]

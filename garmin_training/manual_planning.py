@@ -9,7 +9,7 @@ from sqlalchemy import select
 from garmin_training.calendar_request_service import (
     delete_workout_request, get_workout_request, move_workout_request, update_workout_request,
 )
-from garmin_training.calendar_requests import CalendarWorkoutRequest
+from garmin_training.calendar_requests import CalendarWorkoutRequest, STRENGTH_TEMPLATES
 from garmin_training.db.models import PlannedSession, TrainingPlan
 from garmin_training.planning import validate_plan_json_content
 from garmin_training.planning_inputs import TYPE_CATEGORY
@@ -89,9 +89,15 @@ def change_accepted_workout(session, session_id: UUID, *, changes: dict | None =
         selected["session"] = selected["session"].strip()
         if selected.get("workout"):
             details = selected["workout"] = deepcopy(selected["workout"])
-            if details["activity_type"] != "run":
+            if details["activity_type"] not in {"run", "recovery"}:
                 details["duration_min"] = selected["duration_min"]
-            details["intensity"] = None if selected["intensity"] == "not_reported" else selected["intensity"]
+            if details["activity_type"] != "recovery":
+                details["intensity"] = None if selected["intensity"] == "not_reported" else selected["intensity"]
+            if details["activity_type"] == "strength" and details.get("subtype") in STRENGTH_TEMPLATES:
+                templates = STRENGTH_TEMPLATES[details["subtype"]]
+                if selected["template_id"] not in templates:
+                    selected["template_id"] = templates[0]
+                selected["type"] = "hyrox" if details["subtype"] == "hyrox" else "strength"
             if details["activity_type"] == "other":
                 details["description"] = selected["session"]
     validate_plan_json_content(payload)

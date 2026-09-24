@@ -372,8 +372,8 @@ def test_past_request_error_names_each_activity_and_date_without_mutation(engine
         with pytest.raises(ValueError) as error:
             check_input_feasibility(session, snapshot)
         message = str(error.value)
-        assert "Run requested on Mon 2026-09-21" in message
-        assert "Strength/HYROX requested on Tue 2026-09-22" in message
+        assert "Run is in the past" in message and "Mon 21 Sep" in message
+        assert "Strength/HYROX is in the past" in message and "Tue 22 Sep" in message
         assert "Mark completed" in message
         assert get_workout_request(session, run.id) == run
         assert get_workout_request(session, strength.id) == strength

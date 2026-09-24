@@ -13,9 +13,9 @@ from pydantic import TypeAdapter
 
 from garmin_training.calendar_request_service import list_workout_requests
 from garmin_training.calendar_completion import request_completion_dates
-from garmin_training.calendar_requests import CalendarWorkoutRequest, WorkoutInput
+from garmin_training.calendar_requests import CalendarWorkoutRequest, WorkoutInput, STRENGTH_TEMPLATES
 from garmin_training.weekly_targets import week_start_for
-from garmin_training.weekly_validation import COUNTED, validate_week
+from garmin_training.weekly_validation import COUNTED, validate_week, describe_conflict
 from garmin_training.weekly_validation_service import load_week_validation_input
 
 
@@ -24,9 +24,7 @@ TYPE_CATEGORY = {"run": "run", "strength": "strength", "hyrox": "strength", "dan
                  "rest": "recovery", "recovery": "recovery", "mixed": "other", "prehab": "other"}
 SUBTYPE_TEMPLATES = {"easy": {"easy_run", "completed_run"}, "long": {"long_run"},
                      "tempo": {"tempo_run"}, "intervals": {"intervals"},
-                     "upper_body": {"upper_core_prehab"}, "lower_body": {"lower_strength_glute"},
-                     "full_body": {"full_body_hyrox_strength"},
-                     "hyrox": {"hyrox_station_technique", "hyrox_strength_endurance", "full_body_hyrox_strength"}}
+                     **{kind: set(templates) for kind, templates in STRENGTH_TEMPLATES.items()}}
 
 
 def validate_workout_details(item):
@@ -42,6 +40,10 @@ def validate_workout_details(item):
     details = WORKOUT.validate_python(item["workout"]).model_dump()
     if details["activity_type"] != TYPE_CATEGORY[item["type"]]:
         raise ValueError("Workout activity does not match the session type")
+    if details["activity_type"] == "recovery" and (
+        item["template_id"] != "rest" or item["intensity"] not in {"very_easy", "easy", "not_reported"}
+    ):
+        raise ValueError("Rest/Recovery must use the rest template and only gentle optional activity")
     if item["template_id"] == "custom" and details["activity_type"] != "other":
         raise ValueError("Use a library template for run, strength or dance workouts")
     for key in ("intensity", "duration_min"):
@@ -105,17 +107,7 @@ def check_input_feasibility(session, snapshot):
             for conflict in result.conflicts:
                 if not explicit and conflict.code == "unclassified_performed_workout":
                     continue
-                if conflict.code == "unperformed_past_request":
-                    activity = "Strength/HYROX" if conflict.category == "strength" else conflict.category.title()
-                    dates = ", ".join(day.strftime("%a %Y-%m-%d") for day in conflict.dates)
-                    messages.append(
-                        f"{activity} requested on {dates} is in the past with no recorded completion. "
-                        "Open that workout in Training and choose Mark completed if you did it, "
-                        "or move/delete it if you did not."
-                    )
-                else:
-                    dates = ", ".join(day.isoformat() for day in conflict.dates)
-                    messages.append(conflict.message + (f" Dates: {dates}." if dates else ""))
+                messages.append(describe_conflict(conflict))
             if messages:
                 raise ValueError("Resolve calendar inputs first: " + " ".join(dict.fromkeys(messages)))
 
@@ -146,6 +138,8 @@ def snapshot_context(snapshot):
         "Count DISTINCT DATES by activity, HYROX as strength. Count actual completed work on its actual date. "
         "Explicit weekly counts are exact; null means Auto, which you may propose with a brief rationale. "
         "Recovery counts only explicit rest/recovery dates without training; do not infer unrecorded past rest. "
+        "Calendar activity_type recovery means Rest/Recovery: use type rest or recovery and the rest template. "
+        "Optional gentle walking/mobility belongs in its explanation, never an additional training session. "
         "Add at most one workout per date unless the user already requested or accepted multiple. "
         "Do not restore manually removed workouts unless a new explicit request asks for them."
     )
@@ -221,7 +215,8 @@ def validate_proposal(payload, snapshot):
     # future sessions. Rest/mobility blocks are not permission to add extra training.
     capacity = Counter(r["prescription"]["date"] for r in old.values()
                        if TYPE_CATEGORY[r["prescription"]["type"]] != "recovery")
-    requested_capacity = Counter(r["request_date"] for r in requests.values())
+    requested_capacity = Counter(r["request_date"] for r in requests.values()
+                                 if r["workout"]["activity_type"] != "recovery")
     counts = Counter(i["date"] for i in items if TYPE_CATEGORY[i["type"]] != "recovery")
     if any(n > max(1, capacity[day], requested_capacity[day]) for day, n in counts.items()):
         raise ValueError("Proposal added multiple workouts on a date without an existing commitment")
@@ -238,7 +233,14 @@ def validate_proposal(payload, snapshot):
                 not source or source["outcome"] not in {"completed", "modified", "skipped"}
             ):
                 dates[TYPE_CATEGORY[item["type"]]].add(item["date"])
-        dates["recovery"] -= set().union(*(dates[k] for k in dates if k != "recovery"))
+        training_dates = set().union(*(dates[k] for k in dates if k != "recovery"))
+        reserved_rest = {r["request_date"] for r in week["requests"] if r["workout"]["activity_type"] == "recovery"}
+        performed_training = {p["performed_date"] for p in week["performed"] if p["category"] != "recovery"}
+        reserved_rest |= {p["performed_date"] for p in week["performed"]
+                          if p["category"] == "recovery"} - performed_training
+        if reserved_rest & training_dates:
+            raise ValueError("Proposal adds training on a fixed or completed Rest/Recovery day")
+        dates["recovery"] -= training_dates
         explicit = any(week["targets"][f"{kind}_days"] is not None for kind in COUNTED)
         if explicit and dates["unknown"]:
             raise ValueError("Changed/mixed outcomes need a category before enforcing numeric weekly targets")

@@ -6,7 +6,7 @@ from uuid import UUID
 import streamlit as st
 from streamlit_calendar import calendar
 
-from garmin_training.calendar_component import calendar_action, calendar_event, calendar_options
+from garmin_training.calendar_component import activity_label, subtype_label, calendar_action, calendar_event, calendar_options
 from garmin_training.calendar_completion import complete_workout_request, undo_request_completion
 from garmin_training.calendar_request_service import (
     create_workout_request, delete_workout_request, get_workout_request,
@@ -108,7 +108,7 @@ def render_request_editor(view, session_factory, editor):
     if existing:
         if existing.id in view.completions:
             st.subheader("Completed workout")
-            st.write(f"{existing.workout.activity_type.title()} · {view.completions[existing.id]}")
+            st.write(f"{activity_label(existing.workout.activity_type)} · {view.completions[existing.id]}")
             st.caption("Recorded as completed. It counts toward your week and will not be scheduled again.")
             if st.button("Undo completion", key=f"undo_{existing.id}"):
                 try:
@@ -132,10 +132,10 @@ def render_request_editor(view, session_factory, editor):
     st.subheader("Edit workout" if existing else "Add workout")
     day = existing.request_date if existing else editor["day"]
     st.caption(f"Selected date: {day.isoformat()}")
-    kinds = ["run", "strength", "dance", "other"]
+    kinds = ["run", "strength", "dance", "other", "recovery"]
     # Outside the form: choosing a type immediately replaces the relevant fields.
     kind = st.selectbox("Workout type", kinds, index=kinds.index(fields.get("activity_type", "run")),
-                        format_func=str.title, key=f"{prefix}_type")
+                        format_func=activity_label, key=f"{prefix}_type")
     if kind != fields.get("activity_type"):
         fields = {}
     # Keep the widget's fallback None so clearing a saved amount stays empty.
@@ -148,22 +148,25 @@ def render_request_editor(view, session_factory, editor):
         workout = {"activity_type": kind}
         if kind in {"run", "strength"}:
             subtypes = [None] + (["easy", "long", "intervals", "tempo"] if kind == "run" else
-                                 ["upper_body", "lower_body", "hyrox", "full_body"])
+                                 ["upper_body", "lower_body", "full_body", "hyrox"])
             workout["subtype"] = st.selectbox(
                 "Workout style (optional)", subtypes, index=subtypes.index(fields.get("subtype")),
-                format_func=lambda value: value.replace("_", " ").title() if value else "Unspecified")
+                format_func=subtype_label)
         if kind == "run":
             workout["distance_km"] = st.number_input("Distance in km (optional)", min_value=0.01,
                                                      value=None, step=0.5, key=amount_key)
-        else:
+        elif kind != "recovery":
             workout["duration_min"] = st.number_input("Duration in minutes (optional)", min_value=0.01,
                                                       value=None, step=5.0, key=amount_key)
+        else:
+            st.caption("Counts as a Rest/Recovery day. Gentle walking or mobility is optional and does not count as another workout.")
         if kind == "other":
             workout["description"] = st.text_input("Short description", value=fields.get("description", ""), max_chars=200)
-        intensities = [None, "very_easy", "easy", "moderate", "hard", "variable"]
-        workout["intensity"] = st.selectbox(
-            "Intensity (optional)", intensities, index=intensities.index(fields.get("intensity")),
-            format_func=lambda value: value.replace("_", " ").title() if value else "Unspecified")
+        if kind != "recovery":
+            intensities = [None, "very_easy", "easy", "moderate", "hard", "variable"]
+            workout["intensity"] = st.selectbox(
+                "Intensity (optional)", intensities, index=intensities.index(fields.get("intensity")),
+                format_func=lambda value: value.replace("_", " ").title() if value else "Unspecified")
         save = st.form_submit_button("Save workout", type="primary")
     if save:
         try:

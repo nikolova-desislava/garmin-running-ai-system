@@ -200,7 +200,7 @@ def test_weekly_target_editor_saves_reloads_and_switches_weeks(ui_engine):
     widget(app.selectbox, "Run days").select(3)
     widget(app.selectbox, "Strength / HYROX days").select(2)
     widget(app.selectbox, "Dance days").select(0)
-    widget(app.selectbox, "Recovery days").select(2)
+    widget(app.selectbox, "Rest/Recovery days").select(2)
     widget(app.button, "Save weekly targets").click().run()
     assert not app.exception
     assert any("Weekly targets saved" in item.value for item in app.success)
@@ -226,7 +226,7 @@ def test_weekly_target_editor_rejects_conflict_without_saving(ui_engine):
     app = start_app()
     widget(app.date_input, "Week").set_value(date(2026, 9, 21)).run()
     widget(app.selectbox, "Run days").select(6)
-    widget(app.selectbox, "Recovery days").select(2)
+    widget(app.selectbox, "Rest/Recovery days").select(2)
     widget(app.button, "Save weekly targets").click().run()
     assert not app.exception
     assert any("Run days and recovery days cannot exceed 7" in item.value for item in app.error)

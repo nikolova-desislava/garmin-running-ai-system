@@ -5,6 +5,8 @@ from datetime import date
 import streamlit as st
 
 from garmin_training.manual_planning import change_accepted_workout
+from garmin_training.calendar_requests import STRENGTH_TEMPLATES
+from garmin_training.calendar_component import subtype_label
 from garmin_training.training_feedback import record_session_outcome
 from garmin_training.ui.state import open_editor, refresh
 
@@ -59,6 +61,15 @@ def render_accepted_editor(version, item, outcome, session_factory):
             st.session_state.setdefault(amount_key, float(item.planned_duration_min) if item.planned_duration_min is not None else None)
             duration = st.number_input("Planned duration (minutes)", min_value=0.0, value=None, step=5.0, key=amount_key)
             details = dict(item.workout) if item.workout else None
+            if item.session_type in {"strength", "hyrox"}:
+                inferred = "hyrox" if item.session_type == "hyrox" else next(
+                    (kind for kind, templates in STRENGTH_TEMPLATES.items() if item.template_id in templates), None)
+                current_subtype = details.get("subtype") if details is not None else inferred
+                styles = [None, *STRENGTH_TEMPLATES]
+                subtype = st.selectbox("Workout style (optional)", styles,
+                                       index=styles.index(current_subtype), format_func=subtype_label)
+                details = {**(details or {"activity_type": "strength"}), "subtype": subtype}
+                st.caption("Changing the style keeps the listed exercises. Review and edit them below to match.")
             if item.session_type == "run":
                 distance_key = f"{prefix}_distance"
                 st.session_state.setdefault(distance_key, (details or {}).get("distance_km"))

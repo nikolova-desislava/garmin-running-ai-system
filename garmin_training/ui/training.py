@@ -12,6 +12,7 @@ from garmin_training.ui.feedback import render_recovery_checkin_form
 from garmin_training.ui.plan_review import render_notes, render_plan_review
 from garmin_training.ui.state import initialize, navigate, refresh
 from garmin_training.weekly_targets import TARGET_LABELS, WeeklyTargets, save_weekly_targets
+from garmin_training.weekly_validation import LABELS, describe_conflict
 
 
 def render_navigation():
@@ -61,7 +62,7 @@ def render_targets(view, session_factory):
 def render_validation(result):
     parts = []
     for kind, progress in result.progress.items():
-        label = "Strength/HYROX" if kind == "strength" else kind.title()
+        label = LABELS[kind]
         target = "Auto" if progress.target is None else progress.target
         parts.append(f"{label}: {progress.accounted_days}/{target}")
     st.write(" · ".join(parts))
@@ -73,7 +74,7 @@ def render_validation(result):
         st.caption("Counts combine fixed workout dates and completed dates. Workouts without recorded completion are not counted as performed. New capacity starts today.")
         rows = []
         for kind, p in result.progress.items():
-            rows.append({"Activity": "Strength/HYROX" if kind == "strength" else kind.title(),
+            rows.append({"Activity": LABELS[kind],
                          "Target": "Auto" if p.target is None else str(p.target),
                          "Fixed days": len(p.requested_dates), "Performed days": len(p.performed_dates),
                          "Accounted days": p.accounted_days,
@@ -81,8 +82,7 @@ def render_validation(result):
                          "Feasible range": "Resolve conflicts first" if p.feasible_min is None else f"{p.feasible_min}–{p.feasible_max}"})
         st.dataframe(rows, hide_index=True, width="stretch")
         for conflict in result.conflicts:
-            dates = ", ".join(day.strftime("%a %d %b") for day in conflict.dates)
-            st.warning(conflict.message + (f" Dates: {dates}." if dates else ""))
+            st.warning(describe_conflict(conflict))
         if any(p.target is None for p in result.progress.values()):
             st.caption("Auto ranges describe what can fit; they do not choose a training target.")
 

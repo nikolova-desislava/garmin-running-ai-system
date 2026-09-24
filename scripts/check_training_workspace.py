@@ -18,7 +18,9 @@ OUTPUT = Path("artifacts/training_workspace")
 def run():
     OUTPUT.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        # Streamlit replaces forms/components during reruns. Pace interactions
+        # like a user, alongside assertions that wait for the resulting state.
+        browser = playwright.chromium.launch(slow_mo=200)
         for zone in ("Europe/Berlin", "America/Los_Angeles", "Asia/Tokyo"):
             context = browser.new_context(timezone_id=zone, viewport={"width": 1600, "height": 1050})
             page = context.new_page()
@@ -37,8 +39,10 @@ def run():
                 page.get_by_role("option", name="Strength", exact=True).click()
                 expect(page.get_by_role("spinbutton", name="Duration in minutes (optional)")).to_be_visible()
                 expect(page.get_by_role("spinbutton", name="Distance in km (optional)")).to_have_count(0)
+                page.get_by_role("combobox", name="Workout style (optional)", exact=True).click()
+                page.get_by_role("option", name="Upper Body", exact=True).click()
                 page.get_by_role("button", name="Save workout", exact=True).click()
-                title = "Strength"
+                title = "Upper Body Strength"
                 expect(grid(page).get_by_text(title, exact=True)).to_be_visible()
                 grid(page).get_by_text("Easy Run · 6 km", exact=True).click()
                 page.get_by_role("spinbutton", name="Distance in km (optional)").fill("7")
@@ -62,11 +66,15 @@ def run():
                 page.get_by_role("button", name="Previous week", exact=True).click()
                 expect(grid(page).get_by_text(run_title, exact=True)).to_be_visible()
                 for tab in ("Insights", "Assistant"):
+                    expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
                     page.get_by_role("tab", name=tab, exact=True).click()
+                    expect(page.get_by_role("tab", name=tab, exact=True)).to_have_attribute("aria-selected", "true")
+                    expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
                     if tab == "Assistant":
                         expect(page.get_by_text("Training week in focus: 2026-09-21 to 2026-09-27.", exact=True)).to_be_visible()
                     page.get_by_role("tab", name="Training", exact=True).click()
                     expect(grid(page).get_by_text(run_title, exact=True)).to_be_visible()
+                    expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
                 # Reload keeps saved requests, even though the browser session resets.
                 page.reload()
                 expect(grid(page).get_by_text(run_title, exact=True)).to_be_visible()
@@ -95,14 +103,39 @@ def run():
                 grid(page).get_by_text(title, exact=True).click()
                 expect(page.get_by_role("heading", name="Edit workout", exact=True)).to_be_visible()
                 page.get_by_role("button", name="Mark completed", exact=True).click()
-                expect(grid(page).get_by_text("Completed · Strength", exact=True)).to_be_visible()
+                expect(grid(page).get_by_text("Completed · " + title, exact=True)).to_be_visible()
                 page.reload()
-                grid(page).get_by_text("Completed · Strength", exact=True).click()
+                grid(page).get_by_text("Completed · " + title, exact=True).click()
                 expect(page.get_by_role("heading", name="Completed workout", exact=True)).to_be_visible()
                 page.get_by_role("button", name="Undo completion", exact=True).click()
                 expect(page.get_by_role("heading", name="Edit workout", exact=True)).to_be_visible()
                 page.get_by_role("button", name="Delete workout", exact=True).click()
                 expect(grid(page).get_by_text(title, exact=True)).to_have_count(0)
+                # Rest uses the same date-click editor and persists as a rest day.
+                page.get_by_role("button", name="Next week", exact=True).click()
+                expect(page.get_by_role("heading", name="28 Sep – 04 Oct 2026", exact=True)).to_be_visible()
+                expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
+                expect(page.locator('iframe[title="streamlit_calendar.calendar"]')).to_have_count(1)
+                click_day(page, "2026-10-04")
+                page.get_by_role("combobox", name="Workout type", exact=True).click()
+                page.get_by_role("option", name="Rest/Recovery", exact=True).click()
+                expect(page.get_by_text("Counts as a Rest/Recovery day. Gentle walking or mobility is optional and does not count as another workout.", exact=True)).to_be_visible()
+                expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
+                expect(page.get_by_role("combobox", name="Intensity (optional)", exact=True)).to_have_count(0)
+                expect(page.get_by_role("spinbutton", name="Duration in minutes (optional)", exact=True)).to_have_count(0)
+                page.get_by_role("button", name="Save workout", exact=True).click()
+                expect(grid(page).get_by_text("Rest/Recovery", exact=True)).to_be_visible()
+                drag(page, "Rest/Recovery", "2026-10-03")
+                expect(page.get_by_text("Moved workout to 2026-10-03.", exact=True)).to_be_visible()
+                page.reload()
+                page.get_by_role("button", name="Next week", exact=True).click()
+                expect(page.get_by_role("heading", name="28 Sep – 04 Oct 2026", exact=True)).to_be_visible()
+                expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
+                expect(page.locator('iframe[title="streamlit_calendar.calendar"]')).to_have_count(1)
+                grid(page).get_by_text("Rest/Recovery", exact=True).click()
+                expect(page.get_by_role("button", name="Mark completed", exact=True)).to_be_disabled()
+                page.get_by_role("button", name="Delete workout", exact=True).click()
+                expect(grid(page).get_by_text("Rest/Recovery", exact=True)).to_have_count(0)
                 assert not errors, errors
                 print(f"PASS {zone}: calendar CRUD, rollback, navigation, reload, feedback, plan edit/delete, completion/undo", flush=True)
             except Exception:
