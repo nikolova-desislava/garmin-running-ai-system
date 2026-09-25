@@ -68,9 +68,13 @@ These tests mock Open-Meteo responses, so they validate pipeline logic without r
 
 `tests/test_planning_contracts.py`
 
-Checks that the planner prompt includes the evidence-based rules, extracted evidence index, workout library, and that the required weekly-plan markdown schema stays present.
+Checks that the planner prompt includes the evidence-based rules, extracted evidence index and workout library, and requests one JSON response. Markdown is rendered locally from the assembled plan.
 
 These tests also check that the planner can format a candidate workout menu and exercise-selection guide from the structured YAML libraries, parse/write structured plan JSON next to markdown outputs, validate generated plan JSON against known workout template IDs and allowed session fields, and summarize plan load with review warnings. They do not call the OpenAI API. They protect the planning context and output contract.
+
+`tests/test_planner_output.py` covers the strict editable-output contract, fixed input/UUID assembly, exact protected-session copying, exercise quantities, response completion, stale snapshots, rollback after flush, revision retry, exports, rendering and the saved-draft export UI. Successful fake responses must satisfy the actual API schema.
+
+The simplified rebuild passed 543 full-suite tests, followed by all 50 focused output tests after three final cases were added. The final disposable PostgreSQL run passed 127 tests and removed its database. Two live current-version generations passed on a frozen snapshot, taking 27.97 s and 33.89 s through validation/rendering. See [implementation and paired speed results](planner_generation.md) for methodology, baseline failures and limitations. Real user-led acceptance/restart verification remains pending.
 
 ### Database Model And Migration Contracts
 

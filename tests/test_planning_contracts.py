@@ -66,10 +66,10 @@ def test_plan_output_schema_has_required_sections() -> None:
 
 
 def test_planner_instructions_require_schema_and_evidence_basis() -> None:
-    assert "markdown schema" in PLANNER_INSTRUCTIONS
-    assert "Evidence/rule basis" in PLANNER_INSTRUCTIONS
+    assert "one JSON object" in PLANNER_INSTRUCTIONS
+    assert "evidence/rule citations" in PLANNER_INSTRUCTIONS
     assert "concrete exercises" in PLANNER_INSTRUCTIONS
-    assert "plan_json" in PLANNER_INSTRUCTIONS
+    assert "without markdown or code fences" in PLANNER_INSTRUCTIONS
     assert "Do not invent fixed calendar events" in PLANNER_INSTRUCTIONS
 
 

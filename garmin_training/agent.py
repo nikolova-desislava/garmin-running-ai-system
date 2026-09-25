@@ -121,7 +121,7 @@ def ask_agent(question: str, mode: str = "general") -> str:
     context = build_agent_context(question, mode)
 
     response = client.responses.create(
-        model=os.getenv("OPENAI_MODEL", "gpt-6-astra"),
+        model=os.getenv("OPENAI_MODEL", "gpt-6-luna"),
         instructions=(
             "You are a running and HYROX training analyst for one person. "
             "Use only the provided project context. Do not invent workouts, dates, metrics, goals, "

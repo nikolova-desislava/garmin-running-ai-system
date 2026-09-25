@@ -10,6 +10,7 @@ import json
 from uuid import UUID
 
 from pydantic import TypeAdapter
+from sqlalchemy import select
 
 from garmin_training.calendar_request_service import list_workout_requests
 from garmin_training.calendar_completion import request_completion_dates
@@ -25,6 +26,17 @@ TYPE_CATEGORY = {"run": "run", "strength": "strength", "hyrox": "strength", "dan
 SUBTYPE_TEMPLATES = {"easy": {"easy_run", "completed_run"}, "long": {"long_run"},
                      "tempo": {"tempo_run"}, "intervals": {"intervals"},
                      **{kind: set(templates) for kind, templates in STRENGTH_TEMPLATES.items()}}
+
+
+def prescription_is_protected(record, requests):
+    """Shared by model-output assembly and final preservation validation."""
+    before = record["prescription"]
+    request = requests.get(before.get("calendar_request_id"))
+    unchanged = request and request["request_date"] == before["date"] and (
+        WORKOUT.validate_python(request["workout"]).model_dump() ==
+        WORKOUT.validate_python(before["workout"]).model_dump())
+    return record["outcome"] in {"completed", "modified"} or (
+        before.get("is_fixed") and (not before.get("calendar_request_id") or unchanged))
 
 
 def validate_workout_details(item):
@@ -57,7 +69,8 @@ def validate_workout_details(item):
 
 def load_input_snapshot(session, start: date, end: date, *, as_of: date | None = None):
     """Read inputs and accepted identities before an LLM call, without writes."""
-    from garmin_training.planning_lifecycle import accepted_version, get_active_plan, plan_version_to_json
+    from garmin_training.db.models import TrainingPlan
+    from garmin_training.planning_lifecycle import accepted_version, plan_version_to_json
     from garmin_training.training_feedback import get_session_outcome, format_recent_feedback_context
 
     as_of = as_of or date.today()
@@ -75,8 +88,11 @@ def load_input_snapshot(session, start: date, end: date, *, as_of: date | None =
                                              for r in saved_requests if r.id in completed],
                       "performed": [p.model_dump(mode="json") for p in sorted(inputs.performed, key=lambda p: str(p.outcome_id))]})
         monday += timedelta(days=7)
-    plan = get_active_plan(session)
-    current = accepted_version(plan) if plan and (plan.start_date, plan.end_date) == (start, end) else None
+    # Saving resolves lineage within this date range, even when accepting another
+    # week has superseded its plan. Generation must use that same accepted history.
+    plan = session.scalar(select(TrainingPlan).where(
+        TrainingPlan.start_date == start, TrainingPlan.end_date == end))
+    current = accepted_version(plan) if plan else None
     accepted = []
     if current:
         payload = plan_version_to_json(current)
@@ -118,6 +134,9 @@ def ensure_snapshot_current(session, snapshot):
     current = load_input_snapshot(session, date.fromisoformat(snapshot["start"]),
                                   date.fromisoformat(snapshot["end"]),
                                   as_of=date.fromisoformat(snapshot["as_of"]))
+    if current["base_version_id"] and not snapshot["base_version_id"]:
+        raise ValueError("This draft is missing the week's accepted-session history. "
+                         "Generate a fresh proposal before accepting.")
     if current != snapshot:
         raise ValueError("Inputs, feedback or accepted workouts changed. Generate a fresh proposal before accepting.")
 
@@ -199,12 +218,7 @@ def validate_proposal(payload, snapshot):
             raise ValueError("Proposal changed a fixed workout detail")
     for identity, record in old.items():
         before = record["prescription"]
-        linked_request = requests.get(before.get("calendar_request_id"))
-        request_unchanged = linked_request and linked_request["request_date"] == before["date"] and (
-            WORKOUT.validate_python(linked_request["workout"]).model_dump() ==
-            WORKOUT.validate_python(before["workout"]).model_dump())
-        protected = record["outcome"] in {"completed", "modified"} or (
-            before.get("is_fixed") and (not before.get("calendar_request_id") or request_unchanged))
+        protected = prescription_is_protected(record, requests)
         if protected:
             after = sources.get(identity)
             # Missing optional legacy keys equal their serialized defaults.

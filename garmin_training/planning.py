@@ -6,6 +6,7 @@ import json
 import math
 import os
 import re
+import tempfile
 from pathlib import Path
 from uuid import UUID
 
@@ -13,6 +14,8 @@ from dotenv import load_dotenv
 from openai import OpenAI
 
 from garmin_training.workout_library import load_workout_libraries
+from garmin_training.planner_output import PlanOutput
+from garmin_training.plan_rendering import render_plan_markdown
 
 
 CONTEXT_PATHS = [
@@ -207,8 +210,9 @@ class PlanGenerationResult:
     version_id: UUID
     version_number: int
     status: str
-    markdown_path: Path
-    json_path: Path
+    markdown_path: Path | None
+    json_path: Path | None
+    export_warning: str | None = None
 
 
 PLANNER_INSTRUCTIONS = (
@@ -217,10 +221,11 @@ PLANNER_INSTRUCTIONS = (
     "Respect completed workouts, fixed sessions, recovery notes, goals, preferences, evidence-based rules, and planning rules. "
     "Do not invent fixed calendar events. Do not prescribe medical treatment. "
     "If information is missing, make a reasonable conservative assumption and mention it briefly. "
-    "Output must follow the provided markdown schema exactly, keeping all required section headings. "
+    "Return exactly one JSON object matching the response schema, without markdown or code fences. "
     "For strength/HYROX sessions, provide concrete exercises with sets/reps or duration, but do not assign weights unless provided. "
-    "Use the Evidence/rule basis lines to cite rule files or evidence-note topics, not raw unsupported advice. "
-    "After the markdown plan, output a fenced JSON block labelled plan_json that matches the provided JSON schema."
+    "Include evidence/rule citations in purpose, alternatives in fallback, and a concise overall rationale. "
+    "Python preserves protected prescriptions and fixed fields; generate only the editable slots. "
+    "Keep explanations concise and avoid repeating the schedule in summaries."
 )
 
 
@@ -431,6 +436,8 @@ def plan_output_path(start: date, end: date, suffix: str = "") -> Path:
 
 
 def extract_plan_json(response_text: str) -> dict:
+    if response_text.lstrip().startswith("{"):
+        return json.loads(response_text)
     match = re.search(r"```(?:plan_json|json)\s*(\{.*?\})\s*```", response_text, flags=re.DOTALL)
     if not match:
         raise ValueError("Planner response did not include a fenced plan_json block")
@@ -654,15 +661,25 @@ def review_training_plan(plan_path: Path | None = None) -> dict:
     return review_plan_json(plan)
 
 
-def write_plan_outputs(output: Path, response_text: str) -> tuple[Path, Path]:
-    plan_json = extract_plan_json(response_text)
+def write_plan_outputs(output: Path, response_text: str | dict) -> tuple[Path, Path]:
+    plan_json = extract_plan_json(response_text) if isinstance(response_text, str) else response_text
     validate_plan_json_content(plan_json)
 
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(strip_plan_json_block(response_text))
-
     json_output = output.with_suffix(".json")
-    json_output.write_text(json.dumps(plan_json, indent=2) + "\n")
+    staged = []
+    try:
+        for target, content in ((output, render_plan_markdown(plan_json)),
+                                (json_output, json.dumps(plan_json, indent=2) + "\n")):
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent,
+                                             prefix=".plan-", delete=False) as temporary:
+                staged.append((Path(temporary.name), target))
+                temporary.write(content)
+        for temporary, target in staged:
+            temporary.replace(target)
+    finally:
+        for temporary, _ in staged:
+            temporary.unlink(missing_ok=True)
     return output, json_output
 
 
@@ -684,17 +701,18 @@ def load_recent_feedback_context() -> str:
 
 
 def _store_draft_and_export(
-    response_text: str, *, planner_metadata: dict, expected_window: tuple[date, date] | None = None,
+    response_text: str | dict, *, planner_metadata: dict, expected_window: tuple[date, date] | None = None,
 ) -> PlanGenerationResult:
     from garmin_training.db import create_db_engine, create_session_factory
     from garmin_training.planning_lifecycle import create_plan_draft
 
-    plan_json = extract_plan_json(response_text)
+    plan_json = extract_plan_json(response_text) if isinstance(response_text, str) else response_text
     if expected_window is not None and (
         plan_json["week_start"], plan_json["week_end"]
     ) != tuple(day.isoformat() for day in expected_window):
         raise ValueError("Generated plan must match the requested date range")
-    markdown = strip_plan_json_block(response_text)
+    validate_plan_json_content(plan_json)
+    markdown = render_plan_markdown(plan_json)
     session_factory = create_session_factory(create_db_engine())
     with session_factory.begin() as session:
         version = create_plan_draft(
@@ -708,24 +726,55 @@ def _store_draft_and_export(
         version_number = version.version_number
         status = version.status
 
-    start = date.fromisoformat(plan_json["week_start"])
-    end = date.fromisoformat(plan_json["week_end"])
-    output = plan_output_path(start, end, suffix=f"_v{version_number}")
-    markdown_path, json_path = write_plan_outputs(output, response_text)
-    return PlanGenerationResult(
-        plan_id=plan_id,
-        version_id=version_id,
-        version_number=version_number,
-        status=status,
-        markdown_path=markdown_path,
-        json_path=json_path,
+    return _export_result(plan_json, plan_id, version_id, version_number, status)
+
+
+def _export_result(payload, plan_id, version_id, version_number, status):
+    output = plan_output_path(date.fromisoformat(payload["week_start"]),
+                              date.fromisoformat(payload["week_end"]), suffix=f"_v{version_number}")
+    try:
+        markdown_path, json_path = write_plan_outputs(output, payload)
+    except OSError:
+        return PlanGenerationResult(plan_id, version_id, version_number, status, None, None,
+                                    "Draft saved. File export failed; retry exports without generating another plan.")
+    return PlanGenerationResult(plan_id, version_id, version_number, status, markdown_path, json_path)
+
+
+def retry_plan_exports(version_id):
+    """Rebuild files from the database without another generation or database write."""
+    from garmin_training.db import create_db_engine, create_session_factory
+    from garmin_training.planning_lifecycle import get_plan_version, plan_version_to_json
+    with create_session_factory(create_db_engine())() as session:
+        version = get_plan_version(session, version_id)
+        return _export_result(plan_version_to_json(version), version.training_plan_id, version.id,
+                              version.version_number, version.status)
+
+
+def _generate_plan(snapshot, feedback=None):
+    """One model call, one editable JSON response, one deterministic assembly."""
+    contract = PlanOutput(snapshot)
+    client = openai_client()
+    model = os.getenv("OPENAI_MODEL", "gpt-6-luna")
+    response = client.responses.create(
+        model=model, text={"format": contract.response_format}, instructions=PLANNER_INSTRUCTIONS,
+        input=(f"Planning context:\n{load_planning_context()}\n\n"
+               f"{contract.context()}\n\n"
+               f"Candidate workout menu:\n{format_workout_menu()}\n\n"
+               f"Exercise selection guide:\n{format_exercise_selection_guide()}\n\n"
+               + (f"Revise only what needs changing. User feedback:\n{feedback}" if feedback else
+                  "Propose the remaining week using the required editable slots.")),
     )
+    if getattr(response, "status", "completed") != "completed":
+        raise ValueError("The model did not finish the plan. No proposal was saved; try again.")
+    if not response.output_text.strip():
+        raise ValueError("The model returned no plan. No proposal was saved.")
+    return contract.assemble(extract_plan_json(response.output_text)), model
 
 
 def generate_training_plan(planning_window: str = "next_7_days", *, week_start: date | None = None) -> PlanGenerationResult:
     from garmin_training.calendar_requests import CalendarWorkoutRequest
     from garmin_training.db import create_db_engine, create_session_factory
-    from garmin_training.planning_inputs import load_input_snapshot, check_input_feasibility, snapshot_context
+    from garmin_training.planning_inputs import load_input_snapshot, check_input_feasibility
 
     if week_start is not None:
         start = CalendarWorkoutRequest.require_monday(CalendarWorkoutRequest.require_calendar_date(week_start))
@@ -736,51 +785,22 @@ def generate_training_plan(planning_window: str = "next_7_days", *, week_start: 
     with session_factory() as session:
         snapshot = load_input_snapshot(session, start, end)
         check_input_feasibility(session, snapshot)
-    planning_context = load_planning_context()
-    feedback_context = snapshot["feedback_context"]
-    workout_menu = format_workout_menu()
-    exercise_selection_guide = format_exercise_selection_guide()
-
-    client = openai_client()
-    model = os.getenv("OPENAI_MODEL", "gpt-6-astra")
-    response = client.responses.create(
-        model=model,
-        instructions=PLANNER_INSTRUCTIONS,
-        input=(
-            f"Planning context:\n\n{planning_context}\n\n"
-            f"Recent recorded feedback:\n\n{feedback_context}\n\n"
-            f"{snapshot_context(snapshot)}\n\n"
-            f"Candidate workout menu:\n\n{workout_menu}\n\n"
-            f"Exercise selection guide:\n\n{exercise_selection_guide}\n\n"
-            f"Required output schema:\n\n{PLAN_OUTPUT_SCHEMA}\n\n"
-            f"Required JSON schema:\n\n```json\n{PLAN_JSON_SCHEMA}\n```\n\n"
-            f"Create a day-by-day training plan for {start.isoformat()} to {end.isoformat()}. "
-            "Use these exact dates for week_start, week_end, and session dates. "
-            "Use the schema exactly. Include completed sessions, planned sessions, suggested sessions, "
-            "intensity/load notes, fallback adjustments, evidence/rule basis, and a short rationale. "
-            "Choose workout types/templates from the candidate workout menu. "
-            "For every strength/HYROX session, include concrete exercises and sets/reps or duration. "
-            "After the markdown, include exactly one fenced plan_json block matching the JSON schema."
-        ),
-    )
-
+    payload, model = _generate_plan(snapshot)
     return _store_draft_and_export(
-        response.output_text + "\n",
-        planner_metadata={"model": model, "operation": "generate", "input_snapshot": snapshot,
-                          "manual_removed": snapshot["manual_removed"]},
+        payload, planner_metadata={"model": model, "operation": "generate", "input_snapshot": snapshot,
+                                   "manual_removed": snapshot["manual_removed"]},
         expected_window=(start, end),
     )
 
 
 def revise_training_plan(feedback: str) -> PlanGenerationResult:
-    from garmin_training.planning_inputs import load_input_snapshot, check_input_feasibility, snapshot_context
+    from garmin_training.planning_inputs import load_input_snapshot, check_input_feasibility
     from garmin_training.db import create_db_engine, create_session_factory
     from garmin_training.planning_lifecycle import (
         accepted_version,
         attach_revision_draft,
         fail_revision_request,
         get_active_plan,
-        plan_version_to_json,
         request_revision,
     )
     from garmin_training.training_feedback import (
@@ -797,7 +817,6 @@ def revise_training_plan(feedback: str) -> PlanGenerationResult:
             raise ValueError("The active training plan has no accepted version")
         snapshot = load_input_snapshot(session, plan.start_date, plan.end_date)
         check_input_feasibility(session, snapshot)
-        feedback_context = snapshot["feedback_context"]
         revision = request_revision(
             session,
             plan.id,
@@ -805,46 +824,9 @@ def revise_training_plan(feedback: str) -> PlanGenerationResult:
             recovery_checkin=latest_recovery_checkin(session),
         )
         revision_id = revision.id
-        current_plan_markdown = current.rendered_markdown
-        current_plan_data = plan_version_to_json(current)
-        for item, stored in zip(current_plan_data["sessions"], sorted(
-            current.sessions, key=lambda item: (item.scheduled_date, item.scheduled_time or time.min)
-        )):
-            item["source_session_id"] = str(stored.id)
-
     try:
-        planning_context = load_planning_context()
-        workout_menu = format_workout_menu()
-        exercise_selection_guide = format_exercise_selection_guide()
-        client = openai_client()
-        model = os.getenv("OPENAI_MODEL", "gpt-6-astra")
-        response = client.responses.create(
-            model=model,
-            instructions=(
-                PLANNER_INSTRUCTIONS
-                + " Revise the current weekly plan using only the provided context and user feedback. "
-                + "Preserve what still works. Change only what needs changing."
-            ),
-            input=(
-                f"Planning context:\n\n{planning_context}\n\n"
-                f"Recent recorded feedback:\n\n{feedback_context}\n\n"
-                f"{snapshot_context(snapshot)}\n\n"
-                f"Candidate workout menu:\n\n{workout_menu}\n\n"
-                f"Exercise selection guide:\n\n{exercise_selection_guide}\n\n"
-                f"Required output schema:\n\n{PLAN_OUTPUT_SCHEMA}\n\n"
-                f"Required JSON schema:\n\n```json\n{PLAN_JSON_SCHEMA}\n```\n\n"
-                f"Current accepted plan from PostgreSQL:\n\n{current_plan_markdown}\n\n"
-                f"Accepted session identities:\n{json.dumps(current_plan_data)}\n\n"
-                "Preserve source_session_id for retained or moved sessions; omit it for new sessions. "
-                "Preserve completed/modified session prescriptions exactly; adjust only remaining work. "
-                f"User feedback:\n\n{feedback}\n\n"
-                "Create the revised day-by-day plan for the same week. Use the schema exactly. "
-                "After the markdown, include exactly one fenced plan_json block matching the JSON schema."
-            ),
-        )
-        response_text = response.output_text + "\n"
-        plan_json = extract_plan_json(response_text)
-        markdown = strip_plan_json_block(response_text)
+        plan_json, model = _generate_plan(snapshot, feedback=feedback)
+        markdown = render_plan_markdown(plan_json)
         with session_factory.begin() as session:
             version = attach_revision_draft(
                 session,
@@ -868,15 +850,4 @@ def revise_training_plan(feedback: str) -> PlanGenerationResult:
             fail_revision_request(session, revision_id, str(error))
         raise
 
-    start = date.fromisoformat(plan_json["week_start"])
-    end = date.fromisoformat(plan_json["week_end"])
-    output = plan_output_path(start, end, suffix=f"_v{version_number}")
-    markdown_path, json_path = write_plan_outputs(output, response_text)
-    return PlanGenerationResult(
-        plan_id=plan_id,
-        version_id=version_id,
-        version_number=version_number,
-        status=status,
-        markdown_path=markdown_path,
-        json_path=json_path,
-    )
+    return _export_result(plan_json, plan_id, version_id, version_number, status)

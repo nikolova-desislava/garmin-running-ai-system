@@ -19,3 +19,5 @@ SQLAlchemy>=2.0,<3.0
 alembic>=1.13,<2.0
 psycopg[binary]>=3.2,<4.0
 pydantic>=2.0,<3.0
+
+jsonschema>=4.0,<5.0

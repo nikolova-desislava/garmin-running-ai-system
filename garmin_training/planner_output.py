@@ -1,0 +1,200 @@
+"""One small model-output boundary: generate editable work, assemble saved facts.
+
+Database UUIDs, fixed input values and protected prescriptions never need to be
+copied by the model. Stored plan JSON and lifecycle services remain unchanged.
+"""
+from copy import deepcopy
+from datetime import date, timedelta
+import json
+
+from jsonschema import Draft202012Validator
+from garmin_training.planning_inputs import WORKOUT, SUBTYPE_TEMPLATES, prescription_is_protected
+from garmin_training.workout_library import load_workout_libraries
+
+
+def _object(properties):
+    return {'type': 'object', 'properties': properties, 'required': list(properties),
+            'additionalProperties': False}
+
+
+def _enum(values):
+    values = list(values)
+    return {'type': ['string', 'null'] if None in values else 'string', 'enum': values}
+
+
+TEXT = {'type': 'string', 'minLength': 1, 'pattern': r'\S'}
+NULL_TEXT = {'anyOf': [TEXT, {'type': 'null'}]}
+POSITIVE = {'type': ['number', 'null'], 'exclusiveMinimum': 0}
+QUANTITY = {'anyOf': [{'type': 'number', 'exclusiveMinimum': 0}, TEXT, {'type': 'null'}]}
+SUMMARIES = {
+    'load_check': ('hard_lower_body_sessions', 'runs', 'strength_hyrox', 'dance', 'prehab_plyos', 'recovery_days'),
+    'risk_flags': ('too_many_hard_days', 'strength_too_close_to_intervals', 'dance_load', 'weather_aqi', 'recovery'),
+    'adjustments': ('if_tired', 'if_legs_sore', 'if_aqi_heat_bad', 'if_short_on_time'),
+}
+
+
+def _workouts(templates, fixed=None):
+    fixed = fixed or {}
+    branches = []
+    for category, choices in templates.items():
+        if fixed.get('activity_type', category) != category:
+            continue
+        subtypes = {'run': [None, 'easy', 'long', 'intervals', 'tempo'],
+                    'strength': [None, 'upper_body', 'lower_body', 'hyrox', 'full_body']}.get(category, [None])
+        for subtype in subtypes:
+            if fixed.get('subtype', subtype) != subtype:
+                continue
+            properties = {
+                'activity_type': _enum([category]),
+                'template_id': _enum(sorted(choices & SUBTYPE_TEMPLATES[subtype] if subtype else choices)),
+                'intensity': {'$ref': '#/$defs/intensity'}, 'duration_min': POSITIVE,
+                'lower_body_load': {'$ref': '#/$defs/load'},
+                'exercises': {'type': 'array', 'items': {'$ref': '#/$defs/exercise'}},
+                'run_format': NULL_TEXT, 'purpose': TEXT, 'fallback': TEXT,
+            }
+            if category == 'strength':
+                properties['exercises']['minItems'] = 1
+            if category in {'run', 'strength'}:
+                properties['subtype'] = _enum([subtype])
+            if category == 'run':
+                properties['distance_km'] = POSITIVE
+            if category == 'other':
+                properties['description'] = {**TEXT, 'maxLength': 200}
+            else:
+                properties['session'] = TEXT
+            if category == 'recovery':
+                properties.update(intensity=_enum(['very_easy', 'easy']), duration_min={'type': 'null'},
+                                  run_format={'type': 'null'})
+                properties['exercises']['maxItems'] = 0
+            branches.append(_object({k: v for k, v in properties.items() if k not in fixed}))
+    return {'anyOf': branches}
+
+
+class PlanOutput:
+    """Build one strict response schema and use that same schema to assemble it."""
+
+    def __init__(self, snapshot):
+        self.snapshot = deepcopy(snapshot)
+        snapshot = self.snapshot
+        requests = {r['id']: r for w in snapshot['weeks'] for r in w['requests']}
+        self.protected, editable = [], {}
+        for record in snapshot['accepted_sessions']:
+            item = record['prescription']
+            if prescription_is_protected(record, requests) or (
+                item['date'] < snapshot['as_of'] and record['outcome'] != 'skipped'
+            ):
+                self.protected.append(deepcopy(item))
+            elif record['outcome'] != 'skipped' and item['date'] >= snapshot['as_of']:
+                editable[item['source_session_id']] = item
+        covered = {item.get('calendar_request_id') for item in self.protected}
+        self.requested = {}
+        for request in requests.values():
+            if request['id'] in covered:
+                continue
+            sources = [item for item in editable.values() if item.get('calendar_request_id') == request['id']]
+            if len(sources) > 1:
+                raise ValueError(f"Multiple accepted workouts link to the request on {request['request_date']}")
+            source = sources[0] if sources else None
+            self.requested[f'request_{len(self.requested) + 1}'] = {'request': request, 'source': source}
+            if source:
+                editable.pop(source['source_session_id'])
+        self.optional = {f'accepted_{i + 1}': item for i, item in enumerate(editable.values())
+                         if not item.get('calendar_request_id')}
+        libraries = load_workout_libraries()
+        templates = {
+            'run': {x['id'] for x in libraries['running_workouts']['workouts']} | {'completed_run'},
+            'strength': {x['id'] for x in libraries['strength_hyrox_workouts']['session_templates']},
+            'dance': {'dance', 'pole_dance'}, 'recovery': {'rest'}, 'other': {'custom', 'mobility', 'prehab'},
+        }
+        exercise = {'name': TEXT, **{k: QUANTITY for k in ('sets', 'reps', 'duration', 'distance')},
+                    'rest': NULL_TEXT, 'notes': NULL_TEXT}
+        definitions = {
+            'exercise': {'anyOf': [_object({**exercise, key: {'anyOf': QUANTITY['anyOf'][:2]}})
+                                   for key in ('sets', 'reps', 'duration', 'distance')]},
+            'intensity': _enum(['very_easy', 'easy', 'moderate', 'hard', 'variable']),
+            'load': _enum(['none', 'low', 'low_to_medium', 'medium', 'medium_to_high', 'high']),
+            'workout': _workouts(templates),
+        }
+        requested = {}
+        for key, binding in self.requested.items():
+            fixed = {k: v for k, v in binding['request']['workout'].items() if v is not None}
+            definitions[key] = _workouts(templates, fixed)
+            requested[key] = {'$ref': f'#/$defs/{key}'}
+        start = max(date.fromisoformat(snapshot['start']), date.fromisoformat(snapshot['as_of']))
+        end = date.fromisoformat(snapshot['end'])
+        days = [(start + timedelta(days=i)).isoformat() for i in range((end - start).days + 1)]
+        session = _object({'slot': _enum(['new', *self.optional]), 'date': _enum(days),
+                           'workout': {'$ref': '#/$defs/workout'}}) if days else {'type': 'null'}
+        self.schema = _object({
+            'focus': TEXT, 'main_risk': TEXT, 'requested': _object(requested),
+            'sessions': {'type': 'array', 'items': session, **({} if days else {'maxItems': 0})},
+            **{key: _object({field: TEXT for field in fields}) for key, fields in SUMMARIES.items()},
+            'rationale': TEXT,
+        })
+        self.schema['$defs'] = definitions
+
+    @property
+    def response_format(self):
+        return {'type': 'json_schema', 'name': 'training_plan', 'strict': True, 'schema': self.schema}
+
+    def context(self):
+        return ('Authoritative planning snapshot (JSON):\n' + json.dumps(self.snapshot) + '\n'
+                'Editable slots (JSON):\n' + json.dumps({'requested': self.requested, 'optional': self.optional}) + '\n'
+                'Fill every requested slot once, with only the editable fields in its schema. Python supplies '
+                'its fixed date, details and identity. Optional accepted slots may appear at most once; use '
+                'slot=new for additional workouts. Python copies protected/past prescriptions unchanged: '
+                'do not output them again. completed_requests are facts, not future workouts. '
+                'Dates and numeric weekly targets override legacy notes. Count distinct dates, HYROX as strength. '
+                'Explicit counts are exact, null means Auto. Account for actual completion dates. '
+                'Do not invent past training, times, or completion, or restore manually removed workouts. '
+                'Add at most one workout per date unless existing requests/accepted work authorize more. '
+                'Rest/Recovery excludes training; gentle walking belongs in its explanation. '
+                'Run distance is total distance including warm-up/cool-down. Summaries describe the full week.')
+
+    @staticmethod
+    def _session(values, day, request=None, source=None):
+        values = deepcopy(values)
+        values.update({k: v for k, v in (request or {}).get('workout', {}).items() if v is not None})
+        category = values.pop('activity_type')
+        details = {'activity_type': category}
+        for key in ('subtype', 'distance_km', 'description'):
+            if key in values:
+                details[key] = values.pop(key)
+        if category != 'recovery':
+            details['intensity'] = values['intensity']
+        if category in {'strength', 'dance', 'other'}:
+            details['duration_min'] = values['duration_min']
+        details = WORKOUT.validate_python(details).model_dump(mode='json')
+        name = details['description'] if category == 'other' else values.pop('session')
+        kind = {'other': 'mixed', 'recovery': 'rest'}.get(category, category)
+        if category == 'strength' and details.get('subtype') == 'hyrox':
+            kind = 'hyrox'
+        return {**values, 'session': name, 'date': day, 'day': date.fromisoformat(day).strftime('%A'),
+                'type': kind, 'workout': details, 'scheduled_time': source.get('scheduled_time') if source else None,
+                'source_session_id': source['source_session_id'] if source else None,
+                'calendar_request_id': request['id'] if request else None,
+                'is_fixed': bool(source and source.get('is_fixed'))}
+
+    def assemble(self, response):
+        from garmin_training.planning import validate_plan_json_content
+        from garmin_training.planning_inputs import validate_proposal
+        error = next(Draft202012Validator(self.schema).iter_errors(response), None)
+        if error:
+            path = '.'.join(str(p) for p in error.absolute_path) or 'response'
+            raise ValueError(f'Model output at {path} violates the {error.validator} contract; no proposal saved')
+        sessions = deepcopy(self.protected)
+        for slot, binding in self.requested.items():
+            request = binding['request']
+            sessions.append(self._session(response['requested'][slot], request['request_date'], request, binding['source']))
+        seen = set()
+        for item in response['sessions']:
+            slot = item['slot']
+            if slot != 'new' and slot in seen:
+                raise ValueError(f'Repeated accepted workout {slot}; no proposal saved')
+            seen.add(slot)
+            sessions.append(self._session(item['workout'], item['date'], source=self.optional.get(slot)))
+        plan = {k: deepcopy(v) for k, v in response.items() if k not in {'requested', 'sessions'}}
+        plan.update(week_start=self.snapshot['start'], week_end=self.snapshot['end'], sessions=sessions)
+        validate_plan_json_content(plan)
+        validate_proposal(plan, self.snapshot)
+        return plan

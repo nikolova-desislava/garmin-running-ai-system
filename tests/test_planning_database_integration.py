@@ -55,14 +55,7 @@ def response_text(payload: dict) -> str:
     )
 
 
-class FakeResponses:
-    def __init__(self, outputs: list[str]):
-        self.outputs = iter(outputs)
-        self.calls = []
-
-    def create(self, **kwargs):
-        self.calls.append(kwargs)
-        return SimpleNamespace(output_text=next(self.outputs))
+from planner_fakes import FakeResponses
 
 
 def test_generation_revision_and_acceptance_use_database_versions(tmp_path, monkeypatch, feedback_clock) -> None:

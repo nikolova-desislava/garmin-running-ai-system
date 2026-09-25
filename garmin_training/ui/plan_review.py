@@ -48,6 +48,10 @@ def _proposal_created(result, session_factory):
         version = get_plan_version(session, result.version_id)
         navigate(version.training_plan.start_date)
     st.session_state.training_open_draft = True
+    if getattr(result, "export_warning", None):
+        st.session_state.training_export_warning = (str(result.version_id), result.export_warning)
+    else:
+        st.session_state.pop("training_export_warning", None)
     refresh("Proposal ready for review. It is not active until accepted.")
 
 
@@ -76,6 +80,9 @@ def render_plan_review(view, session_factory):
     st.subheader("Plan review")
     current, draft = view.accepted, view.draft
     if draft:
+        warning = st.session_state.get("training_export_warning")
+        if warning and warning[0] == str(draft.id):
+            st.warning(warning[1])
         st.subheader(f"Proposed draft · v{draft.version_number}")
         st.caption(f"Proposal dates: {draft.training_plan.start_date} to {draft.training_plan.end_date}. Accepting applies to the full proposal.")
         if current and current.training_plan_id == draft.training_plan_id:
@@ -90,6 +97,17 @@ def render_plan_review(view, session_factory):
             st.markdown(planning.format_plan_review(planning.review_plan_json(plan_version_to_json(draft))))
             st.download_button("Download draft markdown", data=draft.rendered_markdown,
                                file_name=plan_export_name(draft), mime="text/markdown")
+            if st.button("Export plan files", key=f"export_{draft.id}"):
+                try:
+                    exported = planning.retry_plan_exports(draft.id)
+                except Exception:
+                    st.error("Could not export files. Your saved proposal is unchanged.")
+                else:
+                    if exported.export_warning:
+                        st.warning(exported.export_warning)
+                    else:
+                        st.session_state.pop("training_export_warning", None)
+                        refresh("Plan files exported.")
         accept, discard = st.columns(2)
         action = None
         if accept.button("Accept draft", type="primary", key=f"accept_{draft.id}"):

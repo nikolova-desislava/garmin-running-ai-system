@@ -61,6 +61,75 @@ def requested_plan(session, *, workout=None):
     return request, payload
 
 
+def accept_next_week(session):
+    payload = sample_plan()
+    payload.update(week_start="2026-09-28", week_end="2026-10-04")
+    payload["sessions"][0].update(date="2026-09-28")
+    version = create_plan_draft(session, payload, rendered_markdown="Next week")
+    accept_plan_version(session, version.id)
+    return version
+
+
+@pytest.mark.parametrize("protection", ["ordinary", "fixed", "completed"])
+def test_return_to_superseded_week_generate_accept_reload(engine, monkeypatch, protection):
+    with Session(engine) as session:
+        _, payload = requested_plan(session)
+        payload["sessions"][0]["is_fixed"] = protection == "fixed"
+        first = create_plan_draft(session, payload, rendered_markdown="Original")
+        accept_plan_version(session, first.id)
+        if protection == "completed":
+            record_session_outcome(session, first.sessions[0].id, status="completed")
+        source_id, first_id = first.sessions[0].id, first.id
+        first.planner_metadata = {"manual_removed": [{"date": "2026-09-23", "category": "strength"}]}
+        next_week = accept_next_week(session)
+        next_plan_id = next_week.training_plan_id
+        session.commit()
+
+    fake = FakeResponses([response_text(payload)])
+    monkeypatch.setattr("garmin_training.planning.openai_client", lambda: SimpleNamespace(responses=fake))
+    result = generate_training_plan(week_start=MONDAY)
+    with Session(engine) as session:
+        draft = session.get(PlanVersion, result.version_id)
+        snapshot = draft.planner_metadata["input_snapshot"]
+        assert snapshot["base_version_id"] == str(first_id)
+        assert snapshot["accepted_sessions"][0]["prescription"]["source_session_id"] == str(source_id)
+        assert snapshot["manual_removed"] == [{"date": "2026-09-23", "category": "strength"}]
+        assert draft.sessions[0].supersedes_session_id == source_id
+        accept_plan_version(session, draft.id)
+        session.commit()
+    with Session(engine) as session:
+        version = session.get(PlanVersion, result.version_id)
+        assert version.status == "accepted"
+        assert version.sessions[0].supersedes_session_id == source_id
+        assert session.get(PlanVersion, first_id).status == "superseded"
+        assert get_active_plan(session).id == version.training_plan_id != next_plan_id
+        if protection == "completed":
+            assert get_session_outcome(session, version.sessions[0]).status == "completed"
+        if protection == "fixed":
+            assert version.sessions[0].is_fixed
+
+
+def test_legacy_draft_missing_same_week_history_requires_regeneration(engine):
+    with Session(engine) as session:
+        first = create_plan_draft(session, sample_plan(), rendered_markdown="Original")
+        accept_plan_version(session, first.id)
+        next_week = accept_next_week(session)
+        snapshot = load_input_snapshot(session, MONDAY, SUNDAY)
+        # Reproduce an already-saved draft from the old active-plan-only loader.
+        snapshot.update(base_version_id=None, accepted_sessions=[], manual_removed=[])
+        draft = create_plan_draft(session, sample_plan(), rendered_markdown="Legacy draft")
+        draft.planner_metadata = {"input_snapshot": snapshot}
+        draft_id, active_id = draft.id, next_week.training_plan_id
+        session.commit()
+    with Session(engine) as session:
+        with pytest.raises(ValueError, match="accepted-session history.*Generate a fresh proposal"):
+            accept_plan_version(session, draft_id)
+        session.rollback()
+    with Session(engine) as session:
+        assert session.get(PlanVersion, draft_id).status == "draft"
+        assert get_active_plan(session).id == active_id
+
+
 def test_generation_uses_snapshot_exact_targets_and_fractional_details(engine, monkeypatch):
     with Session(engine) as session:
         request, payload = requested_plan(session, workout={"activity_type": "dance", "duration_min": 45.5})
@@ -208,7 +277,7 @@ def test_completed_lineage_survives_editing_another_workout(engine):
         assert edited.sessions[0].planned_duration_min == 30
 
 
-def test_revision_uses_updated_requests_and_rejects_violations_without_blocking_retry(engine, monkeypatch):
+def test_revision_assembles_updated_fixed_requests_without_model_copying(engine, monkeypatch):
     with Session(engine) as session:
         request, payload = requested_plan(session)
         first = create_plan_draft(session, payload, rendered_markdown="original")
@@ -217,14 +286,12 @@ def test_revision_uses_updated_requests_and_rejects_violations_without_blocking_
         session.commit()
     fixed = deepcopy(payload)
     fixed["sessions"][0]["workout"]["distance_km"] = 7
-    fake = FakeResponses([response_text(payload), response_text(fixed)])
+    fake = FakeResponses([response_text(payload)])
     monkeypatch.setattr("garmin_training.planning.openai_client", lambda: SimpleNamespace(responses=fake))
-    with pytest.raises(ValueError, match="fixed workout detail"):
-        revise_training_plan("Use my updated inputs")
     result = revise_training_plan("Use my updated inputs")
     with Session(engine) as session:
         revisions = session.scalars(select(RevisionRequest).order_by(RevisionRequest.created_at)).all()
-        assert [r.status for r in revisions] == ["failed", "pending"]
+        assert [r.status for r in revisions] == ["pending"]
         assert accepted_version(get_active_plan(session)).sessions[0].workout["distance_km"] == 6
         accept_plan_version(session, result.version_id)
         assert accepted_version(get_active_plan(session)).sessions[0].workout["distance_km"] == 7
