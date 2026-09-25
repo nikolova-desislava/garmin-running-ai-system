@@ -8,8 +8,8 @@
 
 ## Current Goal Focus
 
-- Main goal: HYROX Women Doubles Pro on 2026-12-05.
-- This week should support running speed/endurance, HYROX readiness, strength maintenance, and recovery.
+- Structured goals and their priorities are supplied by the authoritative planning snapshot.
+- This week's notes may add short-term emphasis, but must not redefine goal priority or quantitative targets.
 - Keep the plan flexible because fixed classes and recovery state may change.
 
 ## Completed This Week

@@ -9,6 +9,7 @@ from garmin_training import db
 from garmin_training.training_workspace import load_training_week
 from garmin_training.ui.calendar_editor import render_calendar, render_details
 from garmin_training.ui.feedback import render_recovery_checkin_form
+from garmin_training.ui.goals import render_goals
 from garmin_training.ui.plan_review import render_notes, render_plan_review
 from garmin_training.ui.state import initialize, navigate, refresh
 from garmin_training.weekly_targets import TARGET_LABELS, WeeklyTargets, save_weekly_targets
@@ -102,6 +103,7 @@ def render_training():
     except Exception as error:
         st.error(f"Could not load training: {error}")
         return
+    render_goals(session_factory)
     render_targets(view, session_factory)
     render_notes()
     if st.session_state.pop("training_open_draft", False):

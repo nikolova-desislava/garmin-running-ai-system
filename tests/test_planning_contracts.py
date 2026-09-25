@@ -29,6 +29,7 @@ from garmin_training.planning import (
 def test_planning_context_includes_evidence_based_rules() -> None:
     context_path_strings = {str(path) for path in CONTEXT_PATHS}
 
+    assert "knowledge/personal_profile/goals.md" not in context_path_strings
     assert "knowledge/planning_rules/evidence_based_training_rules.md" in context_path_strings
     assert "knowledge/evidence_sources/extracted/README.md" in context_path_strings
     assert "knowledge/workout_library/running_workouts.md" in context_path_strings
@@ -45,7 +46,10 @@ def test_load_planning_context_contains_current_rules() -> None:
 
     assert "Evidence-Based Training Rules" in context
     assert "Current User Priority Stack" in context
-    assert "HYROX performance" in context
+    assert "Active goal priorities and quantitative targets are supplied" in context
+    assert "Main current goal" not in context
+    assert "HYROX Women Doubles Pro" not in context
+    assert "5k goal: `25:00`" not in context
     assert "Running Workout Library V1" in context
     assert "library: running_workouts" in context
     assert "Workout Type: Intervals" in context

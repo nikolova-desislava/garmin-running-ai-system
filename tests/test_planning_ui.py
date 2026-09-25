@@ -8,7 +8,7 @@ from streamlit.testing.v1 import AppTest
 import streamlit as st
 
 from garmin_training.db.base import Base
-from garmin_training.db.models import CalendarWorkoutRequest, PlanVersion, RevisionRequest, SessionOutcome
+from garmin_training.db.models import CalendarWorkoutRequest, PlanVersion, RevisionRequest, SessionOutcome, TrainingGoal
 from garmin_training.planning_lifecycle import accept_plan_version, accepted_version, create_plan_draft, get_active_plan
 from garmin_training.training_feedback import record_session_outcome
 from garmin_training.weekly_inputs import WeeklyInputs
@@ -252,3 +252,19 @@ def test_calendar_request_editor_saves_and_validator_reads_the_week(ui_engine):
     assert widget(app.number_input, "Distance in km (optional)").value == 6.0
     progress = next(item.value for item in app.dataframe if "Accounted days" in item.value.columns)
     assert progress.loc[progress.Activity == "Run", "Accounted days"].iloc[0] == 1
+
+
+def test_goal_editor_adds_unknown_focus_goal_without_plan_side_effects(ui_engine):
+    app = start_app(select_accepted=False)
+    widget(app.text_input, "Goal title").input("Explore a future sport")
+    widget(app.text_input, "Focus key").input("future.sport_outcome")
+    widget(app.button, "Add goal").click().run()
+    assert not app.exception
+    assert any("Goal added" in item.value for item in app.success)
+    with Session(ui_engine) as session:
+        goal = session.query(TrainingGoal).one()
+        assert goal.title == "Explore a future sport"
+        assert goal.focus_key == "future.sport_outcome"
+        assert goal.priority == 1 and goal.revision == 1
+        assert session.scalar(select(func.count()).select_from(PlanVersion)) == 1
+        assert session.scalar(select(func.count()).select_from(RevisionRequest)) == 0

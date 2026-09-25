@@ -107,6 +107,8 @@ class GoalSet(DomainContract):
             raise ValueError("Active goals must have unique priorities")
         if tuple(sorted(active_priorities)) != tuple(active_priorities):
             raise ValueError("Goals must be ordered by ascending priority")
+        if tuple(active_priorities) != tuple(range(1, len(active_priorities) + 1)):
+            raise ValueError("Active goals must have contiguous priorities starting at 1")
         return self
 
 
@@ -271,8 +273,8 @@ MOVEMENT_CAPABILITIES = frozenset(
         "carry",
         "rotation",
         "trunk_control",
+        "glute_isolation",
     }
-)
 )
 
 

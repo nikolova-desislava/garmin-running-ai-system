@@ -44,7 +44,7 @@ def test_workspace_read_and_navigation_do_not_write_or_relabel_plans(ui_engine):
     app = start_app(select_accepted=False)
     assert [tab.label for tab in app.tabs] == ["Training", "Insights", "Assistant"]
     assert not any(item.label == "Validate as of" for item in app.date_input)
-    assert len(app.date_input) == 1  # One shared week; no open detail editor.
+    assert len(app.date_input) == 2  # Shared week plus the optional goal deadline editor.
     widget(app.button, "Next week").click().run()
     assert app.session_state["training_week"] == MON + timedelta(days=7)
     assert any("outside the visible week" in item.value for item in app.caption)
@@ -90,7 +90,7 @@ def test_calendar_merges_explicitly_linked_workout_without_acceptance_controls(u
     assert len(events) == 1 and events[0]["id"] == str(linked.sessions[0].id)
     assert events[0]["title"] == "Easy run"
     app = start_app(select_accepted=False)
-    assert [c.label for c in app.checkbox] == ["Preview AI proposal"]
+    assert [c.label for c in app.checkbox] == ["Add quantitative target", "Add deadline", "Preview AI proposal"]
 
 
 def test_calendar_completion_is_one_click_without_a_plan_change(ui_engine, feedback_clock):

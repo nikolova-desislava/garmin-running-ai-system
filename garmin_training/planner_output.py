@@ -138,7 +138,12 @@ class PlanOutput:
         return {'type': 'json_schema', 'name': 'training_plan', 'strict': True, 'schema': self.schema}
 
     def context(self):
-        return ('Authoritative planning snapshot (JSON):\n' + json.dumps(self.snapshot) + '\n'
+        planner_snapshot = deepcopy(self.snapshot)
+        planner_snapshot['goals'] = [
+            goal for goal in self.snapshot.get('goals', []) if goal.get('status') == 'active'
+        ]
+        return ('Authoritative planning snapshot (JSON):\n' + json.dumps(planner_snapshot) + '\n'
+                'Only active structured goals are included as planning priorities; paused goals remain stored in the snapshot for history and stale detection.\n'
                 'Editable slots (JSON):\n' + json.dumps({'requested': self.requested, 'optional': self.optional}) + '\n'
                 'Fill every requested slot once, with only the editable fields in its schema. Python supplies '
                 'its fixed date, details and identity. Optional accepted slots may appear at most once; use '

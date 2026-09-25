@@ -20,7 +20,6 @@ from garmin_training.plan_rendering import render_plan_markdown
 
 CONTEXT_PATHS = [
     Path("knowledge/current_week/weekly_inputs.md"),
-    Path("knowledge/personal_profile/goals.md"),
     Path("knowledge/personal_profile/preferences.md"),
     Path("knowledge/personal_profile/constraints.md"),
     Path("knowledge/personal_profile/exercise_preferences.yaml"),
@@ -219,6 +218,7 @@ PLANNER_INSTRUCTIONS = (
     "You are a conservative running, HYROX, strength, and dance training planner. "
     "Create a practical weekly plan using only the provided context. "
     "Respect completed workouts, fixed sessions, recovery notes, goals, preferences, evidence-based rules, and planning rules. "
+    "Treat active structured goals and their ascending priorities in the planning snapshot as authoritative; paused goals are not planning priorities. "
     "Do not invent fixed calendar events. Do not prescribe medical treatment. "
     "If information is missing, make a reasonable conservative assumption and mention it briefly. "
     "Return exactly one JSON object matching the response schema, without markdown or code fences. "

@@ -10,19 +10,11 @@ Primary evidence source folder:
 
 These rules are for sports planning support, not medical diagnosis or treatment. Pain, injury symptoms, swelling, or altered movement should trigger conservative plan changes and professional guidance.
 
-## Current User Priority Stack
+## Current User Priority Stack (structured snapshot only)
 
-1. HYROX performance.
-2. Running for HYROX.
-3. Running speed goals, dance, and glute hypertrophy as equal secondary goals.
-4. Mobility, overall strength, and core as supporting goals.
-
-Current running targets:
-
-- HYROX running improvement.
-- 5k goal: `25:00`.
-- 10k goal: `55:00`.
-- Half marathon is a later goal.
+Active goal priorities and quantitative targets are supplied by the authoritative
+planning snapshot. This file contains general training guidance and must not
+define the user's current goal ordering or targets.
 
 Current capacity assumption:
 
@@ -76,7 +68,7 @@ Evidence basis: `concurrent_training.md`, `running_training.md`, `hyrox_hybrid_t
 
 ### HYROX frequency
 
-Because HYROX is the primary goal:
+When HYROX is an active goal:
 
 - Default: at least `1` HYROX-specific session per week.
 - HYROX-focused block: up to `2` HYROX-specific sessions per week if running intensity or lower-body strength volume is reduced elsewhere.
@@ -128,9 +120,9 @@ Evidence basis: `running_training.md`.
 
 ### 5k and 10k support
 
-For the 5k `25:00` and 10k `55:00` goals:
+When 5k or 10k performance goals are active:
 
-- include intervals or faster aerobic running, but do not make speed goals override HYROX priority,
+- include intervals or faster aerobic running, but do not let speed goals override higher-priority active goals,
 - use 5k/10k work that transfers to HYROX running: threshold intervals, controlled VO2-style intervals, and compromised-running sessions,
 - build toward longer continuous running only after weekly run frequency is stable.
 
@@ -157,7 +149,7 @@ Evidence basis: `strength_hypertrophy.md`, `concurrent_training.md`.
 
 ### Glute hypertrophy
 
-Glute hypertrophy remains a real goal, but must not sabotage HYROX/running.
+When glute hypertrophy is an active goal, it must not sabotage higher-priority goals or running quality.
 
 Planning rule:
 
@@ -169,14 +161,14 @@ Evidence basis: `strength_hypertrophy.md`, `concurrent_training.md`.
 
 ### Upper body
 
-Upper body is not the current priority, but should not disappear completely.
+Upper body should not disappear completely when lower-body recovery limits training.
 
 Planning rule:
 
 - Include upper-body work inside full-body/HYROX sessions when practical.
 - Use upper-body-only sessions mainly when lower-body recovery is too limited for another leg-heavy session.
 
-Evidence basis: user priority stack, `hyrox_hybrid_training.md`, `strength_hypertrophy.md`.
+Evidence basis: `hyrox_hybrid_training.md`, `strength_hypertrophy.md`.
 
 ## Session Spacing Rules
 
@@ -293,7 +285,7 @@ Planning rule:
 - use short mobility blocks where they improve movement quality or recovery,
 - avoid replacing key HYROX/running/strength work with long mobility unless recovery or symptoms require it.
 
-Evidence basis: user priority stack, `injury_prevention_prehab.md`.
+Evidence basis: `injury_prevention_prehab.md`.
 
 ### Core
 

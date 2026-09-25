@@ -66,6 +66,9 @@ def test_goal_set_requires_explicit_active_priority_order():
     with pytest.raises(ValidationError, match="unique priorities"):
         GoalSet(goals=(first, goal(priority=1, focus_key="glute.hypertrophy")))
 
+    with pytest.raises(ValidationError, match="contiguous priorities"):
+        GoalSet(goals=(first, goal(priority=3, focus_key="glute.hypertrophy")))
+
 
 def test_training_domains_preserve_existing_counting_semantics():
     hyrox = get_training_domain("hyrox")

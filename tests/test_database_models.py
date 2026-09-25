@@ -23,6 +23,7 @@ EXPECTED_TABLES = {
     "revision_requests",
     "weekly_training_targets",
     "calendar_workout_requests",
+    "training_goals",
 }
 
 

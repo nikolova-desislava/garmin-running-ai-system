@@ -16,7 +16,7 @@
 - The planning system should support goal updates over time.
 - Goals may be reviewed or adjusted every 2-3 weeks.
 - The planner should allow temporary focus shifts, such as emphasizing running, HYROX stations, strength, recovery, mobility, or dance support for a specific block.
-- Short-term focus shifts should still respect the current main event goal unless the user explicitly changes that priority.
+- Short-term focus shifts should still respect higher-priority active structured goals unless the user explicitly changes that priority.
 
 ## Running Rules
 
@@ -38,7 +38,7 @@
 ## HYROX Rules
 
 - Hard HYROX sessions count as hard lower-body sessions when they include demanding running, sled work, lunges, wall balls, or high-intensity station work.
-- HYROX training should support the current main goal: HYROX Women Doubles Pro on 2026-12-05.
+- HYROX training should support an active HYROX goal when one is present in the structured planning snapshot.
 - HYROX station work should be balanced with running, strength, dance, and recovery rather than added on top without adjusting the week.
 
 ## Progression / Deload Rules

@@ -15,6 +15,7 @@ from sqlalchemy import select
 from garmin_training.calendar_request_service import list_workout_requests
 from garmin_training.calendar_completion import request_completion_dates
 from garmin_training.calendar_requests import CalendarWorkoutRequest, WorkoutInput, STRENGTH_TEMPLATES
+from garmin_training.goals import list_goals
 from garmin_training.weekly_targets import week_start_for
 from garmin_training.weekly_validation import COUNTED, validate_week, describe_conflict
 from garmin_training.weekly_validation_service import load_week_validation_input
@@ -102,11 +103,13 @@ def load_input_snapshot(session, start: date, end: date, *, as_of: date | None =
             accepted.append({"prescription": {**item, "source_session_id": str(stored.id)},
                              "outcome": outcome.status if outcome else None})
     accepted.sort(key=lambda record: record["prescription"]["source_session_id"])
-    return {"schema_version": 1, "counting_policy": "weekly-day-counts-v1", "start": start.isoformat(), "end": end.isoformat(),
+    goals = [goal.model_dump(mode="json") for goal in list_goals(session, include_archived=False)]
+    return {"schema_version": 2, "counting_policy": "weekly-day-counts-v1", "start": start.isoformat(), "end": end.isoformat(),
             "as_of": as_of.isoformat(), "weeks": weeks,
             "feedback_context": format_recent_feedback_context(session, as_of=as_of),
             "base_version_id": str(current.id) if current else None, "accepted_sessions": accepted,
-            "manual_removed": current.planner_metadata.get("manual_removed", []) if current else []}
+            "manual_removed": current.planner_metadata.get("manual_removed", []) if current else [],
+            "goals": goals}
 
 
 def check_input_feasibility(session, snapshot):
@@ -134,6 +137,17 @@ def ensure_snapshot_current(session, snapshot):
     current = load_input_snapshot(session, date.fromisoformat(snapshot["start"]),
                                   date.fromisoformat(snapshot["end"]),
                                   as_of=date.fromisoformat(snapshot["as_of"]))
+    if snapshot.get("schema_version", 1) < 2:
+        if current["goals"]:
+            raise ValueError(
+                "This draft predates structured goals. Generate a fresh proposal before accepting."
+            )
+        legacy_current = dict(current)
+        legacy_current.pop("goals", None)
+        legacy_current["schema_version"] = 1
+        if legacy_current != snapshot:
+            raise ValueError("Inputs, feedback or accepted workouts changed. Generate a fresh proposal before accepting.")
+        return
     if current["base_version_id"] and not snapshot["base_version_id"]:
         raise ValueError("This draft is missing the week's accepted-session history. "
                          "Generate a fresh proposal before accepting.")
@@ -142,8 +156,11 @@ def ensure_snapshot_current(session, snapshot):
 
 
 def snapshot_context(snapshot):
+    active_goals = [goal for goal in snapshot.get("goals", []) if goal.get("status") == "active"]
+    planner_snapshot = dict(snapshot)
+    planner_snapshot["goals"] = active_goals
     return (
-        "Authoritative calendar inputs and accepted identities (JSON):\n" + json.dumps(snapshot) + "\n"
+        "Authoritative planning inputs and accepted identities (JSON):\n" + json.dumps(planner_snapshot) + "\n"
         "These dated inputs override conflicting legacy weekly notes. Every request must appear exactly once, "
         "using calendar_request_id and workout (the same typed activity/details shape). Preserve its date and "
         "every non-null field exactly; fill null fields conservatively. Keep flat intensity/duration consistent. "

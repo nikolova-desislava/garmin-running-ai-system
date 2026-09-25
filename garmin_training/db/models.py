@@ -21,6 +21,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from garmin_training.db.base import Base
@@ -49,6 +50,43 @@ class WeeklyTrainingTargets(TimestampMixin, Base):
     strength_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     dance_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     recovery_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+GOAL_TARGET_TYPE = JSON().with_variant(JSONB(), "postgresql")
+
+
+class TrainingGoal(TimestampMixin, Base):
+    """Single-user structured planning goal.
+
+    Goal priorities are meaningful only for active goals.  The service keeps
+    them normalized to 1..N; the partial unique index protects the same rule
+    at the database boundary.
+    """
+
+    __tablename__ = "training_goals"
+    __table_args__ = (
+        CheckConstraint("intent IN ('improve', 'maintain', 'prepare')", name="ck_training_goal_intent"),
+        CheckConstraint("status IN ('active', 'paused', 'archived')", name="ck_training_goal_status"),
+        CheckConstraint("priority > 0", name="ck_training_goal_priority"),
+        CheckConstraint("revision > 0", name="ck_training_goal_revision"),
+        Index(
+            "uq_training_goal_active_priority",
+            "priority",
+            unique=True,
+            postgresql_where=text("status = 'active'"),
+            sqlite_where=text("status = 'active'"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    focus_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    intent: Mapped[str] = mapped_column(String(20), nullable=False)
+    priority: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    target: Mapped[dict[str, Any] | None] = mapped_column(GOAL_TARGET_TYPE, nullable=True)
+    deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
 
 
 class CalendarWorkoutRequest(Base):
