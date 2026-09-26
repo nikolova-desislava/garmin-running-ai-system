@@ -7,7 +7,7 @@ import streamlit as st
 
 from garmin_training import planning, weekly_inputs
 from garmin_training.planning_lifecycle import (
-    accept_plan_version, compare_plan_versions, discard_plan_version,
+    accept_plan_version, compare_plan_versions, discard_plan_version, clear_accepted_plan,
     get_plan_version, plan_version_to_json,
 )
 from garmin_training.ui.state import navigate, open_editor, refresh
@@ -85,8 +85,14 @@ def render_plan_review(view, session_factory):
             st.warning(warning[1])
         st.subheader(f"Proposed draft · v{draft.version_number}")
         st.caption(f"Proposal dates: {draft.training_plan.start_date} to {draft.training_plan.end_date}. Accepting applies to the full proposal.")
-        if current and current.training_plan_id == draft.training_plan_id:
-            changes = compare_plan_versions(current, draft)
+        comparison = current if current and current.training_plan_id == draft.training_plan_id else None
+        if parent_id := draft.planner_metadata.get('parent_draft_version_id'):
+            from uuid import UUID
+            with session_factory() as session:
+                comparison = get_plan_version(session, UUID(parent_id))
+            st.caption(f"Changes from previous draft v{comparison.version_number}.")
+        if comparison:
+            changes = compare_plan_versions(comparison, draft)
             with st.expander("Proposed changes", expanded=True):
                 if changes:
                     st.dataframe(readable_changes(changes), hide_index=True, width="stretch")
@@ -108,6 +114,20 @@ def render_plan_review(view, session_factory):
                     else:
                         st.session_state.pop("training_export_warning", None)
                         refresh("Plan files exported.")
+        if draft.planner_metadata.get('revision_scope'):
+            st.info('Targeted session revision. Unrelated workouts remain unchanged. Accept or discard this change.')
+        else:
+            with st.expander('Revise whole week', expanded=True):
+                st.caption('Reorganize generated workouts before accepting. Fixed inputs and recorded workouts stay protected.')
+                feedback = st.text_area('Changes to draft week', key=f'draft_feedback_{draft.id}', height=100)
+                if st.button('Revise whole week', key=f'revise_draft_{draft.id}'):
+                    try:
+                        with st.spinner('Revising draft week...'):
+                            result = planning.revise_draft_plan(draft.id, feedback)
+                    except Exception as error:
+                        st.error(f'Could not revise draft: {error}')
+                    else:
+                        _proposal_created(result, session_factory)
         accept, discard = st.columns(2)
         action = None
         if accept.button("Accept draft", type="primary", key=f"accept_{draft.id}"):
@@ -131,6 +151,20 @@ def render_plan_review(view, session_factory):
             st.markdown(current.rendered_markdown)
             st.download_button("Download plan", data=current.rendered_markdown,
                                file_name=plan_export_name(current), mime="text/markdown")
+        if (current.training_plan.start_date == view.week_start and
+                current.training_plan.end_date == view.week_start + timedelta(days=6)):
+            with st.expander('Clear accepted plan'):
+                st.caption('Remove generated workouts for this week. Fixed workouts, goals, weekly targets, completed history and previous versions stay saved. You can generate again afterward.')
+                confirmed = st.checkbox('I confirm clearing the accepted generated plan for this week', key=f'confirm_clear_{current.id}')
+                if st.button('Clear accepted plan', key=f'clear_{current.id}', disabled=not confirmed):
+                    try:
+                        with session_factory.begin() as session:
+                            clear_accepted_plan(session, current.id)
+                    except Exception as error:
+                        st.error(f'Could not clear accepted plan: {error}')
+                    else:
+                        open_editor()
+                        refresh('Generated plan cleared. Fixed workouts and factual history remain.')
         if current.training_plan.end_date < view.week_start or current.training_plan.start_date > view.week_start + timedelta(days=6):
             st.caption("The current plan is outside the visible week.")
             if st.button("Go to current plan"):
@@ -139,8 +173,8 @@ def render_plan_review(view, session_factory):
     elif not draft:
         st.caption("Your workouts are saved. Generate a proposal when you want the AI to fill the week.")
 
-    with st.expander("Generate or revise"):
-        st.caption("Uses your calendar workouts, weekly targets, notes and feedback. Your dates and details stay fixed; Auto counts are proposed for review.")
+    with st.expander("Generate plan"):
+        st.caption("Uses structured goals, weekly targets, fixed workouts and feedback to schedule the remaining week. You do not need to place every workout. Auto counts are proposed for review.")
         st.caption(f"Generate for the selected week: {view.week_start} to {view.week_start + timedelta(days=6)}.")
         if st.button("Generate plan", disabled=view.week_start + timedelta(days=6) < date.today() or bool(draft), type="primary"):
             try:
@@ -150,17 +184,5 @@ def render_plan_review(view, session_factory):
                 st.error(f"Could not generate plan: {error}")
             else:
                 _proposal_created(result, session_factory)
-        if current and not draft:
-            st.caption(f"Revision applies to the accepted plan's original dates: {current.training_plan.start_date} to {current.training_plan.end_date}.")
-            feedback = st.text_area("What should change?", height=100)
-            if st.button("Generate revision"):
-                if not feedback.strip():
-                    st.warning("Add revision notes before generating a revision.")
-                else:
-                    try:
-                        with st.spinner("Generating revision..."):
-                            result = planning.revise_training_plan(feedback)
-                    except Exception as error:
-                        st.error(f"Could not revise plan: {error}")
-                    else:
-                        _proposal_created(result, session_factory)
+        if current:
+            st.caption('For a small accepted-plan change, select a workout and choose Revise this session.')

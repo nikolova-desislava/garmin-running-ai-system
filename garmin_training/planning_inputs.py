@@ -4,7 +4,6 @@ The LLM can fill unspecified details and propose Auto counts. It cannot change
 fixed fields, invent past performances, or override explicit day counts.
 """
 
-from collections import Counter
 from datetime import date, time, timedelta
 import json
 from uuid import UUID
@@ -19,6 +18,7 @@ from garmin_training.goals import list_goals
 from garmin_training.weekly_targets import week_start_for
 from garmin_training.weekly_validation import COUNTED, validate_week, describe_conflict
 from garmin_training.weekly_validation_service import load_week_validation_input
+from garmin_training.scheduling_policy import POLICY_VERSION, validate_same_day
 
 
 WORKOUT = TypeAdapter(WorkoutInput)
@@ -84,6 +84,7 @@ def load_input_snapshot(session, start: date, end: date, *, as_of: date | None =
         requests = [r.model_dump(mode="json") for r in saved_requests
                     if start <= r.request_date <= end and r.id not in completed]
         weeks.append({"targets": inputs.targets.model_dump(mode="json"), "requests": requests,
+                      "day_policy": inputs.day_policy.model_dump(mode="json"),
                       "completed_requests": [{"request_id": str(r.id), "date": completed[r.id].isoformat(),
                                               "activity_type": r.workout.activity_type}
                                              for r in saved_requests if r.id in completed],
@@ -105,11 +106,32 @@ def load_input_snapshot(session, start: date, end: date, *, as_of: date | None =
     accepted.sort(key=lambda record: record["prescription"]["source_session_id"])
     goals = [goal.model_dump(mode="json") for goal in list_goals(session, include_archived=False)]
     return {"schema_version": 2, "counting_policy": "weekly-day-counts-v1", "start": start.isoformat(), "end": end.isoformat(),
+            "scheduling_policy": POLICY_VERSION,
             "as_of": as_of.isoformat(), "weeks": weeks,
             "feedback_context": format_recent_feedback_context(session, as_of=as_of),
             "base_version_id": str(current.id) if current else None, "accepted_sessions": accepted,
             "manual_removed": current.planner_metadata.get("manual_removed", []) if current else [],
             "goals": goals}
+
+
+def snapshot_week_input(snapshot, week):
+    """Use the same frozen scheduling problem for preflight and output checks."""
+    from garmin_training.weekly_validation import WeekValidationInput
+    requests = {r['id']: r for w in snapshot['weeks'] for r in w['requests']}
+    monday = date.fromisoformat(week['targets']['week_start'])
+    sunday = monday + timedelta(days=6)
+    protected = []
+    for record in snapshot['accepted_sessions']:
+        item = record['prescription']
+        if (prescription_is_protected(record, requests) and not item.get('calendar_request_id')
+                and record['outcome'] not in {'completed', 'modified', 'skipped'}
+                and snapshot['as_of'] <= item['date']
+                and monday.isoformat() <= item['date'] <= sunday.isoformat()):
+            protected.append({'date': item['date'], 'category': TYPE_CATEGORY[item['type']]})
+    return WeekValidationInput(targets=week['targets'], as_of=snapshot['as_of'],
+        requests=[{k: r[k] for k in ('week_start', 'request_date', 'workout')} for r in week['requests']],
+        performed=week['performed'], day_policy=week.get('day_policy', {}), protected=protected,
+        blocked_additions=[r for r in snapshot['manual_removed'] if monday.isoformat() <= r['date'] <= sunday.isoformat()])
 
 
 def check_input_feasibility(session, snapshot):
@@ -121,7 +143,7 @@ def check_input_feasibility(session, snapshot):
         if explicit and (monday < start or monday + timedelta(days=6) > end):
             raise ValueError("Weekly targets need a full Monday–Sunday proposal. Select a calendar week.")
         if explicit or week["requests"]:
-            result = validate_week(load_week_validation_input(session, monday, as_of=as_of))
+            result = validate_week(snapshot_week_input(snapshot, week))
             messages = []
             for conflict in result.conflicts:
                 if not explicit and conflict.code == "unclassified_performed_workout":
@@ -176,7 +198,7 @@ def snapshot_context(snapshot):
         "Recovery counts only explicit rest/recovery dates without training; do not infer unrecorded past rest. "
         "Calendar activity_type recovery means Rest/Recovery: use type rest or recovery and the rest template. "
         "Optional gentle walking/mobility belongs in its explanation, never an additional training session. "
-        "Add at most one workout per date unless the user already requested or accepted multiple. "
+        "Schedule up to two different training categories per date, including fixed commitments; preserve fixed overload without adding to it. "
         "Do not restore manually removed workouts unless a new explicit request asks for them."
     )
 
@@ -222,7 +244,8 @@ def validate_proposal(payload, snapshot):
             for key in ("date", "session", "type", "template_id", "duration_min", "intensity", "exercises", "run_format", "workout")
         ):
             raise ValueError("A proposal cannot rewrite past prescriptions or move future work into the past")
-        if not source and not request_id and {"date": item["date"], "category": TYPE_CATEGORY[item["type"]]} in snapshot["manual_removed"]:
+        if (not request_id and {"date": item["date"], "category": TYPE_CATEGORY[item["type"]]} in snapshot["manual_removed"]
+                and (not source or any(item.get(k) != old[source]['prescription'].get(k) for k in ('date', 'type')))):
             raise ValueError("A proposal cannot restore a manually removed workout without a new request")
     for identity, request in requests.items():
         item = linked.get(identity)
@@ -235,27 +258,22 @@ def validate_proposal(payload, snapshot):
             raise ValueError("Proposal changed a fixed workout detail")
     for identity, record in old.items():
         before = record["prescription"]
-        protected = prescription_is_protected(record, requests)
+        protected = prescription_is_protected(record, requests) or (before['date'] < snapshot['as_of'] and record['outcome'] != 'skipped')
         if protected:
             after = sources.get(identity)
             # Missing optional legacy keys equal their serialized defaults.
             if after is None or any(after.get(k, False if k == "is_fixed" else None) != v
                                     for k, v in before.items() if k != "source_session_id"):
                 raise ValueError("Proposal must preserve completed/modified and manually fixed workouts")
-    # An accepted multi-session date or explicit requests can authorize that many
-    # future sessions. Rest/mobility blocks are not permission to add extra training.
-    capacity = Counter(r["prescription"]["date"] for r in old.values()
-                       if TYPE_CATEGORY[r["prescription"]["type"]] != "recovery")
-    requested_capacity = Counter(r["request_date"] for r in requests.values()
-                                 if r["workout"]["activity_type"] != "recovery")
-    counts = Counter(i["date"] for i in items if TYPE_CATEGORY[i["type"]] != "recovery")
-    if any(n > max(1, capacity[day], requested_capacity[day]) for day, n in counts.items()):
-        raise ValueError("Proposal added multiple workouts on a date without an existing commitment")
     for week in snapshot["weeks"]:
         monday = date.fromisoformat(week["targets"]["week_start"])
         dates = {kind: set() for kind in (*COUNTED, "other", "unknown")}
+        entries = []
+        factual_training = {p['performed_date'] for p in week['performed'] if p['category'] != 'recovery'}
         for performed in week["performed"]:
             dates[performed["category"]].add(performed["performed_date"])
+            if performed['category'] != 'recovery' or performed['performed_date'] not in factual_training:
+                entries.append((performed['performed_date'], performed['category'], True))
         for item in items:
             day = date.fromisoformat(item["date"])
             source = old.get(item.get("source_session_id"))
@@ -264,6 +282,20 @@ def validate_proposal(payload, snapshot):
                 not source or source["outcome"] not in {"completed", "modified", "skipped"}
             ):
                 dates[TYPE_CATEGORY[item["type"]]].add(item["date"])
+                entries.append((item['date'], TYPE_CATEGORY[item['type']],
+                                bool(item.get('calendar_request_id') in requests or
+                                     source and prescription_is_protected(source, requests))))
+        policy = week.get('day_policy', {})
+        for day, category, fixed in entries:
+            if not fixed and day in policy.get('unavailable_dates', []):
+                raise ValueError(f'{day}: unavailable for generated sessions; choose an available date.')
+            if category != 'recovery' and day in policy.get('recovery_dates', []):
+                raise ValueError(f'{day}: training conflicts with a reserved Rest/Recovery day.')
+        if policy.get('allow_multiple_sessions') is False:
+            for day in {d for d, _, _ in entries} - set(policy.get('multiple_session_dates', [])):
+                training = [(k, fixed) for d, k, fixed in entries if d == day and k != 'recovery']
+                if len(training) > 1 and any(not fixed for _, fixed in training):
+                    raise ValueError(f'{day}: availability permits only one training session.')
         training_dates = set().union(*(dates[k] for k in dates if k != "recovery"))
         reserved_rest = {r["request_date"] for r in week["requests"] if r["workout"]["activity_type"] == "recovery"}
         performed_training = {p["performed_date"] for p in week["performed"] if p["category"] != "recovery"}
@@ -271,6 +303,7 @@ def validate_proposal(payload, snapshot):
                           if p["category"] == "recovery"} - performed_training
         if reserved_rest & training_dates:
             raise ValueError("Proposal adds training on a fixed or completed Rest/Recovery day")
+        validate_same_day(entries)
         dates["recovery"] -= training_dates
         explicit = any(week["targets"][f"{kind}_days"] is not None for kind in COUNTED)
         if explicit and dates["unknown"]:
@@ -279,3 +312,17 @@ def validate_proposal(payload, snapshot):
             target = week["targets"][f"{kind}_days"]
             if target is not None and len(dates[kind]) != target:
                 raise ValueError(f"Proposal has {len(dates[kind])} {kind} days; the weekly target is {target}")
+
+
+def validate_revision_scope(payload, snapshot, scope):
+    """Rechecked on save AND acceptance; an LLM cannot expand a targeted edit."""
+    selected = scope['session_id']
+    before = {r['prescription']['source_session_id']: r['prescription'] for r in snapshot['accepted_sessions']}
+    after = {i.get('source_session_id'): i for i in payload['sessions']}
+    if selected not in before or set(after) != set(before) or len(after) != len(payload['sessions']):
+        raise ValueError('A targeted revision must retain every accepted session and its lineage.')
+    for identity, original in before.items():
+        fields = ('date', 'scheduled_time', 'calendar_request_id', 'is_fixed') if identity == selected else set(original) | set(after[identity])
+        if any(after[identity].get(k, False if k == 'is_fixed' else None) != original.get(k, False if k == 'is_fixed' else None)
+               for k in fields):
+            raise ValueError('A targeted revision can change only the selected prescription, on its original date. Unrelated sessions must remain unchanged.')

@@ -5,6 +5,7 @@ Auto remains an unconstrained target with a feasible range, not a recommendation
 """
 
 from datetime import date, timedelta
+from collections import Counter
 from itertools import combinations
 from typing import Annotated, Literal
 from uuid import UUID
@@ -13,6 +14,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_valida
 
 from garmin_training.calendar_requests import CalendarWorkoutRequest
 from garmin_training.weekly_targets import WeeklyTargets
+from garmin_training.scheduling_policy import remaining_capacity
 
 
 CalendarDate = Annotated[date, BeforeValidator(CalendarWorkoutRequest.require_calendar_date)]
@@ -38,15 +40,20 @@ class PerformedWorkout(Contract):
 class WeekDayPolicy(Contract):
     """Transient validation inputs; persistence/editor are a later slice.
 
-    Existing same-date commitments are allowed. By default new training can only
-    occupy an empty date, one category per date. Explicit permission allows extra
-    categories on that date; it never permits training on recovery/unavailable days.
+    Two different training categories may share a date by default. Explicit False
+    restricts additions to one session; date overrides can restore the two limit.
+    Fixed overload is preserved; it never permits further generated additions.
     """
 
     recovery_dates: frozenset[CalendarDate] = frozenset()
     unavailable_dates: frozenset[CalendarDate] = frozenset()
-    allow_multiple_sessions: bool = Field(default=False, strict=True)
+    allow_multiple_sessions: bool = Field(default=True, strict=True)
     multiple_session_dates: frozenset[CalendarDate] = frozenset()
+
+
+class CategoryDate(Contract):
+    date: CalendarDate
+    category: Category
 
 
 class WeekValidationInput(Contract):
@@ -55,6 +62,8 @@ class WeekValidationInput(Contract):
     requests: tuple[CalendarWorkoutRequest, ...] = ()
     performed: tuple[PerformedWorkout, ...] = ()
     day_policy: WeekDayPolicy = Field(default_factory=WeekDayPolicy)
+    protected: tuple[CategoryDate, ...] = ()
+    blocked_additions: tuple[CategoryDate, ...] = ()
 
     @field_validator("targets", mode="before")
     @classmethod
@@ -79,6 +88,7 @@ class WeekValidationInput(Contract):
         dates = set(self.day_policy.recovery_dates | self.day_policy.unavailable_dates
                     | self.day_policy.multiple_session_dates)
         dates.update(item.performed_date for item in self.performed)
+        dates.update(item.date for item in (*self.protected, *self.blocked_additions))
         if any(not 0 <= (day - start).days <= 6 for day in dates):
             raise ValueError("All performed workouts and day policies must belong to the target week")
         if any(item.performed_date > self.as_of for item in self.performed):
@@ -144,6 +154,8 @@ def validate_week(inputs: WeekValidationInput) -> WeekValidationResult:
     requested["recovery"].update(policy.recovery_dates)
     for item in inputs.performed:
         performed[item.category].add(item.performed_date)
+    for item in inputs.protected:
+        requested[item.category].add(item.date)
     accounted = {kind: requested[kind] | performed[kind] for kind in requested}
     training = set().union(*(accounted[kind] for kind in accounted if kind != "recovery"))
     # A recovery block alongside training is not a recovery day.
@@ -185,6 +197,12 @@ def validate_week(inputs: WeekValidationInput) -> WeekValidationResult:
     # Each state is a count tuple, never a proposed schedule. Dynamic programming
     # merges equivalent states; at most 8**4 count tuples exist for seven dates.
     states = {(0, 0, 0, 0)} if not conflicts else set()
+    # Requests/outcomes may describe the same category/date without an explicit
+    # link in this pure contract. Use their maximum, never count the same factual
+    # outcome ID twice. Saved adapters omit completed linked requests entirely.
+    request_counts = Counter((r.request_date, r.workout.activity_type) for r in inputs.requests)
+    actual_counts = Counter((r.performed_date, r.category) for r in {p.outcome_id: p for p in inputs.performed}.values())
+    protected_counts = Counter((r.date, r.category) for r in inputs.protected)
     for day in days:
         if not states:
             break
@@ -192,13 +210,16 @@ def validate_week(inputs: WeekValidationInput) -> WeekValidationResult:
         choices = {tuple(int(kind in fixed) for kind in COUNTED)}
         can_add = day >= inputs.as_of and day not in policy.unavailable_dates and "recovery" not in fixed
         if can_add:
-            missing = [kind for kind in COUNTED[:3] if kind not in fixed]
+            missing = [kind for kind in COUNTED[:3] if kind not in fixed and
+                       not any(b.date == day and b.category == kind for b in inputs.blocked_additions)]
             multiple = policy.allow_multiple_sessions or day in policy.multiple_session_dates
-            max_added = len(missing) if multiple else (0 if day in training else 1)
+            occupied = sum(max(request_counts[day, k], actual_counts[day, k]) + protected_counts[day, k]
+                           for k in (*COUNTED[:3], 'other', 'unknown'))
+            max_added = min(len(missing), remaining_capacity(occupied, multiple=multiple))
             for size in range(1, max_added + 1):
                 for added in combinations(missing, size):
                     choices.add(tuple(int(kind in fixed or kind in added) for kind in COUNTED))
-            if day not in training:
+            if day not in training and not any(b.date == day and b.category == 'recovery' for b in inputs.blocked_additions):
                 choices.add((0, 0, 0, 1))
         next_states = set()
         for state in states:
@@ -215,7 +236,7 @@ def validate_week(inputs: WeekValidationInput) -> WeekValidationResult:
         available = [day for day in days if day >= inputs.as_of and day not in policy.unavailable_dates
                      and day not in accounted["recovery"] and (day not in training or
                      policy.allow_multiple_sessions or day in policy.multiple_session_dates)]
-        choices = ["Edit weekly targets to fit these dates, or explicitly add compatible training entries on a shared date. Rest/Recovery must stay separate from training."]
+        choices = ["Reduce a weekly target, free an eligible date, or move a fixed commitment. Generated training uses at most two different activity categories per date. Rest/Recovery must stay separate from training."]
         past_empty = [day for day in days if day < inputs.as_of and day not in training
                       and day not in accounted["recovery"]]
         if past_empty and targets[3] is not None and targets[3] > len(accounted["recovery"]):

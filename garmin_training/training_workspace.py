@@ -41,6 +41,13 @@ def load_training_week(session: Session, week_start: date, *, as_of: date) -> Tr
     with session.no_autoflush:
         plan = get_active_plan(session)
         current = accepted_version(plan) if plan else None
+        # A selected week's accepted history remains accessible after another
+        # week becomes globally active, including scoped reset/review actions.
+        selected_id = session.scalar(select(PlanVersion.id).join(TrainingPlan).where(
+            PlanVersion.status == 'accepted', TrainingPlan.start_date == start,
+            TrainingPlan.end_date == start + timedelta(days=6)))
+        if selected_id:
+            current = get_plan_version(session, selected_id)
         requests = list_workout_requests(session, start)
         outcomes = {item.id: get_session_outcome(session, item) for item in current.sessions} if current else {}
         draft_id = session.scalar(

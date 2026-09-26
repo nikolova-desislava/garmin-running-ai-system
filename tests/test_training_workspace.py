@@ -90,7 +90,8 @@ def test_calendar_merges_explicitly_linked_workout_without_acceptance_controls(u
     assert len(events) == 1 and events[0]["id"] == str(linked.sessions[0].id)
     assert events[0]["title"] == "Easy run"
     app = start_app(select_accepted=False)
-    assert [c.label for c in app.checkbox] == ["Add quantitative target", "Add deadline", "Preview AI proposal"]
+    assert [c.label for c in app.checkbox] == ["Add quantitative target", "Add deadline", "Preview AI proposal",
+                                             "I confirm clearing the accepted generated plan for this week"]
 
 
 def test_calendar_completion_is_one_click_without_a_plan_change(ui_engine, feedback_clock):

@@ -224,7 +224,7 @@ PLANNER_INSTRUCTIONS = (
     "Return exactly one JSON object matching the response schema, without markdown or code fences. "
     "For strength/HYROX sessions, provide concrete exercises with sets/reps or duration, but do not assign weights unless provided. "
     "Include evidence/rule citations in purpose, alternatives in fallback, and a concise overall rationale. "
-    "Python preserves protected prescriptions and fixed fields; generate only the editable slots. "
+    "Python preserves protected prescriptions and fixed fields. Construct the remaining schedule to satisfy weekly targets and goals. "
     "Keep explanations concise and avoid repeating the schedule in summaries."
 )
 
@@ -560,6 +560,8 @@ def review_plan_json(plan: dict) -> dict:
     high_load_sessions = []
     hard_sessions = []
     warnings = []
+    from garmin_training.scheduling_policy import scheduling_advisories
+    warnings.extend(scheduling_advisories(sessions))
 
     for session in sessions:
         session_type = session["type"]
@@ -750,7 +752,7 @@ def retry_plan_exports(version_id):
                               version.version_number, version.status)
 
 
-def _generate_plan(snapshot, feedback=None):
+def _generate_plan(snapshot, feedback=None, *, draft_context=None):
     """One model call, one editable JSON response, one deterministic assembly."""
     contract = PlanOutput(snapshot)
     client = openai_client()
@@ -761,8 +763,11 @@ def _generate_plan(snapshot, feedback=None):
                f"{contract.context()}\n\n"
                f"Candidate workout menu:\n{format_workout_menu()}\n\n"
                f"Exercise selection guide:\n{format_exercise_selection_guide()}\n\n"
-               + (f"Revise only what needs changing. User feedback:\n{feedback}" if feedback else
-                  "Propose the remaining week using the required editable slots.")),
+               + (f"Current draft week (JSON):\n{json.dumps(draft_context)}\n"
+                  "Replan the WHOLE editable week. Move, replace, add or remove generated sessions as needed. "
+                  "Keep fixed requests, past/protected work and exact targets unchanged.\n" if draft_context else "")
+               + (f"User feedback:\n{feedback}" if feedback else
+                  "Create a complete week: fill fixed requests and schedule the remaining target demand on suitable dates.")),
     )
     if getattr(response, "status", "completed") != "completed":
         raise ValueError("The model did not finish the plan. No proposal was saved; try again.")
@@ -793,7 +798,82 @@ def generate_training_plan(planning_window: str = "next_7_days", *, week_start: 
     )
 
 
+def revise_draft_plan(draft_id: UUID, feedback: str) -> PlanGenerationResult:
+    """One whole-week planning call against a still-current immutable snapshot."""
+    from garmin_training.db import create_db_engine, create_session_factory
+    from garmin_training.planning_inputs import ensure_snapshot_current, check_input_feasibility
+    from garmin_training.planning_lifecycle import get_plan_version, plan_version_to_json, replace_plan_draft
+    if not feedback.strip():
+        raise ValueError('Describe what should change in the draft week.')
+    factory = create_session_factory(create_db_engine())
+    with factory() as session:
+        draft = get_plan_version(session, draft_id)
+        if draft.status != 'draft':
+            raise ValueError('Only an unaccepted draft can be revised as a whole week.')
+        if draft.planner_metadata.get('revision_scope'):
+            raise ValueError('This is a targeted revision. Discard it to request another session change.')
+        snapshot = draft.planner_metadata.get('input_snapshot')
+        if not snapshot:
+            raise ValueError('This draft has no input snapshot. Generate a fresh proposal.')
+        ensure_snapshot_current(session, snapshot)
+        check_input_feasibility(session, snapshot)
+        context = plan_version_to_json(draft)
+        for item, stored in zip(context['sessions'], sorted(draft.sessions,
+                key=lambda s: (s.scheduled_date, s.scheduled_time or time.min))):
+            item['source_session_id'] = str(stored.supersedes_session_id) if stored.supersedes_session_id else None
+    payload, model = _generate_plan(snapshot, feedback, draft_context=context)
+    with factory.begin() as session:
+        version = replace_plan_draft(session, draft_id, payload, rendered_markdown=render_plan_markdown(payload),
+            planner_metadata={'operation': 'revise_draft', 'model': model, 'input_snapshot': snapshot,
+                              'manual_removed': snapshot['manual_removed'], 'feedback': feedback.strip()})
+        result = (version.training_plan_id, version.id, version.version_number, version.status)
+    return _export_result(payload, *result)
+
+
+def revise_accepted_session(session_id: UUID, feedback: str) -> PlanGenerationResult:
+    """Return a reviewable targeted draft; never automatically restructure a week."""
+    from garmin_training.db import create_db_engine, create_session_factory
+    from garmin_training.db.models import PlannedSession, PlanVersion
+    from sqlalchemy import select
+    from garmin_training.planning_inputs import load_input_snapshot
+    from garmin_training.planning_lifecycle import plan_version_to_json, get_plan_version
+    from garmin_training.planner_output import TargetedOutput
+    if not feedback.strip():
+        raise ValueError('Describe the change for this session.')
+    factory = create_session_factory(create_db_engine())
+    with factory() as session:
+        selected = session.get(PlannedSession, session_id)
+        if selected is None or selected.plan_version.status != 'accepted':
+            raise ValueError('The accepted session changed. Reopen its current card.')
+        current = get_plan_version(session, selected.plan_version_id)
+        if session.scalar(select(PlanVersion.id).where(PlanVersion.training_plan_id == current.training_plan_id,
+                                                       PlanVersion.status == 'draft').limit(1)):
+            raise ValueError('Review or discard the existing draft for this week before requesting another session revision.')
+        snapshot = load_input_snapshot(session, current.training_plan.start_date, current.training_plan.end_date)
+        contract = TargetedOutput(snapshot, plan_version_to_json(current), session_id)
+    model = os.getenv('OPENAI_MODEL', 'gpt-6-luna')
+    response = openai_client().responses.create(model=model, text={'format': contract.response_format},
+        instructions=PLANNER_INSTRUCTIONS,
+        input=('Revise ONLY the selected accepted session on its current date. Unrelated sessions are copied unchanged. '
+               'Fixed calendar fields remain authoritative. Keep exact weekly targets and use a compatible prescription. '
+               'Do not claim the whole week was replanned.\n'
+               f'Targeted context (JSON):\n{contract.context()}\n'
+               f'Workout menu:\n{format_workout_menu()}\nExercise preferences:\n{format_exercise_selection_guide()}\n'
+               f'User feedback:\n{feedback.strip()}'))
+    if getattr(response, 'status', 'completed') != 'completed' or not response.output_text.strip():
+        raise ValueError('The model did not finish the targeted revision. No draft was saved.')
+    payload = contract.assemble(extract_plan_json(response.output_text))
+    return _store_draft_and_export(payload, planner_metadata={
+        'operation': 'revise_session', 'model': model, 'input_snapshot': snapshot,
+        'from_version_id': snapshot['base_version_id'], 'revision_scope': contract.scope,
+        'feedback': feedback.strip(), 'manual_removed': snapshot['manual_removed']})
+
+
 def revise_training_plan(feedback: str) -> PlanGenerationResult:
+    """Legacy whole-accepted-week entry point retained for CLI compatibility.
+
+    Training UI uses revise_draft_plan or revise_accepted_session instead.
+    """
     from garmin_training.planning_inputs import load_input_snapshot, check_input_feasibility
     from garmin_training.db import create_db_engine, create_session_factory
     from garmin_training.planning_lifecycle import (

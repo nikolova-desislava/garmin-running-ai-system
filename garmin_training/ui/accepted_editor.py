@@ -44,6 +44,21 @@ def render_accepted_editor(version, item, outcome, session_factory):
     if item.scheduled_date < date.today():
         st.caption("This date has passed. You can delete the planned workout above or record what happened below.")
         return
+    with st.expander('Revise this session with AI'):
+        st.caption('Creates a draft change for this workout on its current date. Other workouts stay unchanged. Fixed input fields stay fixed; use the manual editor to change them.')
+        feedback = st.text_area('Session change', key=f'session_feedback_{item.id}', height=80)
+        if st.button('Revise this session', key=f'revise_session_{item.id}', disabled=item.is_fixed):
+            from garmin_training.planning import revise_accepted_session
+            from garmin_training.ui.plan_review import _proposal_created
+            try:
+                with st.spinner('Revising selected session...'):
+                    result = revise_accepted_session(item.id, feedback)
+            except Exception as error:
+                st.error(f'Could not revise session: {error}')
+            else:
+                _proposal_created(result, session_factory)
+        if item.is_fixed:
+            st.caption('This prescription was manually fixed. Use Edit workout to change it.')
     with st.expander("Edit workout"):
         st.caption("Saves immediately. Previous versions stay in history.")
         if item.calendar_request_id:

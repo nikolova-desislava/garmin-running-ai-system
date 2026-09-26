@@ -61,6 +61,8 @@ def test_rest_crud_and_completion_persist_without_invented_training(engine):
 
 
 def test_exact_week_explains_missing_rest_and_explicit_past_rest_resolves_it(engine):
+    from garmin_training.weekly_validation import WeekDayPolicy
+    single = WeekDayPolicy(allow_multiple_sessions=False)
     thursday = MONDAY + timedelta(days=3)
     with Session(engine) as session:
         for offset, kind in [(0, "run"), (1, "strength"), (3, "run"), (5, "run")]:
@@ -69,14 +71,15 @@ def test_exact_week_explains_missing_rest_and_explicit_past_rest_resolves_it(eng
                 complete_workout_request(session, saved.id, as_of=thursday)
         save_weekly_targets(session, WeeklyTargets(week_start=MONDAY, run_days=3, strength_days=3,
                                                    dance_days=0, recovery_days=1))
-        result = validate_saved_week(session, MONDAY, as_of=thursday)
+        assert validate_saved_week(session, MONDAY, as_of=thursday).feasible
+        result = validate_saved_week(session, MONDAY, as_of=thursday, day_policy=single)
         conflict, = result.conflicts
         explanation = describe_conflict(conflict)
         assert "2 Strength/HYROX" in explanation and "1 Rest/Recovery" in explanation
         assert conflict.dates == (MONDAY + timedelta(days=4), SUNDAY)
         assert "If you actually rested on Wed 23 Sep" in explanation
         rest = entry(session, 2)
-        assert not validate_saved_week(session, MONDAY, as_of=thursday).feasible
+        assert not validate_saved_week(session, MONDAY, as_of=thursday, day_policy=single).feasible
         complete_workout_request(session, rest.id, as_of=thursday)
         assert validate_saved_week(session, MONDAY, as_of=thursday).feasible
         snapshot = load_input_snapshot(session, MONDAY, SUNDAY, as_of=thursday)

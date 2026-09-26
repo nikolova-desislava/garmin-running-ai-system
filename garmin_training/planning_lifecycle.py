@@ -22,6 +22,7 @@ def _plan_with_versions(session: Session, plan_id: UUID) -> TrainingPlan:
     plan = session.scalar(
         select(TrainingPlan)
         .where(TrainingPlan.id == plan_id)
+        .with_for_update()
         .options(selectinload(TrainingPlan.versions).selectinload(PlanVersion.sessions))
     )
     if plan is None:
@@ -176,6 +177,9 @@ def create_plan_draft(
         from garmin_training.planning_inputs import validate_proposal, ensure_snapshot_current
         ensure_snapshot_current(session, planner_metadata["input_snapshot"])
         validate_proposal(plan_data, planner_metadata["input_snapshot"])
+        if planner_metadata.get('revision_scope'):
+            from garmin_training.planning_inputs import validate_revision_scope
+            validate_revision_scope(plan_data, planner_metadata['input_snapshot'], planner_metadata['revision_scope'])
     start = date.fromisoformat(plan_data["week_start"])
     end = date.fromisoformat(plan_data["week_end"])
     plan = session.scalar(
@@ -244,6 +248,32 @@ def create_plan_draft(
             )
         )
     session.add(version)
+    session.flush()
+    return version
+
+
+def replace_plan_draft(session, draft_id, plan_data, *, rendered_markdown, planner_metadata):
+    """Supersede an unaccepted draft only after its replacement is validated.
+
+    Draft ancestry is separate from prescription lineage, which still references
+    the accepted version. Caller owns the transaction and rollback.
+    """
+    draft = get_plan_version(session, draft_id)
+    _plan_with_versions(session, draft.training_plan_id)
+    session.refresh(draft)
+    if draft.status != 'draft':
+        raise ValueError('This draft changed or was discarded. Reopen the current draft.')
+    if planner_metadata.get('input_snapshot') != draft.planner_metadata.get('input_snapshot'):
+        raise ValueError('Draft revision must retain its original input snapshot. Generate a fresh proposal.')
+    if (plan_data['week_start'], plan_data['week_end']) != (
+            draft.training_plan.start_date.isoformat(), draft.training_plan.end_date.isoformat()):
+        raise ValueError('Draft revision must retain the week dates')
+    version = create_plan_draft(session, plan_data, rendered_markdown=rendered_markdown,
+        planner_metadata={**planner_metadata, 'parent_draft_version_id': str(draft.id)})
+    draft.status = 'superseded'
+    for revision in session.scalars(select(RevisionRequest).where(
+            RevisionRequest.to_version_id == draft.id, RevisionRequest.status == 'pending')):
+        revision.to_version = version
     session.flush()
     return version
 
@@ -350,7 +380,7 @@ def discard_plan_version(session: Session, version_id: UUID) -> None:
     session.flush()
 
 
-def accept_plan_version(session: Session, version_id: UUID) -> PlanVersion:
+def accept_plan_version(session: Session, version_id: UUID, *, activate_plan: bool = True) -> PlanVersion:
     """Atomically make a draft the accepted version and activate its plan."""
 
     version = session.get(PlanVersion, version_id)
@@ -372,6 +402,9 @@ def accept_plan_version(session: Session, version_id: UUID) -> PlanVersion:
             if stored.supersedes_session_id:
                 item["source_session_id"] = str(stored.supersedes_session_id)
         validate_proposal(payload, version.planner_metadata["input_snapshot"])
+        if version.planner_metadata.get('revision_scope'):
+            from garmin_training.planning_inputs import validate_revision_scope
+            validate_revision_scope(payload, version.planner_metadata['input_snapshot'], version.planner_metadata['revision_scope'])
     # A revision may change upcoming work, but must preserve recorded sessions.
     from garmin_training.training_feedback import get_session_outcome
 
@@ -387,12 +420,12 @@ def accept_plan_version(session: Session, version_id: UUID) -> PlanVersion:
                 if replacement is None or any(getattr(old, field) != getattr(replacement, field) for field in fields):
                     raise ValueError("A draft must preserve sessions with recorded completed/modified outcomes")
     affected_plan_ids = [plan.id]
-    for other_plan in session.scalars(
+    for other_plan in (session.scalars(
         select(TrainingPlan).where(
             TrainingPlan.status == "active",
             TrainingPlan.id != plan.id,
         )
-    ):
+    ) if activate_plan else []):
         other_plan.status = "superseded"
         affected_plan_ids.append(other_plan.id)
 
@@ -402,7 +435,8 @@ def accept_plan_version(session: Session, version_id: UUID) -> PlanVersion:
     session.flush()
 
     version.status = "accepted"
-    plan.status = "active"
+    if activate_plan:
+        plan.status = "active"
     for revision in session.scalars(select(RevisionRequest).where(
         RevisionRequest.training_plan_id.in_(affected_plan_ids),
         RevisionRequest.status == "pending",
@@ -412,3 +446,36 @@ def accept_plan_version(session: Session, version_id: UUID) -> PlanVersion:
             revision.to_version.status = "superseded"
     session.flush()
     return version
+
+
+def clear_accepted_plan(session: Session, version_id: UUID) -> PlanVersion:
+    """Versioned reset, scoped to exactly the selected accepted plan window.
+
+    Deliberately leaves targets unmet: this is a user reset, not an AI proposal.
+    No calendar, target, goal or outcome rows are changed. Removed generated
+    work is eligible for future planning; existing manual deletion memory stays.
+    """
+    from garmin_training.training_feedback import get_session_outcome
+    from garmin_training.plan_rendering import render_plan_markdown
+    from garmin_training.planning_inputs import load_input_snapshot
+
+    current = get_plan_version(session, version_id)
+    plan = _plan_with_versions(session, current.training_plan_id)
+    session.refresh(current)
+    if current.status != 'accepted':
+        raise ValueError('The accepted week changed. Reopen it before clearing the plan.')
+    payload = plan_version_to_json(current)
+    retained = []
+    for item, stored in zip(payload['sessions'], sorted(current.sessions,
+            key=lambda s: (s.scheduled_date, s.scheduled_time or time.min))):
+        outcome = get_session_outcome(session, stored)
+        if stored.calendar_request_id or stored.is_fixed or outcome and outcome.status in {'completed', 'modified'}:
+            retained.append({**item, 'source_session_id': str(stored.id)})
+    payload.update(sessions=retained, load_check={}, risk_flags={}, adjustments={},
+                   rationale='User cleared generated planning for this week. Fixed workouts and factual history remain; weekly targets may need a new plan.')
+    reset = create_plan_draft(session, payload, rendered_markdown=render_plan_markdown(payload),
+        planner_metadata={'operation': 'clear_accepted_plan', 'from_version_id': str(current.id),
+                          'manual_removed': current.planner_metadata.get('manual_removed', []),
+                          'cleared_input_snapshot': load_input_snapshot(session, plan.start_date, plan.end_date)})
+    # Keep the selected week's active/superseded status and all other weeks intact.
+    return accept_plan_version(session, reset.id, activate_plan=False)

@@ -2,6 +2,10 @@
 
 Rebuilt on 2026-09-25 after the earlier uncommitted implementation was removed.
 
+## Scheduling workflow update (2026-09-26)
+
+The planner now derives open scheduling demand from weekly targets and supports compatible two-session days. Draft weeks can be revised before acceptance; accepted sessions have a narrowly scoped revision path. A confirmed, versioned clear action preserves fixed inputs and factual history. See [Planning workflow refactor](planning_workflow_refactor.md) for contracts, lifecycle semantics and verification. The earlier benchmark below predates this scheduling change.
+
 ## How it works
 
 1. Existing preflight checks load a frozen input snapshot and reject infeasible requests before calling the model.

@@ -65,7 +65,7 @@ def test_auto_is_a_conditional_range_and_zero_is_an_exact_prohibition():
     assert result.progress["run"].feasible_max == 0
     dance = result.progress["dance"]
     assert dance.target is dance.remaining_days is None
-    assert (dance.feasible_min, dance.feasible_max) == (0, 3)
+    assert (dance.feasible_min, dance.feasible_max) == (0, 5)
     assert "target_exceeded" in codes(check(run_days=0, requests=[request()]))
 
 
@@ -148,15 +148,17 @@ def test_no_backfilling_past_days_and_no_implicit_recovery():
     assert check(as_of=MON - timedelta(days=1), run_days=7).feasible
 
 
-def test_multiple_sessions_require_explicit_permission_for_new_categories():
+def test_multiple_sessions_default_to_two_with_explicit_restrictions():
     targets = dict(run_days=4, strength_days=3, dance_days=2, recovery_days=2)
-    assert not check(**targets).feasible
+    assert check(**targets).feasible
+    assert not check(**targets, policy=WeekDayPolicy(allow_multiple_sessions=False)).feasible
     assert check(**targets, policy=WeekDayPolicy(allow_multiple_sessions=True)).feasible
     # Only Sunday remains; permission on Saturday cannot unlock it.
     args = dict(as_of=DAYS[-1], run_days=1, strength_days=1, requests=[request(DAYS[-1])])
-    assert not check(**args).feasible
-    assert not check(**args, policy=WeekDayPolicy(multiple_session_dates={DAYS[-2]})).feasible
-    assert check(**args, policy=WeekDayPolicy(multiple_session_dates={DAYS[-1]})).feasible
+    assert check(**args).feasible
+    assert not check(**args, policy=WeekDayPolicy(allow_multiple_sessions=False)).feasible
+    assert not check(**args, policy=WeekDayPolicy(allow_multiple_sessions=False, multiple_session_dates={DAYS[-2]})).feasible
+    assert check(**args, policy=WeekDayPolicy(allow_multiple_sessions=False, multiple_session_dates={DAYS[-1]})).feasible
 
 
 @pytest.mark.parametrize("field", ["recovery_dates", "unavailable_dates", "multiple_session_dates"])
@@ -240,7 +242,7 @@ def test_feasible_ranges_match_independent_three_day_enumeration():
                 additions = activities - baseline
                 if day in blocked and additions:
                     continue
-                if not multiple and (len(additions) > 1 or (baseline and additions)):
+                if len(activities - {"recovery"}) + int("other" in baseline) > (2 if multiple else 1):
                     continue
                 options.append(bits)
             possible_days.append(options)

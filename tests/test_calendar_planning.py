@@ -307,6 +307,9 @@ def test_count_actual_dates_recovery_exclusion_and_same_day_requests(engine):
         rest = {**sample_plan()["sessions"][0], "type": "rest", "template_id": "rest", "session": "Rest"}
         payload["sessions"].append(rest)
         snapshot = load_input_snapshot(session, MONDAY, SUNDAY)
+        with pytest.raises(ValueError, match="Rest/Recovery"):
+            validate_proposal(payload, snapshot)
+        payload["sessions"].remove(rest)
         validate_proposal(payload, snapshot)
         first = create_plan_draft(session, payload, rendered_markdown="")
         accept_plan_version(session, first.id)

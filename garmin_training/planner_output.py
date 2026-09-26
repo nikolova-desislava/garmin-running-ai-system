@@ -10,6 +10,7 @@ import json
 from jsonschema import Draft202012Validator
 from garmin_training.planning_inputs import WORKOUT, SUBTYPE_TEMPLATES, prescription_is_protected
 from garmin_training.workout_library import load_workout_libraries
+from garmin_training.scheduling_policy import planning_demand
 
 
 def _object(properties):
@@ -76,6 +77,7 @@ class PlanOutput:
     def __init__(self, snapshot):
         self.snapshot = deepcopy(snapshot)
         snapshot = self.snapshot
+        self.demand = planning_demand(snapshot)
         requests = {r['id']: r for w in snapshot['weeks'] for r in w['requests']}
         self.protected, editable = [], {}
         for record in snapshot['accepted_sessions']:
@@ -127,7 +129,9 @@ class PlanOutput:
                            'workout': {'$ref': '#/$defs/workout'}}) if days else {'type': 'null'}
         self.schema = _object({
             'focus': TEXT, 'main_risk': TEXT, 'requested': _object(requested),
-            'sessions': {'type': 'array', 'items': session, **({} if days else {'maxItems': 0})},
+            'sessions': {'type': 'array', 'items': session,
+                         'minItems': sum(n for week in self.demand for n in week['remaining_days'].values() if n is not None),
+                         **({} if days else {'maxItems': 0})},
             **{key: _object({field: TEXT for field in fields}) for key, fields in SUMMARIES.items()},
             'rationale': TEXT,
         })
@@ -144,15 +148,23 @@ class PlanOutput:
         ]
         return ('Authoritative planning snapshot (JSON):\n' + json.dumps(planner_snapshot) + '\n'
                 'Only active structured goals are included as planning priorities; paused goals remain stored in the snapshot for history and stale detection.\n'
-                'Editable slots (JSON):\n' + json.dumps({'requested': self.requested, 'optional': self.optional}) + '\n'
+                'Remaining scheduling demand after fixed inputs and facts (JSON):\n' + json.dumps(self.demand) + '\n'
+                'Fixed request bindings and editable accepted references (JSON):\n' + json.dumps({'requested': self.requested, 'optional': self.optional}) + '\n'
+                'Construct a COMPLETE weekly schedule. Weekly targets REQUIRE you to create and schedule '
+                'sessions even when there are no calendar requests. Choose their dates within the schema. '
+                'The sessions array is freely scheduled generated work, not a list limited to existing requests. '
                 'Fill every requested slot once, with only the editable fields in its schema. Python supplies '
                 'its fixed date, details and identity. Optional accepted slots may appear at most once; use '
-                'slot=new for additional workouts. Python copies protected/past prescriptions unchanged: '
+                'slot=new to satisfy remaining demand or propose appropriate Auto work. Python copies protected/past prescriptions unchanged: '
                 'do not output them again. completed_requests are facts, not future workouts. '
                 'Dates and numeric weekly targets override legacy notes. Count distinct dates, HYROX as strength. '
                 'Explicit counts are exact, null means Auto. Account for actual completion dates. '
                 'Do not invent past training, times, or completion, or restore manually removed workouts. '
-                'Add at most one workout per date unless existing requests/accepted work authorize more. '
+                'Schedule up to TWO training sessions per date including fixed work, with different activity categories. '
+                'Never generate two runs or two strength/HYROX sessions on the same date. '
+                'Preserve fixed/protected dates with more than two workouts but add no training to those dates. '
+                'Prefer dance + strength, dance + run, easy run + strength, or supporting mobility + training. '
+                'Hard run + hard HYROX and competing demanding lower-body sessions are discouraged, not universal hard prohibitions. '
                 'Rest/Recovery excludes training; gentle walking belongs in its explanation. '
                 'Run distance is total distance including warm-up/cool-down. Summaries describe the full week.')
 
@@ -203,3 +215,64 @@ class PlanOutput:
         validate_plan_json_content(plan)
         validate_proposal(plan, self.snapshot)
         return plan
+
+
+class TargetedOutput:
+    """A single editable prescription; Python owns the remainder of the week."""
+
+    def __init__(self, snapshot, current_plan, session_id):
+        from garmin_training.planning_inputs import validate_revision_scope
+        self.snapshot = deepcopy(snapshot)
+        self.current_plan = deepcopy(current_plan)
+        self.scope = {'session_id': str(session_id)}
+        records = {r['prescription']['source_session_id']: r for r in snapshot['accepted_sessions']}
+        record = records.get(str(session_id))
+        if record is None:
+            raise ValueError('Select a session in the current accepted week.')
+        self.source = deepcopy(record['prescription'])
+        requests = {r['id']: r for w in snapshot['weeks'] for r in w['requests']}
+        self.request = requests.get(self.source.get('calendar_request_id'))
+        if (record['outcome'] in {'completed', 'modified', 'skipped'} or
+                self.source['date'] < snapshot['as_of'] or prescription_is_protected(record, requests)):
+            raise ValueError('This session is past, recorded or manually protected. Use feedback or the manual editor instead.')
+        contract = PlanOutput(snapshot)
+        binding = next((key for key, value in contract.requested.items()
+                        if value['request']['id'] == (self.request or {}).get('id')), 'workout')
+        self.schema = _object({'workout': {'$ref': f'#/$defs/{binding}'}, 'rationale': TEXT})
+        self.schema['$defs'] = contract.schema['$defs']
+        # Normalize the unchanged base to explicit accepted identities.
+        self.current_plan['sessions'] = [deepcopy(r['prescription']) for r in snapshot['accepted_sessions']]
+        validate_revision_scope(self.current_plan, snapshot, self.scope)
+
+    @property
+    def response_format(self):
+        return {'type': 'json_schema', 'name': 'targeted_session_revision', 'strict': True, 'schema': self.schema}
+
+    def context(self):
+        surrounding = [{k: r['prescription'].get(k) for k in ('date', 'session', 'type', 'intensity', 'lower_body_load')}
+                       for r in self.snapshot['accepted_sessions']
+                       if r['prescription']['source_session_id'] != self.scope['session_id']]
+        return json.dumps({'selected_session': self.source, 'fixed_input': self.request,
+                           'surrounding_schedule': surrounding,
+                           'weekly_targets': [w['targets'] for w in self.snapshot['weeks']],
+                           'goals': [g for g in self.snapshot.get('goals', []) if g['status'] == 'active'],
+                           'recent_feedback': self.snapshot.get('feedback_context', '')})
+
+    def assemble(self, response):
+        from garmin_training.planning import validate_plan_json_content
+        from garmin_training.planning_inputs import validate_proposal, validate_revision_scope
+        error = next(Draft202012Validator(self.schema).iter_errors(response), None)
+        if error:
+            raise ValueError(f'Targeted model output violates the {error.validator} contract; no draft saved')
+        item = PlanOutput._session(response['workout'], self.source['date'], self.request, self.source)
+        payload = deepcopy(self.current_plan)
+        payload['sessions'] = [item if p['source_session_id'] == self.scope['session_id'] else p for p in payload['sessions']]
+        payload.update(rationale=response['rationale'], load_check={}, risk_flags={}, adjustments={})
+        validate_plan_json_content(payload)
+        validate_revision_scope(payload, self.snapshot, self.scope)
+        try:
+            validate_proposal(payload, self.snapshot)
+        except ValueError as error:
+            raise ValueError(f'Targeted revision conflicts with the week: {error}. '
+                             'Change the request or weekly target explicitly, or request a compatible session change.') from error
+        return payload
