@@ -9,7 +9,9 @@ from garmin_training import planning, weekly_inputs
 from garmin_training.planning_lifecycle import (
     accept_plan_version, compare_plan_versions, discard_plan_version, clear_accepted_plan,
     get_plan_version, plan_version_to_json,
+    resettable_sessions,
 )
+from garmin_training.plan_rendering import render_plan_markdown
 from garmin_training.ui.state import navigate, open_editor, refresh
 
 
@@ -80,6 +82,7 @@ def render_plan_review(view, session_factory):
     st.subheader("Plan review")
     current, draft = view.accepted, view.draft
     if draft:
+        draft_markdown = draft.rendered_markdown or render_plan_markdown(plan_version_to_json(draft))
         warning = st.session_state.get("training_export_warning")
         if warning and warning[0] == str(draft.id):
             st.warning(warning[1])
@@ -99,9 +102,15 @@ def render_plan_review(view, session_factory):
                 else:
                     st.info("No structured plan changes detected.")
         with st.expander("Proposal details"):
-            st.markdown(draft.rendered_markdown)
-            st.markdown(planning.format_plan_review(planning.review_plan_json(plan_version_to_json(draft))))
-            st.download_button("Download draft markdown", data=draft.rendered_markdown,
+            st.markdown(draft_markdown)
+            try:
+                review = planning.review_plan_json(plan_version_to_json(draft))
+            except (ValueError, KeyError, TypeError) as error:
+                st.warning(f'This saved draft is viewable, but current planner checks cannot evaluate it: {error}. '
+                           'Discard it and generate a fresh proposal to use current planning rules.')
+            else:
+                st.markdown(planning.format_plan_review(review))
+            st.download_button("Download draft markdown", data=draft_markdown,
                                file_name=plan_export_name(draft), mime="text/markdown")
             if st.button("Export plan files", key=f"export_{draft.id}"):
                 try:
@@ -147,24 +156,28 @@ def render_plan_review(view, session_factory):
     if current:
         st.subheader(f"Current plan · v{current.version_number}")
         st.caption(f"Original plan dates: {current.training_plan.start_date} to {current.training_plan.end_date}.")
+        removable = resettable_sessions(current, view.outcomes, view.week_start, view.week_start + timedelta(days=6))
+        if removable:
+            st.caption(f'Reset {len(removable)} generated workout(s) in {view.week_start} to {view.week_start + timedelta(days=6)}. '
+                       'Fixed workouts, targets, goals, completed history and other dates stay saved. '
+                       'Workouts deleted individually stay excluded for that activity and date; '
+                       'add a calendar workout there to allow that combination again.')
+            confirmed = st.checkbox('I confirm resetting the generated workouts for this selected week',
+                                    key=f'confirm_reset_{current.id}_{view.week_start}')
+            if st.button('Reset generated week', key=f'reset_{current.id}_{view.week_start}', disabled=not confirmed):
+                try:
+                    with session_factory.begin() as session:
+                        clear_accepted_plan(session, current.id, week_start=view.week_start)
+                except Exception as error:
+                    st.error(f'Could not reset generated week: {error}')
+                else:
+                    open_editor()
+                    refresh('Generated week reset. Fixed workouts and factual history remain.')
         with st.expander("Current plan details"):
-            st.markdown(current.rendered_markdown)
-            st.download_button("Download plan", data=current.rendered_markdown,
+            current_markdown = current.rendered_markdown or render_plan_markdown(plan_version_to_json(current))
+            st.markdown(current_markdown)
+            st.download_button("Download plan", data=current_markdown,
                                file_name=plan_export_name(current), mime="text/markdown")
-        if (current.training_plan.start_date == view.week_start and
-                current.training_plan.end_date == view.week_start + timedelta(days=6)):
-            with st.expander('Clear accepted plan'):
-                st.caption('Remove generated workouts for this week. Fixed workouts, goals, weekly targets, completed history and previous versions stay saved. You can generate again afterward.')
-                confirmed = st.checkbox('I confirm clearing the accepted generated plan for this week', key=f'confirm_clear_{current.id}')
-                if st.button('Clear accepted plan', key=f'clear_{current.id}', disabled=not confirmed):
-                    try:
-                        with session_factory.begin() as session:
-                            clear_accepted_plan(session, current.id)
-                    except Exception as error:
-                        st.error(f'Could not clear accepted plan: {error}')
-                    else:
-                        open_editor()
-                        refresh('Generated plan cleared. Fixed workouts and factual history remain.')
         if current.training_plan.end_date < view.week_start or current.training_plan.start_date > view.week_start + timedelta(days=6):
             st.caption("The current plan is outside the visible week.")
             if st.button("Go to current plan"):

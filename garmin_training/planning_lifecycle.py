@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, time
+from datetime import date, time, timedelta
 import json
 from typing import Any
 from uuid import UUID
@@ -448,7 +448,14 @@ def accept_plan_version(session: Session, version_id: UUID, *, activate_plan: bo
     return version
 
 
-def clear_accepted_plan(session: Session, version_id: UUID) -> PlanVersion:
+def resettable_sessions(version, outcomes, start, end):
+    """Identify only generated, unperformed prescriptions in the selected dates."""
+    return [item for item in version.sessions if start <= item.scheduled_date <= end
+            and not item.calendar_request_id and not item.is_fixed
+            and not (outcomes.get(item.id) and outcomes[item.id].status in {'completed', 'modified'})]
+
+
+def clear_accepted_plan(session: Session, version_id: UUID, *, week_start: date | None = None) -> PlanVersion:
     """Versioned reset, scoped to exactly the selected accepted plan window.
 
     Deliberately leaves targets unmet: this is a user reset, not an AI proposal.
@@ -464,17 +471,26 @@ def clear_accepted_plan(session: Session, version_id: UUID) -> PlanVersion:
     session.refresh(current)
     if current.status != 'accepted':
         raise ValueError('The accepted week changed. Reopen it before clearing the plan.')
+    start, end = plan.start_date, plan.end_date
+    if week_start is not None:
+        from garmin_training.calendar_requests import CalendarWorkoutRequest
+        start = CalendarWorkoutRequest.require_monday(CalendarWorkoutRequest.require_calendar_date(week_start))
+        end = start + timedelta(days=6)
+        if start > plan.end_date or end < plan.start_date:
+            raise ValueError('The selected week does not overlap this accepted plan. Reopen the intended week.')
+    outcomes = {item.id: get_session_outcome(session, item) for item in current.sessions}
+    remove_ids = {item.id for item in resettable_sessions(current, outcomes, start, end)}
     payload = plan_version_to_json(current)
     retained = []
     for item, stored in zip(payload['sessions'], sorted(current.sessions,
             key=lambda s: (s.scheduled_date, s.scheduled_time or time.min))):
-        outcome = get_session_outcome(session, stored)
-        if stored.calendar_request_id or stored.is_fixed or outcome and outcome.status in {'completed', 'modified'}:
+        if stored.id not in remove_ids:
             retained.append({**item, 'source_session_id': str(stored.id)})
     payload.update(sessions=retained, load_check={}, risk_flags={}, adjustments={},
                    rationale='User cleared generated planning for this week. Fixed workouts and factual history remain; weekly targets may need a new plan.')
     reset = create_plan_draft(session, payload, rendered_markdown=render_plan_markdown(payload),
         planner_metadata={'operation': 'clear_accepted_plan', 'from_version_id': str(current.id),
+                          'reset_date_range': [start.isoformat(), end.isoformat()],
                           'manual_removed': current.planner_metadata.get('manual_removed', []),
                           'cleared_input_snapshot': load_input_snapshot(session, plan.start_date, plan.end_date)})
     # Keep the selected week's active/superseded status and all other weeks intact.

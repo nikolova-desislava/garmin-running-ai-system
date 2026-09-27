@@ -1,6 +1,7 @@
 """One week, one visual calendar, and contextual training actions."""
 
 from datetime import date, timedelta
+from uuid import UUID
 
 import streamlit as st
 from pydantic import ValidationError
@@ -98,11 +99,23 @@ def render_training():
         st.error(error)
     try:
         session_factory = db.create_session_factory(db.create_db_engine())
+        selection_key = f'training_accepted_plan_{st.session_state.training_week}'
+        selected = st.session_state.get(selection_key)
         with session_factory() as session:
-            view = load_training_week(session, st.session_state.training_week, as_of=date.today())
+            view = load_training_week(session, st.session_state.training_week, as_of=date.today(),
+                                      accepted_plan_id=UUID(selected) if selected else None)
     except Exception as error:
         st.error(f"Could not load training: {error}")
         return
+    if len(view.accepted_choices) > 1:
+        choices = {str(v.training_plan_id): v for v in view.accepted_choices}
+        if selected not in choices:
+            st.session_state[selection_key] = str(view.accepted.training_plan_id)
+        st.selectbox('Accepted plan for this week', list(choices), key=selection_key,
+                     format_func=lambda identity: (
+                         f'{choices[identity].training_plan.start_date} to {choices[identity].training_plan.end_date}'
+                         f' · v{choices[identity].version_number}'))
+        st.caption('Older rolling plans may overlap a calendar week. Select the saved plan to inspect or reset.')
     render_goals(session_factory)
     render_targets(view, session_factory)
     render_notes()

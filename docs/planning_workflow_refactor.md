@@ -54,3 +54,40 @@ The realistic service scenario uses four active goals (HYROX, Running, Glute hyp
 - Targeted revision currently selects one session on its existing date. A date-wide multi-session edit can be added later using the same scope boundary.
 - Day-policy editing/persistence and ambiguous performed-category classification remain deferred as before. The existing single globally active-plan model is preserved; selected historical accepted weeks can now be inspected/reset without changing another week's active status.
 - Live paid-model quality and user-led browser review remain separate from the automated synthetic checks.
+
+## Legacy compatibility and reset visibility correction
+
+Read-only inspection after the refactor found the application database at the repository's migration head. Inspected legacy records still rendered successfully, including imported plans with no input snapshot and null structured-workout/calendar-link columns. Those nullable fields are intentional; no migration or historical backfill is needed.
+
+The compatibility failures were at the application boundary:
+
+- The week loader selected historical accepted versions only for an exact Monday–Sunday plan window. Older rolling windows disappeared when another plan became active. It now selects overlapping accepted windows without changing their dates. When several overlap, **Accepted plan for this week** lets the user choose explicitly; this lists accepted plan windows, not old versions or a history browser.
+- `TrainingPlan.status == superseded` means another window is globally active; its `PlanVersion.status == accepted` still identifies that window's accepted prescriptions. Manual editing and outcome recording incorrectly required both states to be active/accepted. They now use the current accepted version and preserve the other window's active status. Replaced versions remain rejected, and session lineage remains explicit.
+- Older draft snapshots can lack scheduling-policy fields or required history. Validation now returns an actionable regeneration error instead of indexing missing keys. Missing snapshots are never reconstructed. Saved content remains viewable; missing stored Markdown is rendered from the saved prescription in memory, and failure of current library checks no longer crashes draft review.
+- The reset control existed but was collapsed under **Clear accepted plan** and required an exact calendar-week window. It is now a visible **Reset generated week** button below the current accepted plan heading, with an explicit confirmation checkbox. It appears only when that selected week/plan has generated, unperformed sessions to reset.
+
+The existing `clear_accepted_plan` lifecycle accepts an optional selected Monday. Reset creates a new accepted version of the original plan window, retaining sessions outside the selected week, fixed/manual prescriptions, completed/modified prescriptions and lineage. It records the reset date range in the new version's metadata. Goals, targets, calendar inputs, factual history, other accepted windows and the globally active plan remain unchanged. No records are hard-deleted.
+
+Changed application files: `training_workspace.py`, `ui/training.py`, `ui/plan_review.py`, `manual_planning.py`, `training_feedback.py`, `planning_inputs.py`, and `planning_lifecycle.py`. New regression file: `tests/test_legacy_plan_compatibility.py`. Updated UI regressions: `tests/test_scheduling_ui.py` and `tests/test_training_workspace.py`. The disposable PostgreSQL runner includes the legacy regression file.
+
+Verification traces use synthetic records and schema-checked model responses:
+
+1. Load an imported rolling-window plan after another week becomes active; its saved data and metadata are unchanged.
+2. Render its saved prescriptions after closing the database session, including null structured details and no stored Markdown.
+3. Attempt revision with absent, incomplete, schema-v1, pre-policy schema-v2 or unsupported future snapshot data; each gets a regeneration message without modifying the draft.
+4. Generate and accept a new week with fixed dance, structured goals and exact targets; record an explicit completion.
+5. Reset that selected week using the versioned lifecycle and exercise the confirmation/button through Streamlit AppTest.
+6. Reload and verify fixed requests, goals, targets, completion/outcome lineage and previous versions remain.
+7. Verify another week's accepted version and active status remain unchanged; rolling-plan sessions outside the selected week also remain.
+
+Focused compatibility/lifecycle tests: **58 passed**. Relevant Training UI/loading/rendering tests: **84 passed**. Disposable PostgreSQL: **172 passed**, database removed. Final full regression suite: **621 passed** in 291.40 seconds. These checks do not claim a paid-model or user-led browser verification.
+
+### Reset followed by generation with earlier individual deletions
+
+A read-only check of the reported week confirmed that reset retained eight earlier date/category deletion exclusions. That is intentional: resetting generated work does not undo an explicit individual deletion. The defect was that the structured model response still allowed all date/category combinations, leaving the prohibition to prompt instructions and final Python validation. A schema-valid model response could therefore fail with the generic "cannot restore a manually removed workout" message even when other dates were available.
+
+`planner_output.py` now encodes the saved exclusions in its date/category response branches. Other dates and other activities remain available; fixed calendar bindings can explicitly reauthorize a deleted combination, and an existing accepted reference can remain with its unchanged date/type. Python preservation checks remain authoritative. The validation message now identifies the date/activity and explains the choices; the reset caption explains that individual deletions remain in effect. No lifecycle semantics, historical records, snapshots or database schema were changed.
+
+Regression coverage includes deleted run/strength/HYROX/dance/recovery combinations, permitted alternative dates/activities, retained accepted identities, explicit replacement requests, and delete → reset → generate → accept → reload with deletion memory intact. Model calls use schema-checked doubles; application inspection was read-only.
+
+Verification: all **143** focused planner/calendar/reset/UI cases passed across the initial run and corrected HYROX-fixture rerun (all nine new schema cases passed together). Final full suite: **631 passed** in 306.90 seconds. No paid model calls or application writes were performed; persistence semantics are unchanged.

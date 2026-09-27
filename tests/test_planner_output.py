@@ -304,3 +304,59 @@ def test_export_warning_keeps_draft_visible_and_retry_avoids_generation(ui_engin
 
 
 from test_planning_ui import ui_engine
+
+
+@pytest.mark.parametrize('kind,category', [('run', 'run'), ('strength', 'strength'), ('hyrox', 'strength'),
+                                          ('dance', 'dance'), ('rest', 'recovery')])
+def test_deleted_activity_date_is_excluded_from_generation_schema(kind, category):
+    from test_scheduling_workflow import workout_on
+    snap = snapshot()
+    snap['manual_removed'] = [{'date': snap['start'], 'category': category}]
+    payload = sample_plan()
+    payload['sessions'] = [workout_on(0, kind)]
+    response = response_plan(payload, snap)
+    # Even schema-conforming output can no longer reintroduce the deleted activity.
+    with pytest.raises(ValidationError):
+        validate(response, snap)
+    response['sessions'][0]['date'] = '2026-09-22'
+    assert PlanOutput(snap).assemble(response)['sessions'][0]['date'] == '2026-09-22'
+    # Another activity on the deleted date remains available.
+    payload['sessions'] = [workout_on(0, 'dance' if category != 'dance' else 'run')]
+    assert len(PlanOutput(snap).assemble(response_plan(payload, snap))['sessions']) == 1
+
+
+@pytest.mark.parametrize('kind', ['run', 'strength', 'hyrox'])
+def test_deletion_schema_preserves_existing_accepted_reference_only(kind):
+    from test_scheduling_workflow import workout_on
+    from garmin_training.planning_inputs import TYPE_CATEGORY
+    snap = snapshot()
+    item = workout_on(0, kind, source_session_id=str(uuid4()))
+    if kind == 'hyrox':
+        item['workout'] = {'activity_type': 'strength', 'subtype': 'hyrox'}
+    snap['accepted_sessions'] = [{'prescription': item, 'outcome': None}]
+    snap['manual_removed'] = [{'date': snap['start'], 'category': TYPE_CATEGORY[kind]}]
+    payload = sample_plan()
+    payload['sessions'] = [item]
+    response = response_plan(payload, snap)
+    contract = PlanOutput(snap)
+    assert contract.assemble(response)['sessions'][0]['source_session_id'] == item['source_session_id']
+    response['sessions'][0]['slot'] = 'new'
+    with pytest.raises(ValidationError):
+        Draft202012Validator(contract.schema).validate(response)
+    if kind in {'strength', 'hyrox'}:
+        response['sessions'][0]['slot'] = next(iter(contract.optional))
+        response['sessions'][0]['workout'] = workout(workout_on(0, 'hyrox' if kind == 'strength' else 'strength',
+            workout={'activity_type': 'strength', 'subtype': 'hyrox' if kind == 'strength' else 'full_body'}))
+        with pytest.raises(ValidationError):
+            Draft202012Validator(contract.schema).validate(response)
+
+
+def test_new_explicit_request_can_override_deleted_activity_date():
+    from test_scheduling_workflow import workout_on
+    snap = snapshot()
+    snap['manual_removed'] = [{'date': snap['start'], 'category': 'run'}]
+    request = {'id': str(uuid4()), 'request_date': snap['start'], 'workout': {'activity_type': 'run'}}
+    snap['weeks'][0]['requests'] = [request]
+    payload = sample_plan()
+    payload['sessions'] = [workout_on(0, calendar_request_id=request['id'])]
+    assert PlanOutput(snap).assemble(response_plan(payload, snap))['sessions'][0]['calendar_request_id'] == request['id']

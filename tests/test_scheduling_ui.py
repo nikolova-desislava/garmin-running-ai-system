@@ -73,14 +73,77 @@ def test_clear_requires_confirmation_and_preserves_fixed_inputs_on_reload(ui_eng
         request_id = request.id
         session.commit()
     app = start_app(select_accepted=False)
-    assert widget(app.button, 'Clear accepted plan').disabled
-    widget(app.checkbox, 'I confirm clearing the accepted generated plan for this week').check().run()
-    assert not widget(app.button, 'Clear accepted plan').disabled
-    widget(app.button, 'Clear accepted plan').click().run()
+    assert widget(app.button, 'Reset generated week').disabled
+    widget(app.checkbox, 'I confirm resetting the generated workouts for this selected week').check().run()
+    assert not widget(app.button, 'Reset generated week').disabled
+    widget(app.button, 'Reset generated week').click().run()
     assert not app.exception and not app.error
     app.run()
-    assert widget(app.button, 'Clear accepted plan').disabled
+    assert not any(b.label == 'Reset generated week' for b in app.button)
     with Session(ui_engine) as session:
         current = accepted_version(get_active_plan(session))
         assert current.sessions == [] and current.version_number == 2
         assert [r.id for r in list_workout_requests(session, MONDAY)] == [request_id]
+
+
+def test_legacy_rolling_plan_selection_rendering_and_visible_scoped_reset(ui_engine, feedback_clock):
+    from test_legacy_plan_compatibility import legacy_plan
+    from test_calendar_planning import accept_next_week
+    from garmin_training.ui.calendar_editor import week_events
+    from garmin_training.training_workspace import load_training_week
+    with Session(ui_engine) as session:
+        legacy = legacy_plan(session)
+        legacy_plan_id, legacy_id = legacy.training_plan_id, legacy.id
+        other = accept_next_week(session)
+        other_plan_id = other.training_plan_id
+        session.commit()
+    app = start_app(select_accepted=False)
+    selector = widget(app.selectbox, 'Accepted plan for this week')
+    selector.set_value(str(legacy_plan_id)).run()
+    assert not app.exception and not app.error
+    assert any('2026-09-19 to 2026-09-25' in m.value for m in app.markdown)
+    assert widget(app.button, 'Reset generated week').disabled
+    assert not any(b.label == 'Reset generated week' for exp in app.expander for b in exp.button)
+    widget(app.checkbox, 'I confirm resetting the generated workouts for this selected week').check().run()
+    widget(app.button, 'Reset generated week').click().run()
+    assert not app.exception and not app.error
+    app.run()
+    assert not any(b.label == 'Reset generated week' for b in app.button)
+    with Session(ui_engine) as session:
+        view = load_training_week(session, MONDAY, as_of=MONDAY, accepted_plan_id=legacy_plan_id)
+        assert len(view.accepted.sessions) == 1  # earlier calendar week's workout remains
+        assert view.accepted.sessions[0].scheduled_date == MONDAY - timedelta(days=2)
+        assert get_active_plan(session).id == other_plan_id
+        assert get_plan_version(session, legacy_id).status == 'superseded'
+        assert get_plan_version(session, legacy_id).rendered_markdown == ''  # no backfill
+        assert not week_events(view, ['Accepted'])
+
+
+def test_legacy_draft_without_snapshot_remains_viewable_and_revision_is_actionable(ui_engine, feedback_clock):
+    from garmin_training.planning_lifecycle import create_plan_draft
+    with Session(ui_engine) as session:
+        draft = create_plan_draft(session, sample_plan(), rendered_markdown='',
+                                  planner_metadata={'imported_from': 'legacy_json'})
+        draft_id = draft.id
+        # Representative historical template no longer available in current library.
+        draft.sessions[0].template_id = 'retired_legacy_template'
+        session.commit()
+    app = start_app(select_accepted=False)
+    assert not app.exception
+    assert any('current planner checks cannot evaluate' in w.value for w in app.warning)
+    assert any('Easy run' in m.value for m in app.markdown)
+    widget(app.text_area, 'Changes to draft week').set_value('Move the run')
+    widget(app.button, 'Revise whole week').click().run()
+    assert not app.exception
+    assert any('no input snapshot' in e.value and 'fresh proposal' in e.value for e in app.error)
+    with Session(ui_engine) as session:
+        assert get_plan_version(session, draft_id).planner_metadata == {'imported_from': 'legacy_json'}
+        assert get_plan_version(session, draft_id).rendered_markdown == ''
+    widget(app.button, 'Discard draft').click().run()
+    assert not app.exception
+
+
+def test_reset_hidden_without_selected_week_generated_work(ui_engine, feedback_clock):
+    app = start_app(select_accepted=False)
+    widget(app.button, 'Next week').click().run()
+    assert not any(b.label == 'Reset generated week' for b in app.button)

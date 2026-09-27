@@ -28,9 +28,11 @@ class TrainingWeek:
     draft: PlanVersion | None
     outcomes: dict[UUID, SessionOutcome | None]
     completions: dict[UUID, date] = field(default_factory=dict)
+    accepted_choices: list[PlanVersion] = field(default_factory=list)
 
 
-def load_training_week(session: Session, week_start: date, *, as_of: date) -> TrainingWeek:
+def load_training_week(session: Session, week_start: date, *, as_of: date,
+                       accepted_plan_id: UUID | None = None) -> TrainingWeek:
     """Load one week without changing records or relabeling original plan windows.
 
     The active plan is retained even outside the visible week so its original
@@ -43,11 +45,15 @@ def load_training_week(session: Session, week_start: date, *, as_of: date) -> Tr
         current = accepted_version(plan) if plan else None
         # A selected week's accepted history remains accessible after another
         # week becomes globally active, including scoped reset/review actions.
-        selected_id = session.scalar(select(PlanVersion.id).join(TrainingPlan).where(
-            PlanVersion.status == 'accepted', TrainingPlan.start_date == start,
-            TrainingPlan.end_date == start + timedelta(days=6)))
-        if selected_id:
-            current = get_plan_version(session, selected_id)
+        end = start + timedelta(days=6)
+        selected_ids = session.scalars(select(PlanVersion.id).join(TrainingPlan).where(
+            PlanVersion.status == 'accepted', TrainingPlan.start_date <= end,
+            TrainingPlan.end_date >= start).order_by(
+                ((TrainingPlan.start_date == start) & (TrainingPlan.end_date == end)).desc(),
+                (TrainingPlan.status == 'active').desc(), PlanVersion.created_at.desc(), PlanVersion.id)).all()
+        choices = [get_plan_version(session, identity) for identity in selected_ids]
+        if choices:
+            current = next((v for v in choices if v.training_plan_id == accepted_plan_id), choices[0])
         requests = list_workout_requests(session, start)
         outcomes = {item.id: get_session_outcome(session, item) for item in current.sessions} if current else {}
         draft_id = session.scalar(
@@ -64,4 +70,5 @@ def load_training_week(session: Session, week_start: date, *, as_of: date) -> Tr
             accepted=current, draft=get_plan_version(session, draft_id) if draft_id else None,
             outcomes=outcomes,
             completions=request_completion_dates(session, [r.id for r in requests], as_of=as_of),
+            accepted_choices=choices,
         )

@@ -8,7 +8,7 @@ from datetime import date, timedelta
 import json
 
 from jsonschema import Draft202012Validator
-from garmin_training.planning_inputs import WORKOUT, SUBTYPE_TEMPLATES, prescription_is_protected
+from garmin_training.planning_inputs import WORKOUT, SUBTYPE_TEMPLATES, TYPE_CATEGORY, prescription_is_protected
 from garmin_training.workout_library import load_workout_libraries
 from garmin_training.scheduling_policy import planning_demand
 
@@ -71,6 +71,47 @@ def _workouts(templates, fixed=None):
     return {'anyOf': branches}
 
 
+def _scheduled_sessions(days, optional, removed, definitions):
+    """Expose deletion restrictions to structured generation, not only validation.
+
+    Fixed requests use their separate binding. An existing accepted session may
+    remain on a blocked date only with its own reference and unchanged type.
+    """
+    slots = ['new', *optional]
+    if not days:
+        return {'type': 'null'}
+    blocked = {(item['date'], item['category']) for item in removed if item['date'] in days}
+    if not blocked:
+        return _object({'slot': _enum(slots), 'date': _enum(days),
+                        'workout': {'$ref': '#/$defs/workout'}})
+    branches = []
+    for category in ('run', 'strength', 'dance', 'recovery', 'other'):
+        workouts = [workout for workout in definitions['workout']['anyOf']
+                    if workout['properties']['activity_type']['enum'] == [category]]
+        name = f'scheduled_{category}'
+        definitions[name] = {'anyOf': workouts}
+        allowed = [day for day in days if (day, category) not in blocked]
+        if allowed:
+            branches.append(_object({'slot': _enum(slots), 'date': _enum(allowed),
+                                     'workout': {'$ref': f'#/$defs/{name}'}}))
+        for slot, item in optional.items():
+            if TYPE_CATEGORY[item['type']] != category or (item['date'], category) not in blocked:
+                continue
+            retained = []
+            for workout in workouts:
+                props = workout['properties']
+                kind = {'other': 'mixed', 'recovery': 'rest'}.get(category, category)
+                if category == 'strength' and props['subtype']['enum'] == ['hyrox']:
+                    kind = 'hyrox'
+                if kind == item['type']:
+                    retained.append(workout)
+            if retained:
+                branches.append(_object({'slot': _enum([slot]), 'date': _enum([item['date']]),
+                                         'workout': {'anyOf': retained}}))
+    # Every category/date can be blocked; keep the schema valid with an empty array.
+    return {'anyOf': branches} if branches else {'type': 'null'}
+
+
 class PlanOutput:
     """Build one strict response schema and use that same schema to assemble it."""
 
@@ -125,13 +166,12 @@ class PlanOutput:
         start = max(date.fromisoformat(snapshot['start']), date.fromisoformat(snapshot['as_of']))
         end = date.fromisoformat(snapshot['end'])
         days = [(start + timedelta(days=i)).isoformat() for i in range((end - start).days + 1)]
-        session = _object({'slot': _enum(['new', *self.optional]), 'date': _enum(days),
-                           'workout': {'$ref': '#/$defs/workout'}}) if days else {'type': 'null'}
+        session = _scheduled_sessions(days, self.optional, snapshot['manual_removed'], definitions)
         self.schema = _object({
             'focus': TEXT, 'main_risk': TEXT, 'requested': _object(requested),
             'sessions': {'type': 'array', 'items': session,
                          'minItems': sum(n for week in self.demand for n in week['remaining_days'].values() if n is not None),
-                         **({} if days else {'maxItems': 0})},
+                         **({'maxItems': 0} if session == {'type': 'null'} else {})},
             **{key: _object({field: TEXT for field in fields}) for key, fields in SUMMARIES.items()},
             'rationale': TEXT,
         })
@@ -160,6 +200,8 @@ class PlanOutput:
                 'Dates and numeric weekly targets override legacy notes. Count distinct dates, HYROX as strength. '
                 'Explicit counts are exact, null means Auto. Account for actual completion dates. '
                 'Do not invent past training, times, or completion, or restore manually removed workouts. '
+                'manual_removed blocks that activity category on that date, not the entire week; '
+                'satisfy targets using other permitted dates. Resetting generated work preserves these explicit deletions. '
                 'Schedule up to TWO training sessions per date including fixed work, with different activity categories. '
                 'Never generate two runs or two strength/HYROX sessions on the same date. '
                 'Preserve fixed/protected dates with more than two workouts but add no training to those dates. '

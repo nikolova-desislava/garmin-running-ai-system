@@ -58,7 +58,7 @@ def change_accepted_workout(session, session_id: UUID, *, changes: dict | None =
     plan = session.scalar(select(TrainingPlan).where(TrainingPlan.id == current.training_plan_id)
                           .with_for_update().execution_options(populate_existing=True))
     session.refresh(current)
-    if current.status != "accepted" or plan.status != "active":
+    if current.status != "accepted":
         raise ValueError("The accepted plan changed. Reopen the current workout before editing.")
     outcome = get_session_outcome(session, planned)
     if outcome and outcome.status in {"completed", "modified"}:
@@ -120,4 +120,4 @@ def change_accepted_workout(session, session_id: UUID, *, changes: dict | None =
     draft = create_plan_draft(session, payload, rendered_markdown=render_manual_plan(payload),
                               planner_metadata={"operation": "manual_delete" if delete else "manual_edit",
                                                 "from_version_id": str(current.id), "manual_removed": removed})
-    return accept_plan_version(session, draft.id)
+    return accept_plan_version(session, draft.id, activate_plan=False)

@@ -106,8 +106,8 @@ def record_session_outcome(
     )
     if planned_session is None:
         raise ValueError(f"Planned session not found: {planned_session_id}")
-    if planned_session.plan_version.status != "accepted" or planned_session.plan_version.training_plan.status != "active":
-        raise ValueError("Outcomes can only be recorded against the active accepted plan")
+    if planned_session.plan_version.status != "accepted":
+        raise ValueError("This plan version has been replaced. Select the current accepted workout for this week before recording feedback.")
 
     outcome = get_session_outcome(session, planned_session)
     if status == "moved":

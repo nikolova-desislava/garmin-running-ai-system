@@ -463,3 +463,43 @@ def test_clear_keeps_manual_prescriptions_and_cancels_pending_drafts(engine):
         assert len(reset.sessions) == 1 and reset.sessions[0].is_fixed
         assert reset.sessions[0].supersedes_session_id == current.sessions[0].id
         assert pending.status == 'superseded' and revision.status == 'cancelled'
+
+
+def test_delete_reset_regenerate_uses_other_dates_and_retains_deletion_memory(engine, monkeypatch):
+    from garmin_training.manual_planning import change_accepted_workout
+    from garmin_training.planning_inputs import load_input_snapshot, validate_proposal
+    from garmin_training.planning_lifecycle import create_plan_draft, accept_plan_version, clear_accepted_plan
+    from garmin_training.calendar_request_service import list_workout_requests
+    payload = sample_plan()
+    payload['sessions'] = [workout_on(0), workout_on(2)]
+    with Session(engine) as session:
+        fixed = create_workout_request(session, {'week_start': MONDAY, 'request_date': MONDAY + timedelta(days=1),
+                                                 'workout': {'activity_type': 'dance'}})
+        payload['sessions'].append(workout_on(1, 'dance', calendar_request_id=str(fixed.id),
+                                              workout=fixed.workout.model_dump(mode='json')))
+        save_weekly_targets(session, WeeklyTargets(week_start=MONDAY, run_days=2, dance_days=1))
+        first = create_plan_draft(session, payload, rendered_markdown='Original')
+        accept_plan_version(session, first.id)
+        removed = change_accepted_workout(session, next(s.id for s in first.sessions if s.scheduled_date == MONDAY), delete=True)
+        reset = clear_accepted_plan(session, removed.id, week_start=MONDAY)
+        reset_id = reset.id
+        exclusions = [{'date': MONDAY.isoformat(), 'category': 'run'}]
+        assert reset.planner_metadata['manual_removed'] == exclusions
+        snap = load_input_snapshot(session, MONDAY, SUNDAY)
+        with pytest.raises(ValueError, match='run on 2026-09-21.*manually removed'):
+            validate_proposal(deepcopy(payload), snap)
+        session.commit()
+    payload['sessions'][0] = workout_on(4)
+    api = fake_api(monkeypatch, [json.dumps(payload)])
+    result = planning.generate_training_plan(week_start=MONDAY)
+    assert len(api.calls) == 1
+    with Session(engine) as session:
+        accepted = accept_plan_version(session, result.version_id)
+        assert accepted.planner_metadata['manual_removed'] == exclusions
+        assert {s.scheduled_date for s in accepted.sessions if s.session_type == 'run'} == {
+            MONDAY + timedelta(days=2), MONDAY + timedelta(days=4)}
+        assert len(list_workout_requests(session, MONDAY)) == 1
+        assert get_plan_version(session, reset_id).status == 'superseded'
+        session.commit()
+    with Session(engine) as session:
+        assert get_plan_version(session, result.version_id).planner_metadata['manual_removed'] == exclusions

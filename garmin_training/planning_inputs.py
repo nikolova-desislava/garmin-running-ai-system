@@ -154,6 +154,17 @@ def check_input_feasibility(session, snapshot):
 
 
 def ensure_snapshot_current(session, snapshot):
+    required = {'as_of', 'start', 'end', 'weeks', 'base_version_id', 'accepted_sessions', 'manual_removed'}
+    if not isinstance(snapshot, dict) or not required <= snapshot.keys():
+        raise ValueError('This legacy draft is missing required planning history. Its saved contents remain viewable. '
+                         'Discard it and generate a fresh proposal before revising or accepting.')
+    if snapshot.get('schema_version', 1) not in (1, 2):
+        raise ValueError('This draft uses an unsupported snapshot schema. Generate a fresh proposal with the current planner.')
+    try:
+        for key in ('as_of', 'start', 'end'):
+            CalendarWorkoutRequest.require_calendar_date(snapshot[key])
+    except (TypeError, ValueError) as error:
+        raise ValueError('This draft has incomplete planning dates. Discard it and generate a fresh proposal.') from error
     if snapshot["as_of"] < date.today().isoformat():
         raise ValueError("This draft was generated on an earlier day. Generate a fresh proposal.")
     current = load_input_snapshot(session, date.fromisoformat(snapshot["start"]),
@@ -164,6 +175,9 @@ def ensure_snapshot_current(session, snapshot):
             raise ValueError(
                 "This draft predates structured goals. Generate a fresh proposal before accepting."
             )
+        if snapshot.get('scheduling_policy') != POLICY_VERSION:
+            raise ValueError('This draft predates the current scheduling policy. Discard it and generate a fresh proposal; '
+                             'historical inputs will not be reconstructed.')
         legacy_current = dict(current)
         legacy_current.pop("goals", None)
         legacy_current["schema_version"] = 1
@@ -173,6 +187,9 @@ def ensure_snapshot_current(session, snapshot):
     if current["base_version_id"] and not snapshot["base_version_id"]:
         raise ValueError("This draft is missing the week's accepted-session history. "
                          "Generate a fresh proposal before accepting.")
+    if snapshot.get('scheduling_policy') != POLICY_VERSION:
+        raise ValueError('This draft predates the current scheduling policy. Discard it and generate a fresh proposal; '
+                         'historical inputs will not be reconstructed.')
     if current != snapshot:
         raise ValueError("Inputs, feedback or accepted workouts changed. Generate a fresh proposal before accepting.")
 
@@ -246,7 +263,11 @@ def validate_proposal(payload, snapshot):
             raise ValueError("A proposal cannot rewrite past prescriptions or move future work into the past")
         if (not request_id and {"date": item["date"], "category": TYPE_CATEGORY[item["type"]]} in snapshot["manual_removed"]
                 and (not source or any(item.get(k) != old[source]['prescription'].get(k) for k in ('date', 'type')))):
-            raise ValueError("A proposal cannot restore a manually removed workout without a new request")
+            raise ValueError(
+                f"The proposal put {TYPE_CATEGORY[item['type']]} on {item['date']}, where you previously "
+                "manually removed that activity. Generate again to schedule it on another allowed date, "
+                "or add a calendar workout there if you want to allow it again. "
+                "Reset generated week preserves individual workout deletions.")
     for identity, request in requests.items():
         item = linked.get(identity)
         if item is None:
