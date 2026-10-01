@@ -154,8 +154,112 @@ def test_duplicate_retained_session_rejected():
 def test_numeric_targets_still_enforced():
     snap = snapshot()
     snap['weeks'][0]['targets']['run_days'] = 0
-    with pytest.raises(ValueError, match='weekly target is 0'):
+    with pytest.raises(ValueError, match='maxItems contract'):
         PlanOutput(snap).assemble(response_plan(sample_plan(), snap))
+
+
+def exact_target_week():
+    from test_scheduling_workflow import workout_on
+    snap = snapshot()
+    snap['weeks'][0]['targets'].update(run_days=3, strength_days=3, dance_days=1, recovery_days=1)
+    payload = sample_plan()
+    payload['sessions'] = ([workout_on(i) for i in (0, 2, 5)] +
+                           [workout_on(i, 'strength') for i in (1, 3, 4)] +
+                           [workout_on(1, 'dance'), workout_on(6, 'rest')])
+    return snap, payload
+
+
+def test_three_runs_three_strength_dance_rest_assemble_and_keep_snapshot():
+    snap, payload = exact_target_week()
+    before = deepcopy(snap)
+    response = response_plan(payload, snap)
+    contract = PlanOutput(snap)
+    plan = contract.assemble(response)
+    assert len(plan['sessions']) == 8
+    assert [len(response['target_sessions'][f'week_1_{kind}']) for kind in
+            ('run', 'strength', 'dance', 'recovery')] == [3, 3, 1, 1]
+    assert response['sessions'] == [] and snap == before
+    assert 'target_sessions' not in plan  # persistence/rendering contract unchanged
+
+
+def test_hyrox_uses_one_of_the_three_strength_places():
+    snap, payload = exact_target_week()
+    response = response_plan(payload, snap)
+    item = response['target_sessions']['week_1_strength'][0]['workout']
+    item.update(subtype='hyrox', template_id='hyrox_strength_endurance')
+    plan = PlanOutput(snap).assemble(response)
+    assert sum(item['type'] == 'hyrox' for item in plan['sessions']) == 1
+    assert sum(item['type'] == 'strength' for item in plan['sessions']) == 2
+
+
+@pytest.mark.parametrize('mutation', ['fourth_strength', 'missing_strength', 'strength_in_run', 'auto_escape', 'wrong_week'])
+def test_explicit_category_allocation_enforced_by_response_schema(mutation):
+    snap, payload = exact_target_week()
+    response = response_plan(payload, snap)
+    group = response['target_sessions']['week_1_strength']
+    if mutation == 'fourth_strength':
+        group.append(deepcopy(group[0]))
+    elif mutation == 'missing_strength':
+        group.pop()
+    elif mutation == 'strength_in_run':
+        response['target_sessions']['week_1_run'][0] = deepcopy(group[0])
+    elif mutation == 'auto_escape':
+        response['sessions'].append(deepcopy(group[0]))
+    else:
+        group[0]['date'] = '2026-09-28'
+    # Rejected by the schema itself, before post-generation count validation.
+    with pytest.raises(ValidationError):
+        validate(response, snap)
+
+
+@pytest.mark.parametrize('commitment', ['request', 'fixed', 'completed'])
+def test_category_allocation_subtracts_fixed_and_factual_days(commitment):
+    snap, payload = exact_target_week()
+    item = payload['sessions'][3]  # Tuesday strength
+    if commitment == 'request':
+        item['calendar_request_id'] = str(uuid4())
+        snap['weeks'][0]['requests'] = [{'id': item['calendar_request_id'], 'request_date': item['date'],
+                                        'workout': {'activity_type': 'strength'}}]
+    else:
+        item.update(source_session_id=str(uuid4()), is_fixed=commitment == 'fixed')
+        snap['accepted_sessions'] = [{'prescription': deepcopy(item),
+                                      'outcome': 'completed' if commitment == 'completed' else None}]
+        if commitment == 'completed':
+            # Two factual workouts on one day still consume only one day of demand.
+            snap['weeks'][0]['performed'] = [{'category': 'strength', 'performed_date': item['date']}] * 2
+            snap['as_of'] = item['date']
+            run = payload['sessions'][0]
+            run['source_session_id'] = str(uuid4())
+            snap['accepted_sessions'].append({'prescription': deepcopy(run), 'outcome': 'completed'})
+            snap['weeks'][0]['performed'].append({'category': 'run', 'performed_date': run['date']})
+            # The factual double-strength day is already full; put dance with Wednesday's run.
+            payload['sessions'][6].update(date='2026-09-23', day='Wednesday')
+    contract = PlanOutput(snap)
+    assert contract.target_groups['week_1_strength']['count'] == 2
+    assembled = contract.assemble(response_plan(payload, snap))
+    assert len(assembled['sessions']) == 8
+    if commitment != 'request':
+        assert item in assembled['sessions']
+
+
+def test_category_groups_respect_each_week_and_preserve_auto():
+    from test_scheduling_workflow import workout_on
+    snap = snapshot()
+    snap['end'] = '2026-10-04'
+    second = deepcopy(snap['weeks'][0])
+    second['targets'].update(week_start='2026-09-28', run_days=0, strength_days=1)
+    snap['weeks'][0]['targets']['run_days'] = 1
+    snap['weeks'].append(second)
+    payload = sample_plan()
+    payload.update(week_end=snap['end'], sessions=[workout_on(0), workout_on(1, 'strength'),
+                                                 workout_on(8, 'strength'), workout_on(9, 'dance')])
+    contract = PlanOutput(snap)
+    response = response_plan(payload, snap)
+    assert len(response['sessions']) == 2  # week-one Auto strength; week-two Auto dance
+    assert len(contract.assemble(response)['sessions']) == 4
+    response['target_sessions']['week_1_run'][0]['date'] = '2026-09-28'
+    with pytest.raises(ValidationError):
+        validate(response, snap)
 
 
 def test_schema_is_strict():

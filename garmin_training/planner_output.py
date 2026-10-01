@@ -71,21 +71,22 @@ def _workouts(templates, fixed=None):
     return {'anyOf': branches}
 
 
-def _scheduled_sessions(days, optional, removed, definitions):
+def _scheduled_sessions(days, optional, removed, definitions, categories=None):
     """Expose deletion restrictions to structured generation, not only validation.
 
     Fixed requests use their separate binding. An existing accepted session may
     remain on a blocked date only with its own reference and unchanged type.
     """
+    categories = ('run', 'strength', 'dance', 'recovery', 'other') if categories is None else categories
     slots = ['new', *optional]
-    if not days:
+    if not days or not categories:
         return {'type': 'null'}
     blocked = {(item['date'], item['category']) for item in removed if item['date'] in days}
-    if not blocked:
+    if not blocked and len(categories) == 5:
         return _object({'slot': _enum(slots), 'date': _enum(days),
                         'workout': {'$ref': '#/$defs/workout'}})
     branches = []
-    for category in ('run', 'strength', 'dance', 'recovery', 'other'):
+    for category in categories:
         workouts = [workout for workout in definitions['workout']['anyOf']
                     if workout['properties']['activity_type']['enum'] == [category]]
         name = f'scheduled_{category}'
@@ -166,11 +167,32 @@ class PlanOutput:
         start = max(date.fromisoformat(snapshot['start']), date.fromisoformat(snapshot['as_of']))
         end = date.fromisoformat(snapshot['end'])
         days = [(start + timedelta(days=i)).isoformat() for i in range((end - start).days + 1)]
-        session = _scheduled_sessions(days, self.optional, snapshot['manual_removed'], definitions)
+        # Numeric targets own exact-size category arrays. Auto work cannot use
+        # these categories, so it cannot silently add a fourth strength day.
+        self.target_groups = {}
+        targeted, automatic = {}, []
+        for index, week in enumerate(self.demand, 1):
+            week_end = (date.fromisoformat(week['week_start']) + timedelta(days=6)).isoformat()
+            week_days = [day for day in days if week['week_start'] <= day <= week_end]
+            auto_categories = ['other']
+            for category, count in week['remaining_days'].items():
+                if count is None:
+                    auto_categories.append(category)
+                    continue
+                key = f'week_{index}_{category}'
+                self.target_groups[key] = {'week_start': week['week_start'], 'category': category, 'count': count}
+                item = _scheduled_sessions(week_days, self.optional, snapshot['manual_removed'], definitions, [category])
+                if count and item == {'type': 'null'}:
+                    raise ValueError(f"Cannot schedule {count} remaining {category} days in the week of {week['week_start']}.")
+                targeted[key] = {'type': 'array', 'items': item, 'minItems': count, 'maxItems': count}
+            item = _scheduled_sessions(week_days, self.optional, snapshot['manual_removed'], definitions, auto_categories)
+            if item != {'type': 'null'}:
+                automatic.append(item)
+        session = ({'anyOf': automatic} if len(automatic) > 1 else automatic[0]) if automatic else {'type': 'null'}
         self.schema = _object({
             'focus': TEXT, 'main_risk': TEXT, 'requested': _object(requested),
+            'target_sessions': _object(targeted),
             'sessions': {'type': 'array', 'items': session,
-                         'minItems': sum(n for week in self.demand for n in week['remaining_days'].values() if n is not None),
                          **({'maxItems': 0} if session == {'type': 'null'} else {})},
             **{key: _object({field: TEXT for field in fields}) for key, fields in SUMMARIES.items()},
             'rationale': TEXT,
@@ -192,7 +214,10 @@ class PlanOutput:
                 'Fixed request bindings and editable accepted references (JSON):\n' + json.dumps({'requested': self.requested, 'optional': self.optional}) + '\n'
                 'Construct a COMPLETE weekly schedule. Weekly targets REQUIRE you to create and schedule '
                 'sessions even when there are no calendar requests. Choose their dates within the schema. '
-                'The sessions array is freely scheduled generated work, not a list limited to existing requests. '
+                'Fill target_sessions arrays with EXACTLY their required category counts, on distinct dates per category. '
+                'These are the remaining counts AFTER fixed requests and performed/protected work, not the total weekly counts. '
+                'The sessions array is ONLY for Auto categories and appropriate supporting other work; '
+                'never duplicate target_sessions, fixed requests or protected work there. '
                 'Fill every requested slot once, with only the editable fields in its schema. Python supplies '
                 'its fixed date, details and identity. Optional accepted slots may appear at most once; use '
                 'slot=new to satisfy remaining demand or propose appropriate Auto work. Python copies protected/past prescriptions unchanged: '
@@ -246,13 +271,14 @@ class PlanOutput:
             request = binding['request']
             sessions.append(self._session(response['requested'][slot], request['request_date'], request, binding['source']))
         seen = set()
-        for item in response['sessions']:
+        generated = [item for group in response['target_sessions'].values() for item in group] + response['sessions']
+        for item in generated:
             slot = item['slot']
             if slot != 'new' and slot in seen:
                 raise ValueError(f'Repeated accepted workout {slot}; no proposal saved')
             seen.add(slot)
             sessions.append(self._session(item['workout'], item['date'], source=self.optional.get(slot)))
-        plan = {k: deepcopy(v) for k, v in response.items() if k not in {'requested', 'sessions'}}
+        plan = {k: deepcopy(v) for k, v in response.items() if k not in {'requested', 'target_sessions', 'sessions'}}
         plan.update(week_start=self.snapshot['start'], week_end=self.snapshot['end'], sessions=sessions)
         validate_plan_json_content(plan)
         validate_proposal(plan, self.snapshot)

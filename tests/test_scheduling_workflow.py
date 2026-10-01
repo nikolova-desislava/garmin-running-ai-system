@@ -49,7 +49,9 @@ def test_targets_create_sessions_without_manually_scheduled_training(engine, mon
     result = planning.generate_training_plan(week_start=MONDAY)
     assert len(api.calls) == 1
     assert 'Remaining scheduling demand' in api.calls[0]['input']
-    assert api.calls[0]['text']['format']['schema']['properties']['sessions']['minItems'] == (5 if fixed_dance else 3)
+    groups = api.calls[0]['text']['format']['schema']['properties']['target_sessions']['properties']
+    assert sum(group['minItems'] for group in groups.values()) == (5 if fixed_dance else 3)
+    assert all(group['minItems'] == group['maxItems'] for group in groups.values())
     with Session(engine) as session:
         draft = get_plan_version(session, result.version_id)
         assert sum(item.session_type == 'run' for item in draft.sessions) == 3
@@ -61,9 +63,30 @@ def test_positive_demand_rejects_empty_model_response_at_contract_boundary():
     snap['weeks'][0]['targets']['run_days'] = 3
     from planner_fakes import response_plan
     response = response_plan(sample_plan(), snap)
-    response['sessions'] = []
+    response['target_sessions']['week_1_run'] = []
     with pytest.raises(ValueError, match='minItems'):
         PlanOutput(snap).assemble(response)
+
+
+def test_user_eight_session_week_generates_accepts_and_reloads(engine, monkeypatch):
+    from test_planner_output import exact_target_week
+    from garmin_training.planning_lifecycle import accept_plan_version
+    snap, payload = exact_target_week()
+    with Session(engine) as session:
+        save_weekly_targets(session, WeeklyTargets(**snap['weeks'][0]['targets']))
+        session.commit()
+    api = fake_api(monkeypatch, [json.dumps(payload)])
+    result = planning.generate_training_plan(week_start=MONDAY)
+    assert len(api.calls) == 1
+    with Session(engine) as session:
+        accept_plan_version(session, result.version_id)
+        session.commit()
+    with Session(engine) as session:
+        version = get_plan_version(session, result.version_id)
+        assert version.status == 'accepted'
+        assert {kind: len({s.scheduled_date for s in version.sessions if s.session_type == kind})
+                for kind in ('run', 'strength', 'dance', 'rest')} == {
+                    'run': 3, 'strength': 3, 'dance': 1, 'rest': 1}
 
 
 @pytest.mark.parametrize('kinds', [('run', 'run'), ('strength', 'hyrox'), ('run', 'strength', 'dance'), ('rest', 'run')])

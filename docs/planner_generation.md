@@ -16,6 +16,42 @@ The planner now derives open scheduling demand from weekly targets and supports 
 
 This adds two small application modules. It does not add a migration, a new orchestration layer, automatic semantic retries, or another model. Existing historical JSON/fenced exports remain readable. The user's Luna model selection is preserved.
 
+### Exact category allocation (2026-10-01)
+
+Previously, freely generated `sessions` had only an aggregate minimum length.
+Numeric category targets were prompt instructions and post-generation checks,
+so a schema-valid response could still contain four strength days against a target of three.
+
+`PlanOutput` now uses the existing remaining-demand calculation to create
+`target_sessions`: one exact-length array per numeric category and week, with
+category-specific workout schemas and dates limited to that week. Fixed requests
+and performed/protected days are subtracted first; HYROX shares the strength
+allocation. Zero means an empty array. The separate `sessions` array permits only
+Auto categories for the applicable week and supporting Other work, never extra
+workouts in an explicitly counted category.
+
+Python assembles these internal groups into the unchanged saved plan format.
+Existing distinct-day, same-day capacity, fixed-field, history, deletion and
+stale-input checks remain authoritative. Date collisions and other semantic
+mistakes can still fail validation; this change constrains category allocation,
+not all possible scheduling errors. No retry loop or new user settings were added.
+
+Two live `gpt-6-luna` calls both passed on their first attempt with targets of
+3 runs, 3 strength/HYROX days, 1 dance day and 1 recovery day: an automatic week
+(65.10 seconds) and a partially completed week with fixed dance (69.31 seconds).
+Both used synthetic snapshots, the production generation path and current local
+planning context. Completed prescriptions and fixed dance fields were preserved.
+These are smoke checks, not a general reliability or workout-quality estimate.
+Private rendered/assembled evidence is ignored under
+`artifacts/benchmarks/weekly_counts_20261001/`; no application plans were saved or accepted.
+
+Regression coverage includes extra/missing/wrong-category output, attempts to add
+explicit categories through Auto, zero targets, HYROX counting, fixed/completed
+day subtraction, separate week allocations and unchanged persistence/acceptance.
+The disposable PostgreSQL run passed 227 tests and removed its temporary database
+(before the final two HYROX and eight-session acceptance tests were added).
+Final full-suite verification: **708 tests passed**, including those final two tests.
+
 ### Acceptance after switching weeks
 
 The input snapshot now loads accepted history for the selected date range, including a week whose plan was superseded when another week became active. Previously it consulted only the globally active plan, while saving still attached predecessors from the selected week's accepted version. This mismatch caused `Each retained accepted session needs a unique valid source_session_id` on acceptance. The range-based lookup also preserves that week's completed/fixed workouts and manually removed entries.

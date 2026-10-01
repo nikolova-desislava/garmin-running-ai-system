@@ -1,5 +1,6 @@
 """Checked synthetic responses in the editable model contract."""
 from copy import deepcopy
+from datetime import date, timedelta
 import json
 from types import SimpleNamespace
 from jsonschema import Draft202012Validator
@@ -31,7 +32,7 @@ def response_plan(payload, snapshot):
     result = {k: payload[k] for k in ('focus', 'main_risk', 'rationale')}
     result.update({key: {field: payload.get(key, {}).get(field, 'Synthetic summary') for field in fields}
                    for key, fields in SUMMARIES.items()})
-    result.update(requested={}, sessions=[])
+    result.update(requested={}, target_sessions={key: [] for key in contract.target_groups}, sessions=[])
     consumed = set()
     for slot, binding in contract.requested.items():
         request = binding['request']
@@ -47,7 +48,12 @@ def response_plan(payload, snapshot):
         if index in consumed or any(matches(item, old) for old in contract.protected):
             continue
         slot = next((key for key, old in contract.optional.items() if matches(item, old)), 'new')
-        result['sessions'].append({'slot': slot, 'date': item['date'], 'workout': workout(item)})
+        group = next((key for key, group in contract.target_groups.items()
+                      if group['category'] == TYPE_CATEGORY[item['type']]
+                      and group['week_start'] <= item['date'] <=
+                      (date.fromisoformat(group['week_start']) + timedelta(days=6)).isoformat()), None)
+        destination = result['target_sessions'][group] if group else result['sessions']
+        destination.append({'slot': slot, 'date': item['date'], 'workout': workout(item)})
     return result
 
 
