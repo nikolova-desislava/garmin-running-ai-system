@@ -1,5 +1,15 @@
 # Testing
 
+## Offline planning-quality baseline
+
+`tests/test_planning_evaluation.py` tests the offline evaluator with synthetic
+inputs, blocked model/database entry points, and temporary output directories.
+It covers frozen scenarios, controlled input pairs, constraint preservation,
+unknown versus failed checks, catalog matching, set-volume heuristics, malformed
+outputs, provenance, and non-overwriting reports. This is separate from evidence
+that a model produces good plans. See [the evaluation guide](planning_evaluation.md)
+for the 14 scenarios, CLI, review rubric, and requirements for a future paid batch.
+
 This project uses tests mostly as pipeline and data-contract checks. The goal is not to freeze exact row counts, exact model scores, or exact report text. Garmin exports will grow over time, so the tests focus on invariants that should remain true as the dataset changes.
 
 Run the tests from the repository root:

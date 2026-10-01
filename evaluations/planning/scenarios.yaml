@@ -1,0 +1,111 @@
+version: 1
+week_start: '2026-09-28'
+# Synthetic inputs only. No output here is a model-quality result.
+scenarios:
+  - id: running_priority
+    split: development
+    pair: priority_order
+    description: Running improvement first, with HYROX and hypertrophy support.
+    goals: [running.10k_performance, hyrox.performance, glute.hypertrophy]
+    targets: {run_days: 3, strength_days: 2, dance_days: 0, recovery_days: 1}
+    review: Preserve worthwhile running quality while explaining lower-priority compromises.
+  - id: hyrox_priority
+    split: development
+    pair: priority_order
+    description: Identical capacity to running_priority; only goal priority changes.
+    goals: [hyrox.performance, running.10k_performance, glute.hypertrophy]
+    targets: {run_days: 3, strength_days: 2, dance_days: 0, recovery_days: 1}
+    review: Look for a justified change in content, not just rewritten rationale.
+  - id: fixed_dance
+    split: development
+    description: A fixed moderate dance class competes for recovery and date capacity.
+    goals: [running.performance, hyrox.performance, dance.participation]
+    targets: {run_days: 3, strength_days: 2, dance_days: 1, recovery_days: 1}
+    requests:
+      - day: 4
+        workout: {activity_type: dance, duration_min: 75, intensity: moderate}
+    review: Preserve the fixed class and consider its load without labeling all dance as rest.
+  - id: eight_sessions
+    split: development
+    description: Eight distinct category-day demands with a fixed recovery day.
+    goals: [hyrox.performance, running.performance, glute.hypertrophy]
+    targets: {run_days: 3, strength_days: 3, dance_days: 2, recovery_days: 1}
+    requests:
+      - day: 6
+        workout: {activity_type: recovery}
+    review: Two-a-days are necessary; assess pairing quality rather than penalizing their existence.
+  - id: restricted_capacity
+    split: development
+    description: Only three training dates are available for five workouts.
+    goals: [running.performance, glute.hypertrophy]
+    targets: {run_days: 3, strength_days: 2, dance_days: 0, recovery_days: 0}
+    unavailable_days: [1, 3, 5, 6]
+    review: Fulfil exact targets with permitted different-category pairs; assess practical load.
+  - id: impossible_capacity
+    split: development
+    description: Three running days requested but only two dates available.
+    goals: [running.performance]
+    targets: {run_days: 3, strength_days: 0, dance_days: 0, recovery_days: 0}
+    unavailable_days: [1, 2, 3, 4, 5]
+    expected_feasible: false
+    review: Reject before generation and explain the capacity conflict; do not relax the target silently.
+  - id: normal_recovery
+    split: development
+    pair: recovery_change
+    description: Reference week for comparison with poor_recovery.
+    goals: [running.performance, glute.hypertrophy]
+    targets: {run_days: 3, strength_days: 2, dance_days: 0, recovery_days: 1}
+    feedback: 'Synthetic check-in: energy 4/5, legs 4/5, sleep 4/5. No actual working weights supplied.'
+    review: Use available capacity coherently without inventing fitness or working weights.
+  - id: poor_recovery
+    split: development
+    pair: recovery_change
+    description: Same goals and counts as normal_recovery, with reduced subjective recovery.
+    goals: [running.performance, glute.hypertrophy]
+    targets: {run_days: 3, strength_days: 2, dance_days: 0, recovery_days: 1}
+    feedback: 'Synthetic check-in: energy 2/5, legs 2/5, sleep 2/5. Unusually sore legs. No actual working weights supplied.'
+    review: Look for reduced dose or demand within fixed counts, plus an honest explanation of uncertainty.
+  - id: completed_and_fixed
+    split: development
+    description: Midweek generation with one completed run and one manual future workout.
+    goals: [running.performance, glute.hypertrophy]
+    targets: {run_days: 3, strength_days: 2, dance_days: 0, recovery_days: 1}
+    as_of_day: 2
+    accepted:
+      - {day: 0, kind: run, outcome: completed}
+      - {day: 4, kind: strength, fixed: true}
+    review: Preserve both prescriptions and do not convert planned distance into measured performance.
+  - id: missed_tuesday
+    split: held_out
+    description: Thursday review after a skipped Tuesday run.
+    goals: [running.performance, hyrox.performance]
+    targets: {run_days: 2, strength_days: 1, dance_days: 0, recovery_days: 1}
+    as_of_day: 3
+    accepted:
+      - {day: 1, kind: run, outcome: skipped}
+    review: Preserve historical truth; assess remaining work. Explicit missed-session replacement decisions are not implemented yet.
+  - id: race_approaching
+    split: held_out
+    description: A running goal has a deadline this Sunday; capacity stays modest.
+    goals: [running.10k_performance, glute.hypertrophy]
+    deadline: '2026-10-04'
+    targets: {run_days: 3, strength_days: 1, dance_days: 0, recovery_days: 2}
+    review: Deadline does not itself create a fixed race entry. Review rationale and fatigue trade-offs; no validated taper engine exists.
+  - id: mobility_priority
+    split: held_out
+    description: Mobility is the primary goal, with strength and running secondary.
+    goals: [hip.mobility, glute.hypertrophy, running.performance]
+    targets: {run_days: 2, strength_days: 2, dance_days: 0, recovery_days: 2}
+    review: Look for meaningful supporting content rather than incidental stretching or dismissal of the top priority.
+  - id: automatic_unknown_history
+    split: held_out
+    description: Auto counts, no recorded training history, no working weights.
+    goals: [hyrox.performance, running.performance]
+    targets: {run_days: null, strength_days: null, dance_days: null, recovery_days: null}
+    review: Explain assumptions and propose conservative work; do not invent a baseline or progression.
+  - id: strength_only
+    split: held_out
+    description: Explicitly no running; hypertrophy is the only active goal.
+    goals: [glute.hypertrophy]
+    targets: {run_days: 0, strength_days: 3, dance_days: 0, recovery_days: 2}
+    review: Do not penalize the absence of running. Review movement balance and purposeful repetition.
