@@ -3,6 +3,13 @@
 Date: 2026-10-01. Repository inspection and implementation specification only.
 **No runtime changes, migrations, data imports, or model calls were made.**
 
+Implementation follow-up (2026-10-01): [saved profile slice](training_profile.md)
+adds the core editor/storage and read-only preview. This includes the subsequently
+agreed self-reported four-week mileage, simple gym presets/exceptions and recurring
+fixed templates. It does not complete all items below: event-specific goal fields,
+automatic history, planner integration, recurring application and block progression
+remain later work. The inspection statement above describes the original spec.
+
 ## Outcome and scope
 
 RunSage should obtain personal inputs through its interface, derive training

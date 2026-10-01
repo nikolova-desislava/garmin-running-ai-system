@@ -70,7 +70,7 @@ st.sidebar.caption("Synthetic browser test only")
 if st.sidebar.button("Reset synthetic test data"):
     synthetic_database.clear()
     for key in list(st.session_state):
-        if key.startswith("training_") or key in {"synthetic_fail_move", "workspace_section"}:
+        if key.startswith(("training_", "profile_")) or key in {"synthetic_fail_move", "workspace_section"}:
             del st.session_state[key]
     st.rerun()
 st.sidebar.checkbox("Simulate failed request move", key="synthetic_fail_move")

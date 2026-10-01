@@ -1,0 +1,56 @@
+"""Browser profile smoke test against the synthetic workspace fixture on :8766.
+
+Start: streamlit run tests/fixtures/training_workspace_app.py --server.port 8766
+No personal data, application DB connections or paid calls; the fixture blocks them.
+"""
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def run():
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(slow_mo=150)
+        try:
+            for zone in ("Europe/Berlin", "America/Los_Angeles", "Asia/Tokyo"):
+                context = browser.new_context(timezone_id=zone, viewport={"width": 1400, "height": 1000})
+                try:
+                    page = context.new_page()
+                    page.set_default_timeout(20000)
+                    page.goto("http://127.0.0.1:8766")
+                    expect(page.get_by_text("Synthetic browser test only", exact=True)).to_be_visible()
+                    page.get_by_role("button", name="Reset synthetic test data", exact=True).click()
+                    page.get_by_text("Training profile and context", exact=True).click()
+                    page.get_by_role("button", name="Edit training profile", exact=True).click()
+                    expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
+                    mileage = page.get_by_role("spinbutton", name="Average weekly running distance over the last four weeks (km/week)", exact=True)
+                    expect(mileage).to_have_value("")
+                    mileage.fill("18.5")
+                    gym = page.get_by_role("combobox", name="Equipment access", exact=True)
+                    gym.click()
+                    gym.press("ArrowDown")
+                    gym.press("Enter")
+                    page.get_by_role("textbox", name="Commitment name", exact=True).fill("Synthetic class")
+                    page.get_by_role("button", name="Save training profile", exact=True).click()
+                    expect(page.get_by_text("Equipment: HYROX-equipped gym", exact=True)).to_be_visible()
+                    page.reload()
+                    page.get_by_text("Training profile and context", exact=True).click()
+                    expect(page.get_by_text("Equipment: HYROX-equipped gym", exact=True)).to_be_visible()
+                    page.get_by_role("button", name="Edit training profile", exact=True).click()
+                    expect(mileage).to_have_value("18.50")
+                    clear = page.get_by_role("checkbox", name="Not sure / clear saved running estimate", exact=True)
+                    clear.press("Space")
+                    expect(clear).to_be_checked()
+                    page.get_by_role("button", name="Save training profile", exact=True).click()
+                    expect(page.get_by_text("Average weekly running distance: not sure / not supplied.", exact=True)).to_be_visible()
+                    page.get_by_role("button", name="Show saved planning context", exact=True).click()
+                    expect(page.get_by_text("Imported activity history is not connected to this preview yet.", exact=True)).to_be_visible()
+                    expect(page.get_by_test_id("stException")).to_have_count(0)
+                    print(f"Profile save/reload/unknown/context passed: {zone}")
+                finally:
+                    context.close()
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__":
+    run()

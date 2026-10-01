@@ -1,5 +1,13 @@
 # Testing
 
+## Saved training profile
+
+`tests/test_training_profile.py` exercises declarations, persistence, migrations
+and read-only context with synthetic data. `tests/test_training_profile_ui.py`
+checks save/reload, stale forms, unknown mileage, limitations and recurring-template
+isolation through Streamlit AppTest. The disposable PostgreSQL runner also includes
+profile storage/migration tests. See [profile setup](training_profile.md).
+
 ## Offline planning-quality baseline
 
 `tests/test_planning_evaluation.py` tests the offline evaluator with synthetic

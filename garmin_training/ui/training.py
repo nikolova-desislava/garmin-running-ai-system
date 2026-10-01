@@ -11,6 +11,7 @@ from garmin_training.training_workspace import load_training_week
 from garmin_training.ui.calendar_editor import render_calendar, render_details
 from garmin_training.ui.feedback import render_recovery_checkin_form
 from garmin_training.ui.goals import render_goals
+from garmin_training.ui.training_profile import render_training_profile
 from garmin_training.ui.plan_review import render_notes, render_plan_review
 from garmin_training.ui.state import initialize, navigate, refresh
 from garmin_training.weekly_targets import TARGET_LABELS, WeeklyTargets, save_weekly_targets
@@ -117,6 +118,7 @@ def render_training():
                          f' · v{choices[identity].version_number}'))
         st.caption('Older rolling plans may overlap a calendar week. Select the saved plan to inspect or reset.')
     render_goals(session_factory)
+    render_training_profile(session_factory, view.week_start)
     render_targets(view, session_factory)
     render_notes()
     if st.session_state.pop("training_open_draft", False):

@@ -55,6 +55,20 @@ class WeeklyTrainingTargets(TimestampMixin, Base):
 GOAL_TARGET_TYPE = JSON().with_variant(JSONB(), "postgresql")
 
 
+class TrainingProfile(TimestampMixin, Base):
+    """Single-user profile; JSON validated by training_profile, writes revision-checked."""
+
+    __tablename__ = "training_profile"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_training_profile_singleton"),
+        CheckConstraint("revision > 0", name="ck_training_profile_revision"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    content: Mapped[dict[str, Any]] = mapped_column(GOAL_TARGET_TYPE, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class TrainingGoal(TimestampMixin, Base):
     """Single-user structured planning goal.
 

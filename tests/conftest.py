@@ -52,3 +52,7 @@ def feedback_clock(monkeypatch):
     monkeypatch.setattr("garmin_training.ui.accepted_editor.date", FixedDate)
     monkeypatch.setattr("garmin_training.calendar_completion.date", FixedDate)
     monkeypatch.setattr("garmin_training.ui.calendar_editor.date", FixedDate)
+    # Keep UI eligibility on the same clock as feedback/snapshots. Otherwise
+    # this synthetic week's Generate button expires as the real date advances.
+    monkeypatch.setattr("garmin_training.ui.plan_review.date", FixedDate)
+    monkeypatch.setattr("garmin_training.ui.training.date", FixedDate)
