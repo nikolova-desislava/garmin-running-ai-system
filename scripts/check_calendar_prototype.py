@@ -5,6 +5,7 @@ requirements and Chromium, then run this script. Screenshots go to artifacts/.
 """
 
 from pathlib import Path
+import re
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -28,7 +29,8 @@ def click_day(page, day):
 
 
 def drag(page, title, destination):
-    source = grid(page).locator(".fc-event").filter(has_text=title)
+    source = grid(page).locator(".fc-event").filter(has_text=re.compile('^' + re.escape(title) + '$'))
+    source.scroll_into_view_if_needed()
     source_box = source.bounding_box()
     target_box = grid(page).locator(f'.fc-daygrid-day[data-date="{destination}"]').bounding_box()
     page.mouse.move(source_box["x"] + source_box["width"] / 2, source_box["y"] + source_box["height"] / 2)

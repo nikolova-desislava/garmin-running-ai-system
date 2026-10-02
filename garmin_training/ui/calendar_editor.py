@@ -14,6 +14,7 @@ from garmin_training.calendar_request_service import (
 )
 from garmin_training.ui.feedback import render_session_outcome_form
 from garmin_training.ui.accepted_editor import render_accepted_editor
+from garmin_training.manual_planning import change_accepted_workout
 from garmin_training.ui.state import navigate, open_editor, refresh
 from garmin_training.weekly_targets import week_start_for
 
@@ -22,7 +23,8 @@ def week_events(view, visible):
     """One card per workout; merge only explicitly linked inputs/prescriptions."""
     events = []
     end = view.week_start + timedelta(days=6)
-    linked = {s.calendar_request_id for s in view.accepted.sessions} if view.accepted and "Accepted" in visible else set()
+    shown = view.draft if 'Draft' in visible else view.accepted if 'Accepted' in visible else None
+    linked = {s.calendar_request_id for s in shown.sessions} if shown else set()
     if "Requested" in visible:
         for item in view.requests:
             if item.id in linked:
@@ -45,7 +47,8 @@ def week_events(view, visible):
             if outcome:
                 title += f" · {status[outcome.status]}"
             events.append({"id": str(item.id), "title": title, "start": item.scheduled_date.isoformat(),
-                           "allDay": True, "editable": False,
+                           "allDay": True, "editable": label == 'Accepted' and not (outcome and outcome.status in {'completed', 'modified'}),
+                           "durationEditable": False,
                            "color": "#476782" if label == "Accepted" else "#95703b"})
     return events
 
@@ -59,8 +62,16 @@ def apply_calendar_action(action, view, session_factory):
         return None
     request = next((r for r in view.requests if r.id == action.request_id), None)
     if action.kind == "move":
+        if action.day < date.today():
+            raise ValueError("Reschedule to today or a future date, not into the past.")
         if request is None:
-            raise ValueError("Open this workout and use Edit workout to change its date.")
+            accepted = next((item for item in view.accepted.sessions if item.id == action.request_id), None) if view.accepted else None
+            if accepted is None:
+                raise ValueError("Only saved unperformed workouts can be moved. Proposals must be reviewed first.")
+            with session_factory.begin() as session:
+                change_accepted_workout(session, accepted.id, changes={'date': action.day}, expected_date=action.old_day)
+            navigate(action.day)
+            return "Workout rescheduled. Original date kept in history; targets and spacing are not automatically rebalanced."
         with session_factory.begin() as session:
             current = get_workout_request(session, request.id)
             if current is None or current.request_date != action.old_day:
@@ -81,7 +92,7 @@ def apply_calendar_action(action, view, session_factory):
 def render_calendar(view, session_factory, visible):
     payload = calendar(
         events=week_events(view, visible), options=calendar_options(view.week_start),
-        callbacks=["dateClick", "eventClick", "eventChange"],
+        callbacks=["eventClick"] if 'Draft' in visible else ["dateClick", "eventClick", "eventChange"],
         key=f"training_calendar_{view.week_start}_{st.session_state.training_calendar_revision}",
         custom_css=".fc-event { padding: 6px 4px; border-radius: 5px; cursor: pointer; } "
                    ".fc-event-title { white-space: normal; } .fc-daygrid-day { cursor: pointer; }",
@@ -91,6 +102,8 @@ def render_calendar(view, session_factory, visible):
             action = calendar_action(payload)
             if action is None:
                 return
+            if 'Draft' in visible and action.kind in {'add', 'move'}:
+                raise ValueError("Switch to Current week to change saved workouts.")
             notice = apply_calendar_action(action, view, session_factory)
         except Exception as error:
             # A new key replaces an optimistic drag with the committed DB events.
@@ -216,8 +229,6 @@ def render_details(view, session_factory):
             st.subheader("Workout" if editor["kind"] == "accepted" else "Proposed workout")
             st.write(item.name)
             st.caption(f"{item.scheduled_date} · {item.session_type} · {item.intensity}")
-            if editor["kind"] == "accepted":
-                render_accepted_editor(version, item, view.outcomes.get(item.id), session_factory)
             if item.planned_duration_min is not None:
                 st.write(f"Duration: {item.planned_duration_min:g} minutes")
             if item.workout and item.workout.get("distance_km") is not None:
@@ -231,9 +242,11 @@ def render_details(view, session_factory):
             if item.fallback:
                 st.caption(f"Fallback: {item.fallback}")
             if editor["kind"] == "accepted":
-                render_session_outcome_form(version, session_factory, view.outcomes, item)
+                render_accepted_editor(version, item, view.outcomes.get(item.id), session_factory)
+                with st.popover("Record or correct feedback"):
+                    render_session_outcome_form(version, session_factory, view.outcomes, item)
             else:
-                st.caption("Review and accept or discard the whole proposal below the calendar.")
+                st.caption("Accept, discard or request changes using the controls above the calendar.")
     if st.button("Close details"):
         open_editor()
         refresh()

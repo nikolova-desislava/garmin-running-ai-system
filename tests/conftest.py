@@ -56,3 +56,4 @@ def feedback_clock(monkeypatch):
     # this synthetic week's Generate button expires as the real date advances.
     monkeypatch.setattr("garmin_training.ui.plan_review.date", FixedDate)
     monkeypatch.setattr("garmin_training.ui.training.date", FixedDate)
+    monkeypatch.setattr("garmin_training.ui.feedback.date", FixedDate)

@@ -3,7 +3,7 @@ from datetime import date
 from sqlalchemy.orm import Session
 
 from garmin_training.training_profile import TrainingProfile, get_training_profile, save_training_profile
-from test_planning_ui import start_app, ui_engine, widget  # noqa: F401
+from test_planning_ui import start_setup_app as start_app, ui_engine, widget  # noqa: F401
 from test_training_workspace import snapshot
 
 

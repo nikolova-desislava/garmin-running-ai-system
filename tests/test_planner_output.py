@@ -398,7 +398,7 @@ def test_export_warning_keeps_draft_visible_and_retry_avoids_generation(ui_engin
     monkeypatch.setattr(planning, 'generate_training_plan', generate)
     monkeypatch.setattr(planning, 'retry_plan_exports', retry)
     app = start_app(select_accepted=False)
-    widget(app.button, 'Generate plan').click().run()
+    widget(app.button, 'Generate week proposal').click().run()
     assert not app.exception
     assert any('Draft saved. File export failed.' in item.value for item in app.warning)
     assert any('Proposed draft' in item.value for item in app.subheader)

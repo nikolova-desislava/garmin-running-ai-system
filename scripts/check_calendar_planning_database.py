@@ -30,7 +30,7 @@ def main():
                                  "tests/test_calendar_refinement.py", "tests/test_rest_recovery_migration.py",
                                  "tests/test_planner_output.py", "tests/test_scheduling_workflow.py",
                                  "tests/test_legacy_plan_compatibility.py",
-                                 "tests/test_training_profile.py"],
+                                 "tests/test_training_profile.py", "tests/test_training_cleanup.py"],
                                 env={**os.environ, "GARMIN_CALENDAR_TEST_DATABASE_URL":
                                      url.set(database=name).render_as_string(hide_password=False)}, check=False)
     finally:

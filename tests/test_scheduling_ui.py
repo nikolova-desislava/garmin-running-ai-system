@@ -27,7 +27,7 @@ def test_generate_revise_whole_draft_without_accepting(ui_engine, feedback_clock
     changed['sessions'] = [workout_on(5)]
     api = fake_api(monkeypatch, [json.dumps(sample_plan()), json.dumps(changed)])
     app = start_app(select_accepted=False)
-    widget(app.button, 'Generate plan').click().run()
+    widget(app.button, 'Generate week proposal').click().run()
     assert not app.exception and not app.error
     assert widget(app.button, 'Accept draft')
     widget(app.text_area, 'Changes to draft week').set_value('Move the run to Saturday')

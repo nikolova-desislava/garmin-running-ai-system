@@ -8,6 +8,7 @@ from playwright.sync_api import expect, sync_playwright
 
 
 def run():
+    expect.set_options(timeout=20000)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(slow_mo=150)
         try:
@@ -19,6 +20,14 @@ def run():
                     page.goto("http://127.0.0.1:8766")
                     expect(page.get_by_text("Synthetic browser test only", exact=True)).to_be_visible()
                     page.get_by_role("button", name="Reset synthetic test data", exact=True).click()
+                    page.get_by_role("button", name="Recovery check-in", exact=True).click()
+                    page.get_by_text("Low", exact=True).click()
+                    page.get_by_text("Poor sleep", exact=True).click()
+                    page.get_by_role("checkbox", name="Pain / injury concern", exact=True).check()
+                    page.get_by_role("button", name="Save recovery check-in", exact=True).click()
+                    expect(page.get_by_text("Recovery saved. It informs the next AI proposal; your current plan is unchanged.", exact=True)).to_be_visible()
+                    page.keyboard.press("Escape")
+                    page.get_by_role("tab", name="Training setup", exact=True).click()
                     page.get_by_text("Training profile and context", exact=True).click()
                     page.get_by_role("button", name="Edit training profile", exact=True).click()
                     expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
@@ -33,6 +42,7 @@ def run():
                     page.get_by_role("button", name="Save training profile", exact=True).click()
                     expect(page.get_by_text("Equipment: HYROX-equipped gym", exact=True)).to_be_visible()
                     page.reload()
+                    page.get_by_role("tab", name="Training setup", exact=True).click()
                     page.get_by_text("Training profile and context", exact=True).click()
                     expect(page.get_by_text("Equipment: HYROX-equipped gym", exact=True)).to_be_visible()
                     page.get_by_role("button", name="Edit training profile", exact=True).click()
@@ -44,8 +54,9 @@ def run():
                     expect(page.get_by_text("Average weekly running distance: not sure / not supplied.", exact=True)).to_be_visible()
                     page.get_by_role("button", name="Show saved planning context", exact=True).click()
                     expect(page.get_by_text("Imported activity history is not connected to this preview yet.", exact=True)).to_be_visible()
+                    expect(page.get_by_text("2026-09-24: self-reported recovery Low", exact=True)).to_be_visible()
                     expect(page.get_by_test_id("stException")).to_have_count(0)
-                    print(f"Profile save/reload/unknown/context passed: {zone}")
+                    print(f"Profile save/reload/unknown/context and simple recovery passed: {zone}", flush=True)
                 finally:
                     context.close()
         finally:

@@ -188,9 +188,9 @@ def test_migration_additive_matches_models_and_protects_populated_downgrade(data
     engine, config = database
     command.upgrade(config, "1b7c2d9e4f60")
     seed_existing_data(engine)
-    before = snapshot(engine)
+    before = profile_migration_snapshot(engine)
     command.upgrade(config, "head")
-    after = snapshot(engine)
+    after = profile_migration_snapshot(engine)
     assert {name: after[name] for name in before} == before
     with engine.connect() as connection:
         assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
@@ -206,7 +206,15 @@ def test_empty_migration_downgrade_preserves_existing_tables(database):
     engine, config = database
     command.upgrade(config, "head")
     seed_existing_data(engine)
-    before = snapshot(engine)
+    before = profile_migration_snapshot(engine)
     command.downgrade(config, "1b7c2d9e4f60")
     assert "training_profile" not in inspect(engine).get_table_names()
-    assert snapshot(engine) == {k: v for k, v in before.items() if k != "training_profile"}
+    assert profile_migration_snapshot(engine) == {k: v for k, v in before.items() if k != "training_profile"}
+
+
+def profile_migration_snapshot(engine):
+    # Compare every field that existed before the profile migration. The later
+    # recovery migration's added fields have their own preservation tests.
+    return {name: [{key: value for key, value in row._mapping.items()
+                   if name != 'recovery_checkins' or key not in {'feeling', 'reasons'}} for row in rows]
+            for name, rows in snapshot(engine).items()}

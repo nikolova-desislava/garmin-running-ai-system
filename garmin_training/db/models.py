@@ -289,6 +289,7 @@ class RecoveryCheckIn(TimestampMixin, Base):
         CheckConstraint("sleep_quality IS NULL OR sleep_quality BETWEEN 1 AND 5", name="ck_checkin_sleep"),
         CheckConstraint("motivation IS NULL OR motivation BETWEEN 1 AND 5", name="ck_checkin_motivation"),
         CheckConstraint("available_time_min IS NULL OR available_time_min >= 0", name="ck_checkin_time"),
+        CheckConstraint("feeling IS NULL OR feeling IN ('great', 'neutral', 'low')", name="ck_checkin_feeling"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -300,6 +301,8 @@ class RecoveryCheckIn(TimestampMixin, Base):
     pain_warning: Mapped[str | None] = mapped_column(Text, nullable=True)
     available_time_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    feeling: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    reasons: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
 
 class SessionOutcome(TimestampMixin, Base):

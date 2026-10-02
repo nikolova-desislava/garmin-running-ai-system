@@ -18,6 +18,9 @@ from garmin_training.db.models import (
 OUTCOME_STATUSES = {"completed", "modified", "skipped", "moved"}
 PERCEIVED_INTENSITIES = {"very_easy", "easy", "moderate", "hard", "variable"}
 WORKOUT_FEELINGS = {"strong": "Felt strong", "neutral": "Neutral", "weak": "Felt weak"}
+RECOVERY_FEELINGS = {"great": "Great", "neutral": "Neutral", "low": "Low"}
+RECOVERY_REASONS = {"poor_sleep": "Poor sleep", "low_energy": "Low energy", "soreness": "Soreness",
+                    "injury": "Pain / injury concern", "other": "Other"}
 WEAK_REASONS = {
     "sore_muscles": "Sore muscles",
     "pace_too_hard": "Pace felt too hard",
@@ -35,6 +38,10 @@ def get_session_outcome(session: Session, planned: PlannedSession) -> SessionOut
         seen.add(planned.id)
         if planned.outcome is not None:
             return planned.outcome
+        # A new attempt after an explicit reschedule has its own outcome. Never
+        # turn the original skipped/moved attempt into a later completion.
+        if str(planned.supersedes_session_id) in planned.plan_version.planner_metadata.get('rescheduled_session_ids', []):
+            return None
         planned = session.get(PlannedSession, planned.supersedes_session_id) if planned.supersedes_session_id else None
     return None
 
@@ -113,17 +120,17 @@ def record_session_outcome(
     if status == "moved":
         if moved_to_date is None:
             raise ValueError("Moving a session requires a destination date")
-        if planned_session.is_fixed:
-            raise ValueError("A fixed session cannot be moved")
         if outcome is not None and outcome.status in {"completed", "modified"}:
             raise ValueError("A performed session cannot be moved")
-    if status in {"skipped", "moved"}:
+        from garmin_training.manual_planning import change_accepted_workout
+        change_accepted_workout(session, planned_session.id, changes={"date": moved_to_date},
+                                as_of=date.today(), move_reason=change_reason, move_note=notes)
+        return get_session_outcome(session, planned_session)
+    if status == "skipped":
         actual_date = actual_duration_min = perceived_intensity = perceived_exertion = None
         feeling, weak_reasons = None, []
     else:
         actual_date = actual_date or planned_session.scheduled_date
-    if status == "moved":
-        replacement_description = f"Rescheduled to {moved_to_date.isoformat()}. {replacement_description or ''}".strip()
     if outcome is None:
         outcome = SessionOutcome(planned_session=planned_session, status=status)
     outcome.status = status
@@ -142,27 +149,18 @@ def record_session_outcome(
     outcome.notes = notes.strip() if notes and notes.strip() else None
     session.add(outcome)
     session.flush()
-    if status == "moved":
-        _move_session_schedule(session, planned_session, moved_to_date)
     return outcome
-
-
-def _move_session_schedule(session: Session, planned: PlannedSession, destination: date) -> None:
-    """Apply an explicitly approved manual move as a new immutable version."""
-    from garmin_training.manual_planning import change_accepted_workout
-
-    if destination == planned.scheduled_date:
-        raise ValueError("Choose a different date for the move")
-    change_accepted_workout(session, planned.id, changes={"date": destination}, as_of=date.today())
 
 
 def create_recovery_checkin(
     session: Session,
     *,
-    energy: int,
-    leg_freshness: int,
-    sleep_quality: int,
-    motivation: int,
+    energy: int | None = None,
+    leg_freshness: int | None = None,
+    sleep_quality: int | None = None,
+    motivation: int | None = None,
+    feeling: str | None = None,
+    reasons: list[str] | None = None,
     checked_in_at: datetime | None = None,
     pain_warning: str | None = None,
     available_time_min: int | None = None,
@@ -176,8 +174,20 @@ def create_recovery_checkin(
         "sleep_quality": sleep_quality,
         "motivation": motivation,
     }
+    if feeling is not None and feeling not in RECOVERY_FEELINGS:
+        raise ValueError("Unknown recovery feeling")
+    if reasons is not None and (not isinstance(reasons, list) or any(
+            not isinstance(reason, str) or reason not in RECOVERY_REASONS for reason in reasons)):
+        raise ValueError("Unknown recovery reason")
+    reasons = list(dict.fromkeys(reasons or []))
+    if feeling is None and reasons:
+        raise ValueError("Recovery reasons require a feeling")
+    if feeling is None and not any(value is not None for value in ratings.values()):
+        raise ValueError("Choose a recovery feeling")
+    if feeling != 'low' and any(reason != 'injury' for reason in reasons):
+        raise ValueError("These reasons require a low recovery feeling")
     for name, value in ratings.items():
-        if not 1 <= value <= 5:
+        if value is not None and (isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 5):
             raise ValueError(f"{name} must be between 1 and 5")
     if available_time_min is not None and available_time_min < 0:
         raise ValueError("Available time cannot be negative")
@@ -188,6 +198,8 @@ def create_recovery_checkin(
         leg_freshness=leg_freshness,
         sleep_quality=sleep_quality,
         motivation=motivation,
+        feeling=feeling,
+        reasons=reasons if feeling is not None else None,
         pain_warning=pain_warning.strip() if pain_warning and pain_warning.strip() else None,
         available_time_min=available_time_min,
         notes=notes.strip() if notes and notes.strip() else None,
@@ -301,11 +313,15 @@ def format_recent_feedback_context(session: Session, *, days: int = 14, as_of: d
     if not checkins:
         lines.append("- No recorded check-ins in this period.")
     for checkin in checkins:
-        lines.append(
-            f"- {checkin.checked_in_at.date().isoformat()}: energy {checkin.energy}/5, "
-            f"legs {checkin.leg_freshness}/5, sleep {checkin.sleep_quality}/5, "
-            f"motivation {checkin.motivation}/5"
-        )
+        if checkin.feeling:
+            lines.append(f"- {checkin.checked_in_at.date().isoformat()}: self-reported recovery {RECOVERY_FEELINGS[checkin.feeling]}")
+            if checkin.reasons:
+                lines.append("  - user-reported reasons: " + ", ".join(RECOVERY_REASONS[r] for r in checkin.reasons))
+        if any(getattr(checkin, key) is not None for key in ('energy', 'leg_freshness', 'sleep_quality', 'motivation')):
+            ratings = ', '.join(f'{label} {getattr(checkin, key)}/5' for key, label in (
+                ('energy', 'energy'), ('leg_freshness', 'legs'), ('sleep_quality', 'sleep'), ('motivation', 'motivation'))
+                if getattr(checkin, key) is not None)
+            lines.append(f"- {checkin.checked_in_at.date().isoformat()}: {ratings}")
         if checkin.pain_warning:
             lines.append(f"  - user-reported warning: {checkin.pain_warning}")
         if checkin.available_time_min is not None:

@@ -4,7 +4,7 @@ Run with Streamlit for scripts/check_training_workspace.py. Never opens .env or
 the application database, never writes personal notes, and rejects LLM calls.
 """
 
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 import runpy
 import sys
@@ -78,8 +78,8 @@ st.sidebar.checkbox("Simulate failed request move", key="synthetic_fail_move")
 # can overlap rerun threads; temporary patch contexts can otherwise restore the
 # real database factory while another rerun is rendering.
 from garmin_training import agent, db, manual_planning, planning, reports, weekly_inputs
-from garmin_training import calendar_completion
-from garmin_training.ui import accepted_editor, calendar_editor
+from garmin_training import calendar_completion, planning_inputs, training_feedback
+from garmin_training.ui import accepted_editor, calendar_editor, feedback, training, plan_review
 
 db.create_db_engine = lambda: engine
 reports.OUTPUT = directory / "no_report.md"
@@ -101,5 +101,22 @@ class CompletionDate(date):
 
 calendar_completion.date = CompletionDate
 calendar_editor.date = CompletionDate
+accepted_editor.date = CompletionDate
+manual_planning.date = CompletionDate
+feedback.date = CompletionDate
+training.date = CompletionDate
+plan_review.date = CompletionDate
+planning_inputs.date = CompletionDate
+training_feedback.date = CompletionDate
+
+
+class FeedbackDateTime(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        value = datetime(2026, 9, 24, 12, tzinfo=timezone.utc)
+        return value.astimezone(tz) if tz else value.replace(tzinfo=None)
+
+
+training_feedback.datetime = FeedbackDateTime
 runpy.run_path(str(ROOT / "streamlit_app.py"), run_name="__main__")
 st.sidebar.caption(f"Test ready: fail_move={st.session_state.get('synthetic_fail_move', False)}")

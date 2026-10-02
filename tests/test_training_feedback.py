@@ -152,7 +152,7 @@ def test_skipped_session_has_no_performance_metrics():
         assert outcome.feeling is None and outcome.weak_reasons == []
 
 
-def test_move_creates_accepted_schedule_version_and_reuses_outcome(feedback_clock):
+def test_move_creates_accepted_schedule_version_and_preserves_original_outcome(feedback_clock):
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     with Session(engine) as session:
@@ -172,8 +172,9 @@ def test_move_creates_accepted_schedule_version_and_reuses_outcome(feedback_cloc
         assert outcome.feeling is None and outcome.weak_reasons == []
         assert get_today_sessions(session, on_date=date(2026, 9, 21)) == []
         result = record_session_outcome(session, current.sessions[0].id, status="completed")
-        assert result.id == outcome.id and result.actual_date == date(2026, 9, 22)
-        assert session.scalar(select(func.count()).select_from(SessionOutcome)) == 1
+        assert result.id != outcome.id and result.actual_date == date(2026, 9, 22)
+        assert outcome.status == 'moved'
+        assert session.scalar(select(func.count()).select_from(SessionOutcome)) == 2
 
 
 def test_recent_feedback_excludes_future_and_stale_records(feedback_clock):

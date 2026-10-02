@@ -46,9 +46,10 @@ def widget(elements, label):
     return next(item for item in elements if item.label == label)
 
 
-def start_app(*, select_accepted=True):
+def start_app(*, select_accepted=True, section='Training'):
     app = AppTest.from_file(APP_PATH, default_timeout=20)
     app.session_state["training_week"] = date(2026, 9, 21)
+    app.session_state["workspace_section"] = section
     app.run()
     assert not app.exception
     if select_accepted:
@@ -58,6 +59,10 @@ def start_app(*, select_accepted=True):
             identity = current.sessions[0].id
         click_card(app, identity)
     return app
+
+
+def start_setup_app(*, select_accepted=False):
+    return start_app(select_accepted=select_accepted, section='Training setup')
 
 
 def click_card(app, identity):
@@ -81,7 +86,8 @@ def test_accepted_plan_renders_after_database_session_closes(ui_engine):
     assert widget(app.segmented_control, "How did it feel?").value is None
     assert not any(item.label == "Actual duration (minutes)" for item in app.number_input)
     assert not any(item.label in {"Perceived exertion (RPE)", "Perceived intensity"} for item in app.selectbox)
-    assert not widget(app.expander, "Recovery check-in (optional)").proto.expanded
+    assert widget(app.segmented_control, "Recovery").value is None
+    assert not app.slider
     assert not app.pills
     # Selecting a feeling alone must not save feedback or create a revision.
     widget(app.segmented_control, "How did it feel?").set_value("neutral").run()
@@ -171,7 +177,7 @@ def test_changed_and_skipped_show_only_relevant_questions(ui_engine):
 def test_separate_move_action_keeps_version_history(ui_engine, feedback_clock):
     app = start_app()
     widget(app.date_input, "Move to date").set_value(date(2026, 9, 22))
-    widget(app.button, "Move workout and accept schedule").click().run()
+    widget(app.button, "Move workout").click().run()
     assert not app.exception
     with Session(ui_engine) as session:
         versions = session.scalars(select(PlanVersion).order_by(PlanVersion.version_number)).all()
@@ -187,10 +193,10 @@ def test_separate_move_action_keeps_version_history(ui_engine, feedback_clock):
     widget(app.button, "Save feedback").click().run()
     assert not app.exception
     with Session(ui_engine) as session:
-        outcome = session.scalar(select(SessionOutcome))
+        outcome = session.scalar(select(SessionOutcome).where(SessionOutcome.status == 'completed'))
         assert outcome.status == "completed" and outcome.feeling == "strong"
         assert outcome.actual_date == date(2026, 9, 22)
-        assert session.scalar(select(func.count()).select_from(SessionOutcome)) == 1
+        assert session.scalar(select(func.count()).select_from(SessionOutcome)) == 2
 
 
 def test_weekly_target_editor_saves_reloads_and_switches_weeks(ui_engine):
@@ -255,7 +261,7 @@ def test_calendar_request_editor_saves_and_validator_reads_the_week(ui_engine):
 
 
 def test_goal_editor_adds_unknown_focus_goal_without_plan_side_effects(ui_engine):
-    app = start_app(select_accepted=False)
+    app = start_setup_app()
     widget(app.text_input, "Goal title").input("Explore a future sport")
     widget(app.text_input, "Focus key").input("future.sport_outcome")
     widget(app.button, "Add goal").click().run()

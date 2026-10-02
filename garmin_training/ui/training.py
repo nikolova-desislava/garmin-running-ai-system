@@ -10,9 +10,7 @@ from garmin_training import db
 from garmin_training.training_workspace import load_training_week
 from garmin_training.ui.calendar_editor import render_calendar, render_details
 from garmin_training.ui.feedback import render_recovery_checkin_form
-from garmin_training.ui.goals import render_goals
-from garmin_training.ui.training_profile import render_training_profile
-from garmin_training.ui.plan_review import render_notes, render_plan_review
+from garmin_training.ui.plan_review import render_plan_toolbar, render_plan_review
 from garmin_training.ui.state import initialize, navigate, refresh
 from garmin_training.weekly_targets import TARGET_LABELS, WeeklyTargets, save_weekly_targets
 from garmin_training.weekly_validation import LABELS, describe_conflict
@@ -24,7 +22,7 @@ def render_navigation():
     previous.button("Previous week", on_click=navigate, args=(week - timedelta(days=7),))
     key = f"training_week_picker_{week}"
     picker.date_input("Week", value=week, format="YYYY-MM-DD", key=key,
-                      on_change=lambda: navigate(st.session_state[key]))
+                      on_change=lambda: navigate(st.session_state.get(key, week)))
     today.button("Today", on_click=navigate, args=(date.today(),))
     following.button("Next week", on_click=navigate, args=(week + timedelta(days=7),))
     st.subheader(f"{week:%d %b} – {week + timedelta(days=6):%d %b %Y}")
@@ -63,17 +61,12 @@ def render_targets(view, session_factory):
 
 
 def render_validation(result):
-    parts = []
-    for kind, progress in result.progress.items():
-        label = LABELS[kind]
-        target = "Auto" if progress.target is None else progress.target
-        parts.append(f"{label}: {progress.accounted_days}/{target}")
-    st.write(" · ".join(parts))
     if result.feasible:
-        st.caption("The saved requests and targets fit the available dates under the current counting rules.")
+        st.caption("Saved commitments and weekly targets fit the available dates.")
     else:
-        st.warning(f"{len(result.conflicts)} issue(s) to review in this week.")
-    with st.expander("Weekly progress and conflicts", expanded=not result.feasible):
+        for conflict in result.conflicts:
+            st.warning(describe_conflict(conflict))
+    with st.popover("Week diagnostics"):
         st.caption("Counts combine fixed workout dates and completed dates. Workouts without recorded completion are not counted as performed. New capacity starts today.")
         rows = []
         for kind, p in result.progress.items():
@@ -84,8 +77,6 @@ def render_validation(result):
                          "Remaining": "Undecided" if p.remaining_days is None else str(p.remaining_days),
                          "Feasible range": "Resolve conflicts first" if p.feasible_min is None else f"{p.feasible_min}–{p.feasible_max}"})
         st.dataframe(rows, hide_index=True, width="stretch")
-        for conflict in result.conflicts:
-            st.warning(describe_conflict(conflict))
         if any(p.target is None for p in result.progress.values()):
             st.caption("Auto ranges describe what can fit; they do not choose a training target.")
 
@@ -117,22 +108,17 @@ def render_training():
                          f'{choices[identity].training_plan.start_date} to {choices[identity].training_plan.end_date}'
                          f' · v{choices[identity].version_number}'))
         st.caption('Older rolling plans may overlap a calendar week. Select the saved plan to inspect or reset.')
-    render_goals(session_factory)
-    render_training_profile(session_factory, view.week_start)
     render_targets(view, session_factory)
-    render_notes()
-    if st.session_state.pop("training_open_draft", False):
-        st.session_state.training_show_draft = True
-    visible = ["Requested", "Accepted"]
-    if st.checkbox("Preview AI proposal", value=view.draft is not None, key="training_show_draft"):
-        visible.append("Draft")
-    st.caption("Add workouts by clicking a date. Your changes save immediately; only AI proposals need acceptance.")
+    render_validation(view.validation)
+    show_draft = render_plan_toolbar(view, session_factory)
+    visible = ["Requested", "Draft" if show_draft else "Accepted"]
+    st.caption("Reviewing a proposal: switch to Current week to edit saved workouts." if show_draft else
+               "Click a date to add a workout. Drag an unperformed workout to reschedule it within its plan. Manual changes save immediately; AI proposals need acceptance.")
     grid, details = st.columns([3, 1.4])
     with grid:
         render_calendar(view, session_factory, visible)
     with details:
         render_details(view, session_factory)
-    render_validation(view.validation)
-    with st.expander("Recovery check-in (optional)"):
+    with st.popover("Recovery check-in"):
         render_recovery_checkin_form(session_factory)
-    render_plan_review(view, session_factory)
+    render_plan_review(view, session_factory, show_draft=show_draft)

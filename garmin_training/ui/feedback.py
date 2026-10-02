@@ -1,3 +1,4 @@
+from datetime import date
 import streamlit as st
 from garmin_training.training_feedback import (
     WEAK_REASONS, WORKOUT_FEELINGS, create_recovery_checkin, record_session_outcome,
@@ -76,65 +77,54 @@ def render_session_outcome_form(current, session_factory, outcomes, planned_sess
             st.session_state["training_notice"] = "Feedback saved. Your plan has not changed."
             st.session_state["training_calendar_revision"] += 1
             st.rerun()
-    st.caption("Save feedback here; use Revise accepted plan separately when you want a proposal.")
+    st.caption("Feedback is saved without changing the schedule. Request an AI revision separately if needed.")
 
-    with st.expander("Move workout"):
-        if planned_session.is_fixed:
-            st.caption("Use Edit workout above to change a fixed upcoming workout's date.")
-        elif existing and existing.status in {"completed", "modified"}:
-            st.caption("A completed or changed workout cannot be moved.")
-        else:
-            st.caption("Creates and accepts a new schedule version, replacing pending drafts. Review recovery spacing yourself; no LLM is called.")
-            with st.form(f"move_workout_{planned_session.id}"):
-                moved_to_date = st.date_input(
-                    "Move to date", value=planned_session.scheduled_date,
-                    min_value=current.training_plan.start_date, max_value=current.training_plan.end_date,
-                )
-                move_reason = st.text_input("Reason for moving (optional)")
-                move_submitted = st.form_submit_button("Move workout and accept schedule")
-            if move_submitted:
-                try:
-                    with session_factory.begin() as session:
-                        record_session_outcome(
-                            session, planned_session.id, status="moved",
-                            moved_to_date=moved_to_date, change_reason=move_reason,
-                            notes=existing.notes if existing else None,
-                        )
-                except Exception as error:
-                    st.error(f"Could not move workout: {error}")
-                else:
-                    st.session_state.pop("draft_version_id", None)
-                    st.session_state["training_notice"] = "Workout moved and schedule accepted."
-                    st.session_state["training_editor"] = None
-                    st.session_state["training_calendar_revision"] += 1
-                    st.rerun()
+
+def render_move_workout(current, planned_session, outcome, session_factory):
+    if outcome and outcome.status in {'completed', 'modified'}:
+        return
+    with st.popover("Move workout"):
+        if current.training_plan.end_date < date.today():
+            st.caption("This saved plan has ended. Transfers to another week's plan are not supported yet.")
+            return
+        st.caption("Saves a new schedule version and replaces pending drafts. Original dates stay in history. No AI or automatic load rebalancing.")
+        with st.form(f"move_workout_{planned_session.id}"):
+            moved_to_date = st.date_input("Move to date", value=max(planned_session.scheduled_date, date.today()),
+                min_value=max(current.training_plan.start_date, date.today()), max_value=current.training_plan.end_date)
+            reason = st.text_input("Reason for moving (optional)")
+            submitted = st.form_submit_button("Move workout")
+        if submitted:
+            try:
+                from garmin_training.manual_planning import change_accepted_workout
+                with session_factory.begin() as session:
+                    change_accepted_workout(session, planned_session.id, changes={'date': moved_to_date}, move_reason=reason)
+            except Exception as error:
+                st.error(f"Could not move workout: {error}")
+            else:
+                from garmin_training.ui.state import open_editor, refresh
+                open_editor()
+                refresh("Workout rescheduled. Original date kept in history.")
+
 
 def render_recovery_checkin_form(session_factory) -> None:
-    st.markdown("#### Recovery check-in")
-    with st.form("recovery_checkin"):
-        energy = st.slider("Energy", 1, 5, 3)
-        leg_freshness = st.slider("Leg freshness", 1, 5, 3)
-        sleep_quality = st.slider("Sleep quality", 1, 5, 3)
-        motivation = st.slider("Motivation", 1, 5, 3)
-        available_time = st.number_input("Available training time (minutes)", min_value=0, value=60)
-        pain_warning = st.text_input("Pain or warning note")
-        notes = st.text_area("Recovery notes")
-        submitted = st.form_submit_button("Save recovery check-in")
-
-    if submitted:
+    from garmin_training.training_feedback import RECOVERY_FEELINGS, RECOVERY_REASONS
+    st.markdown("#### How are you feeling today?")
+    feeling = st.segmented_control("Recovery", list(RECOVERY_FEELINGS), format_func=RECOVERY_FEELINGS.get,
+                                   default=None, key="recovery_feeling")
+    reasons = []
+    if feeling == 'low':
+        reasons = st.pills("Why low? (optional)", [r for r in RECOVERY_REASONS if r != 'injury'],
+                           format_func=RECOVERY_REASONS.get, selection_mode="multi", key="recovery_reasons") or []
+    concern = st.checkbox("Pain / injury concern", key="recovery_concern")
+    if concern:
+        reasons.append('injury')
+    notes = st.text_area("Recovery note (optional)", key="recovery_note")
+    if st.button("Save recovery check-in", disabled=feeling is None):
         try:
             with session_factory.begin() as session:
-                create_recovery_checkin(
-                    session,
-                    energy=energy,
-                    leg_freshness=leg_freshness,
-                    sleep_quality=sleep_quality,
-                    motivation=motivation,
-                    pain_warning=pain_warning,
-                    available_time_min=int(available_time),
-                    notes=notes,
-                )
+                create_recovery_checkin(session, feeling=feeling, reasons=reasons, notes=notes)
         except Exception as error:
             st.error(f"Could not save recovery check-in: {error}")
         else:
-            st.success("Recovery check-in saved.")
+            st.success("Recovery saved. It informs the next AI proposal; your current plan is unchanged.")
+    st.caption("Optional, self-reported context for planning—not a measured readiness score.")

@@ -42,7 +42,7 @@ def test_goal_migration_preserves_existing_plan_and_feedback_rows(tmp_path, monk
     engine = create_engine(database_url)
     seed_existing_data(engine)
     before = snapshot(engine)
-    command.upgrade(config, "head")
+    command.upgrade(config, "1b7c2d9e4f60")  # Isolate this additive goal migration.
     after = snapshot(engine)
     assert {name: after[name] for name in before} == before
     engine.dispose()

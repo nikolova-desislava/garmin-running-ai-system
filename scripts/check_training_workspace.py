@@ -17,6 +17,7 @@ OUTPUT = Path("artifacts/training_workspace")
 
 def run():
     OUTPUT.mkdir(parents=True, exist_ok=True)
+    expect.set_options(timeout=20000)
     with sync_playwright() as playwright:
         # Streamlit replaces forms/components during reruns. Pace interactions
         # like a user, alongside assertions that wait for the resulting state.
@@ -30,7 +31,7 @@ def run():
             try:
                 page.goto("http://127.0.0.1:8766")
                 page.get_by_role("button", name="Reset synthetic test data", exact=True).click()
-                expect(page.get_by_role("tab")).to_have_count(3)
+                expect(page.get_by_role("tab")).to_have_count(4)
                 expect(grid(page).locator(".fc-daygrid-day")).to_have_count(7)
                 expect(grid(page).locator('.fc-daygrid-day[data-date="2026-09-24"] .fc-event')).to_have_count(2)
                 # Add by date, switch activity without submitting, save null details.
@@ -39,8 +40,10 @@ def run():
                 page.get_by_role("option", name="Strength", exact=True).click()
                 expect(page.get_by_role("spinbutton", name="Duration in minutes (optional)")).to_be_visible()
                 expect(page.get_by_role("spinbutton", name="Distance in km (optional)")).to_have_count(0)
+                expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
                 page.get_by_role("combobox", name="Workout style (optional)", exact=True).click()
-                page.get_by_role("option", name="Upper Body", exact=True).click()
+                page.get_by_role("combobox", name="Workout style (optional)", exact=True).press("ArrowDown")
+                page.get_by_role("combobox", name="Workout style (optional)", exact=True).press("Enter")
                 page.get_by_role("button", name="Save workout", exact=True).click()
                 title = "Upper Body Strength"
                 expect(grid(page).get_by_text(title, exact=True)).to_be_visible()
@@ -65,7 +68,7 @@ def run():
                 expect(grid(page).locator(".fc-event")).to_have_count(0)
                 page.get_by_role("button", name="Previous week", exact=True).click()
                 expect(grid(page).get_by_text(run_title, exact=True)).to_be_visible()
-                for tab in ("Insights", "Assistant"):
+                for tab in ("Training setup", "Insights", "Assistant"):
                     expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
                     page.get_by_role("tab", name=tab, exact=True).click()
                     expect(page.get_by_role("tab", name=tab, exact=True)).to_have_attribute("aria-selected", "true")
@@ -79,8 +82,15 @@ def run():
                 page.reload()
                 expect(grid(page).get_by_text(run_title, exact=True)).to_be_visible()
                 # Accepted card opens feedback; no new outcome is saved by clicking.
+                # Monday has passed. Reschedule by dragging; preserve the old version.
+                drag(page, "Easy run", "2026-09-25")
+                expect(page.get_by_text("Workout rescheduled. Original date kept in history; targets and spacing are not automatically rebalanced.", exact=True)).to_be_visible()
+                expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
+                expect(grid(page).locator('.fc-daygrid-day[data-date="2026-09-25"]').get_by_text("Easy run", exact=True)).to_be_visible()
                 grid(page).get_by_text("Easy run", exact=True).click()
+                page.get_by_role("button", name="Record or correct feedback", exact=True).click()
                 expect(page.get_by_role("button", name="Save feedback", exact=True)).to_be_visible()
+                page.keyboard.press("Escape")
                 expect(grid(page).locator(".fc-daygrid-day")).to_have_count(7)
                 page.screenshot(path=str(OUTPUT / f"{zone.replace('/', '_')}.png"), full_page=True)
                 page.get_by_text("Edit workout", exact=True).click()
@@ -94,7 +104,7 @@ def run():
                 expect(page.locator("p:visible").filter(has_text="Total distance: 4 km")).to_be_visible()
                 page.get_by_role("button", name="Delete workout", exact=True).click()
                 expect(grid(page).get_by_text("Short run", exact=True)).to_have_count(0)
-                expect(page.get_by_role("heading", name="Current plan · v3", exact=True)).to_be_visible()
+                expect(page.get_by_role("heading", name="Current plan · v4", exact=True)).to_be_visible()
                 grid(page).get_by_text(run_title, exact=True).click()
                 page.get_by_role("button", name="Close details", exact=True).click()
                 expect(page.get_by_role("heading", name="Workout details", exact=True)).to_be_visible()

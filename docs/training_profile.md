@@ -1,6 +1,6 @@
 # Saved training profile — first implementation slice
 
-Open **Training → Training profile and context → Edit training profile**.
+Open **Training setup → Training profile and context → Edit training profile**.
 Saving setup does not call an LLM, change workouts/targets, or apply recurring
 templates to the calendar. This profile is **not yet consumed by AI proposals**;
 the interface states that boundary explicitly.

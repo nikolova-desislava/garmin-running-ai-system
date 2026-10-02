@@ -19,7 +19,6 @@ from garmin_training.plan_rendering import render_plan_markdown
 
 
 CONTEXT_PATHS = [
-    Path("knowledge/current_week/weekly_inputs.md"),
     Path("knowledge/personal_profile/preferences.md"),
     Path("knowledge/personal_profile/constraints.md"),
     Path("knowledge/personal_profile/exercise_preferences.yaml"),
