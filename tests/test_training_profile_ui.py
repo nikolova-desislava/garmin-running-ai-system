@@ -102,3 +102,87 @@ def test_remove_recurring_template_does_not_remove_calendar_records(ui_engine):
     with Session(ui_engine) as session:
         assert get_training_profile(session).profile.commitments == ()
     assert snapshot(ui_engine)["calendar_workout_requests"] == before["calendar_workout_requests"]
+
+
+def test_running_baseline_and_legacy_review_save_reload_clear(ui_engine, monkeypatch, tmp_path):
+    legacy = tmp_path / 'legacy.md'
+    legacy.write_text('Synthetic treadmill preference to preserve.')
+    monkeypatch.setattr('garmin_training.planning_profile.LEGACY_PROFILE_PATHS', (legacy,))
+    app = start_app(select_accepted=False)
+    widget(app.button, 'Edit training profile').click().run()
+    assert any('Synthetic treadmill preference' in block.value for block in app.code)
+    assert not widget(app.checkbox, 'Use saved profile only — I have preserved the relevant legacy preferences').value
+    widget(app.number_input, 'Usual recent runs per week (optional)').set_value(3)
+    widget(app.number_input, 'Longest recent run in km (optional)').set_value(8.0)
+    widget(app.selectbox, 'Current performance benchmark (optional)').set_value('5k')
+    widget(app.text_input, 'Benchmark finish time (MM:SS or HH:MM:SS)').set_value('25:30')
+    widget(app.selectbox, 'Benchmark source').set_value('estimate')
+    widget(app.text_area, 'Additional preferences and constraints (optional)').set_value('Preserved synthetic treadmill preference.')
+    widget(app.checkbox, 'Use saved profile only — I have preserved the relevant legacy preferences').check()
+    widget(app.button, 'Save training profile').click().run()
+    assert not app.error and not app.exception
+    with Session(ui_engine) as session:
+        profile = get_training_profile(session).profile
+        assert profile.recent_run_frequency.runs_per_week == 3
+        assert profile.longest_run.distance_km == 8
+        assert profile.running_benchmark.elapsed_seconds == 1530
+        assert profile.running_benchmark.kind == 'estimate'
+        assert profile.legacy_preferences_reviewed
+    app = start_app(select_accepted=False)
+    widget(app.button, 'Show saved planning context').click().run()
+    assert not app.error and not app.exception
+    widget(app.button, 'Edit training profile').click().run()
+    assert widget(app.text_input, 'Benchmark finish time (MM:SS or HH:MM:SS)').value == '0:25:30'
+    widget(app.checkbox, 'Clear saved running frequency').check()
+    widget(app.checkbox, 'Clear saved longest run').check()
+    widget(app.checkbox, 'Clear saved performance benchmark').check()
+    widget(app.button, 'Save training profile').click().run()
+    assert not app.error and not app.exception
+    with Session(ui_engine) as session:
+        profile = get_training_profile(session).profile
+        assert profile.running_benchmark is profile.longest_run is profile.recent_run_frequency is None
+        assert profile.additional_preferences == 'Preserved synthetic treadmill preference.'
+
+
+def test_bad_benchmark_does_not_save_profile(ui_engine):
+    app = start_app(select_accepted=False)
+    widget(app.button, 'Edit training profile').click().run()
+    widget(app.selectbox, 'Current performance benchmark (optional)').set_value('10k')
+    widget(app.text_input, 'Benchmark finish time (MM:SS or HH:MM:SS)').set_value('40:99')
+    widget(app.button, 'Save training profile').click().run()
+    assert not app.exception
+    assert any('below 60' in error.value for error in app.error)
+    with Session(ui_engine) as session:
+        assert get_training_profile(session) is None
+
+
+def test_recurring_profile_save_shows_class_and_delete_skips_occurrence(ui_engine, monkeypatch, feedback_clock):
+    from garmin_training import planning_inputs
+    from garmin_training.calendar_request_service import list_workout_requests
+    from garmin_training.training_workspace import load_training_week
+    from garmin_training.ui.calendar_editor import week_events
+    from test_planning_ui import start_app as start_training
+    monkeypatch.setattr('garmin_training.ui.training_profile.date', planning_inputs.date)
+    app = start_app(select_accepted=False)
+    widget(app.button, 'Edit training profile').click().run()
+    widget(app.text_input, 'Commitment name').set_value('Friday class')
+    widget(app.selectbox, 'Every').set_value(4)
+    widget(app.number_input, 'Duration in minutes (dance, strength or other only)').set_value(60.0)
+    widget(app.button, 'Save training profile').click().run()
+    assert not app.error and not app.exception
+    with Session(ui_engine) as session:
+        requests = list_workout_requests(session, date(2026, 9, 21))
+        request = next(r for r in requests if r.workout.activity_type == 'dance')
+        assert request.request_date == date(2026, 9, 25)
+        view = load_training_week(session, date(2026, 9, 21), as_of=date(2026, 9, 21))
+        assert any('Friday class' in event['title'] for event in week_events(view, ['Requested']))
+    app = start_training(select_accepted=False)
+    app.session_state['training_editor'] = {'kind': 'request', 'id': str(request.id),
+                                            'snapshot': request.model_dump(mode='json')}
+    app.run()
+    widget(app.button, 'Delete workout').click().run()
+    assert not app.error and not app.exception
+    app = start_training(select_accepted=False)
+    assert not app.error and not app.exception
+    with Session(ui_engine) as session:
+        assert not list_workout_requests(session, date(2026, 9, 21))

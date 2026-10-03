@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from garmin_training import db
 from garmin_training.training_workspace import load_training_week
+from garmin_training.recurring_calendar import sync_recurring_week
 from garmin_training.ui.calendar_editor import render_calendar, render_details
 from garmin_training.ui.feedback import render_recovery_checkin_form
 from garmin_training.ui.plan_review import render_plan_toolbar, render_plan_review
@@ -93,12 +94,16 @@ def render_training():
         session_factory = db.create_session_factory(db.create_db_engine())
         selection_key = f'training_accepted_plan_{st.session_state.training_week}'
         selected = st.session_state.get(selection_key)
+        with session_factory.begin() as session:
+            notices = sync_recurring_week(session, st.session_state.training_week, as_of=date.today())
         with session_factory() as session:
             view = load_training_week(session, st.session_state.training_week, as_of=date.today(),
                                       accepted_plan_id=UUID(selected) if selected else None)
     except Exception as error:
         st.error(f"Could not load training: {error}")
         return
+    for notice in notices:
+        st.info(notice)
     if len(view.accepted_choices) > 1:
         choices = {str(v.training_plan_id): v for v in view.accepted_choices}
         if selected not in choices:

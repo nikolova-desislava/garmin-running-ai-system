@@ -49,6 +49,61 @@ class Familiarity(ProfileContract):
     plyometrics: Experience | None = None
 
 
+class RecentRunFrequency(ProfileContract):
+    runs_per_week: Annotated[int, Field(strict=True, ge=0, le=7)]
+    period_end: date
+    source: Literal["self_reported"] = "self_reported"
+
+    @field_validator("period_end", mode="before")
+    @classmethod
+    def date_only(cls, value):
+        return CalendarWorkoutRequest.require_calendar_date(value)
+
+
+class LongestRunReport(ProfileContract):
+    distance_km: Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
+    performed_on: date
+    source: Literal["self_reported"] = "self_reported"
+
+    @field_validator("performed_on", mode="before")
+    @classmethod
+    def date_only(cls, value):
+        return CalendarWorkoutRequest.require_calendar_date(value)
+
+
+class RunningBenchmark(ProfileContract):
+    distance: Literal["5k", "10k", "half_marathon", "marathon"]
+    elapsed_seconds: Annotated[int, Field(strict=True, gt=0)]
+    kind: Literal["actual", "estimate"]
+    as_of: date
+    source: Literal["self_reported"] = "self_reported"
+
+    @field_validator("as_of", mode="before")
+    @classmethod
+    def date_only(cls, value):
+        return CalendarWorkoutRequest.require_calendar_date(value)
+
+
+def parse_finish_time(value: str) -> int:
+    """Explicit MM:SS or HH:MM:SS, stored as elapsed seconds."""
+    parts = value.strip().split(":")
+    if len(parts) not in (2, 3) or any(not p.isascii() or not p.isdigit() for p in parts):
+        raise ValueError("Finish time must use MM:SS or HH:MM:SS")
+    values = [int(p) for p in parts]
+    if any(v >= 60 for v in values[1:]):
+        raise ValueError("Finish time seconds (and minutes in HH:MM:SS) must be below 60")
+    seconds = sum(v * 60 ** i for i, v in enumerate(reversed(values)))
+    if seconds <= 0:
+        raise ValueError("Finish time must be positive")
+    return seconds
+
+
+def format_finish_time(seconds: int) -> str:
+    hours, remainder = divmod(seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    return f"{hours}:{minutes:02d}:{seconds:02d}"
+
+
 class RecurringCommitment(ProfileContract):
     """A fixed weekly template, NOT a dated request or a performed workout."""
 
@@ -93,6 +148,11 @@ class Limitation(ProfileContract):
 class TrainingProfile(ProfileContract):
     schema_version: Literal[1] = 1
     mileage: MileageReport | None = None
+    recent_run_frequency: RecentRunFrequency | None = None
+    longest_run: LongestRunReport | None = None
+    running_benchmark: RunningBenchmark | None = None
+    additional_preferences: Annotated[str, Field(max_length=20000)] = ""
+    legacy_preferences_reviewed: bool = False
     gym_access: GymAccess | None = None
     unavailable_equipment: tuple[Equipment, ...] = ()
     familiarity: Familiarity = Field(default_factory=Familiarity)
@@ -155,6 +215,12 @@ def save_training_profile(session: Session, profile: TrainingProfile | dict, *,
     today = as_of or date.today()
     if value.mileage and value.mileage.period_end > today:
         raise ValueError("Reported mileage cannot include future dates")
+    if any(day > today for day in (
+        *([value.recent_run_frequency.period_end] if value.recent_run_frequency else []),
+        *([value.longest_run.performed_on] if value.longest_run else []),
+        *([value.running_benchmark.as_of] if value.running_benchmark else []),
+    )):
+        raise ValueError("Running baseline observations cannot have future dates")
     if any(item.reported_on > today or (item.cleared_on and item.cleared_on > today)
            for item in value.limitations):
         raise ValueError("Limitation reports/clearances cannot be future-dated")

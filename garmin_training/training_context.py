@@ -1,4 +1,4 @@
-"""Read-only setup preview. Not yet part of generation or acceptance snapshots."""
+"""Read-only setup preview using the same personal context as planning."""
 
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -10,6 +10,7 @@ from garmin_training.goals import list_goals
 from garmin_training.planning_domain import Goal
 from garmin_training.training_feedback import format_recent_feedback_context
 from garmin_training.training_profile import SavedTrainingProfile, get_training_profile
+from garmin_training.planning_profile import load_planning_profile
 from garmin_training.training_workspace import TrainingWeek, load_training_week
 
 
@@ -21,6 +22,7 @@ class TrainingContext:
     week: TrainingWeek
     feedback: str
     missing: tuple[str, ...]
+    planning_profile: dict
     history_status: str = "unavailable"
 
 
@@ -34,6 +36,7 @@ def build_training_context(session: Session, week_start: date, *, as_of: date,
         # A future selected week must not move the factual feedback cutoff forward.
         cutoff = min(as_of, week_start + timedelta(days=6))
         feedback = format_recent_feedback_context(session, as_of=cutoff)
+        planning_profile = load_planning_profile(session, as_of=as_of)
     missing = ["Imported activity history is not connected to this preview yet."]
     if profile is None:
         missing.append("Training profile has not been saved.")
@@ -46,4 +49,4 @@ def build_training_context(session: Session, week_start: date, *, as_of: date,
             missing.append("Equipment access is not known.")
     if not any(goal.status == "active" for goal in goals):
         missing.append("No active goals are configured.")
-    return TrainingContext(as_of, profile, goals, week, feedback, tuple(missing))
+    return TrainingContext(as_of, profile, goals, week, feedback, tuple(missing), planning_profile)

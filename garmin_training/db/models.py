@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -165,6 +166,18 @@ class CalendarWorkoutRequest(Base):
     duration_min: Mapped[float | None] = mapped_column(Float, nullable=True)
     intensity: Mapped[str | None] = mapped_column(String(20), nullable=True)
     description: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
+class RecurringCalendarOccurrence(Base):
+    """One template occurrence per week, retained after deletion to prevent recreation."""
+
+    __tablename__ = "recurring_calendar_occurrences"
+    template_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    week_start: Mapped[date] = mapped_column(Date, primary_key=True)
+    request_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("calendar_workout_requests.id", ondelete="SET NULL"), unique=True)
+    template: Mapped[dict[str, Any]] = mapped_column(JSON().with_variant(JSONB(), "postgresql"), nullable=False)
+    overridden: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
 
 
 class TrainingPlan(TimestampMixin, Base):

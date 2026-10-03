@@ -29,6 +29,7 @@ class TrainingWeek:
     outcomes: dict[UUID, SessionOutcome | None]
     completions: dict[UUID, date] = field(default_factory=dict)
     accepted_choices: list[PlanVersion] = field(default_factory=list)
+    recurring_names: dict[UUID, str] = field(default_factory=dict)
 
 
 def load_training_week(session: Session, week_start: date, *, as_of: date,
@@ -55,6 +56,7 @@ def load_training_week(session: Session, week_start: date, *, as_of: date,
         if choices:
             current = next((v for v in choices if v.training_plan_id == accepted_plan_id), choices[0])
         requests = list_workout_requests(session, start)
+        from garmin_training.recurring_calendar import recurring_names
         outcomes = {item.id: get_session_outcome(session, item) for item in current.sessions} if current else {}
         draft_id = session.scalar(
             select(PlanVersion.id).join(TrainingPlan)
@@ -71,4 +73,5 @@ def load_training_week(session: Session, week_start: date, *, as_of: date,
             outcomes=outcomes,
             completions=request_completion_dates(session, [r.id for r in requests], as_of=as_of),
             accepted_choices=choices,
+            recurring_names=recurring_names(session, [r.id for r in requests]),
         )

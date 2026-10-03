@@ -30,6 +30,8 @@ def week_events(view, visible):
             if item.id in linked:
                 continue
             event = calendar_event(item)
+            if item.id in view.recurring_names:
+                event['title'] = view.recurring_names[item.id] + ' · ' + event['title']
             if item.id in view.completions:
                 event["title"] = "Completed · " + event["title"]
                 event["editable"] = False
@@ -119,6 +121,9 @@ def render_request_editor(view, session_factory, editor):
         st.warning("This request no longer exists in this week. Select another date or card.")
         return
     if existing:
+        if existing.id in view.recurring_names:
+            st.write(view.recurring_names[existing.id])
+            st.caption("Recurring class. Edits affect this occurrence only. Delete workout skips it without bringing it back; edit the series in Training setup.")
         if existing.id in view.completions:
             st.subheader("Completed workout")
             st.write(f"{activity_label(existing.workout.activity_type)} · {view.completions[existing.id]}")
@@ -228,6 +233,8 @@ def render_details(view, session_factory):
         else:
             st.subheader("Workout" if editor["kind"] == "accepted" else "Proposed workout")
             st.write(item.name)
+            if item.calendar_request_id in view.recurring_names:
+                st.caption("Recurring class. Changes affect this occurrence only; deleting it skips it. Edit future classes in Training setup.")
             st.caption(f"{item.scheduled_date} · {item.session_type} · {item.intensity}")
             if item.planned_duration_min is not None:
                 st.write(f"Duration: {item.planned_duration_min:g} minutes")

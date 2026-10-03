@@ -28,7 +28,6 @@ def test_load_workout_libraries_returns_known_libraries() -> None:
         "strength_hyrox_workouts",
         "exercise_catalog",
         "exercise_composition_rules",
-        "exercise_preferences",
     }
     assert libraries["running_workouts"]["library"] == "running_workouts"
     assert libraries["strength_hyrox_workouts"]["library"] == "strength_hyrox_workouts"

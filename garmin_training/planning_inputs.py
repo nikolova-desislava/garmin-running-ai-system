@@ -19,6 +19,7 @@ from garmin_training.weekly_targets import week_start_for
 from garmin_training.weekly_validation import COUNTED, validate_week, describe_conflict
 from garmin_training.weekly_validation_service import load_week_validation_input
 from garmin_training.scheduling_policy import POLICY_VERSION, validate_same_day
+from garmin_training.planning_profile import load_planning_profile, validate_profile_exercises, check_profile_ready
 
 
 WORKOUT = TypeAdapter(WorkoutInput)
@@ -80,8 +81,10 @@ def load_input_snapshot(session, start: date, end: date, *, as_of: date | None =
     while monday <= end:
         inputs = load_week_validation_input(session, monday, as_of=as_of)
         saved_requests = list_workout_requests(session, monday)
+        from garmin_training.recurring_calendar import recurring_names
+        names = recurring_names(session, [r.id for r in saved_requests])
         completed = request_completion_dates(session, [r.id for r in saved_requests], as_of=as_of)
-        requests = [r.model_dump(mode="json") for r in saved_requests
+        requests = [{**r.model_dump(mode="json"), **({'recurring_name': names[r.id]} if r.id in names else {})} for r in saved_requests
                     if start <= r.request_date <= end and r.id not in completed]
         weeks.append({"targets": inputs.targets.model_dump(mode="json"), "requests": requests,
                       "day_policy": inputs.day_policy.model_dump(mode="json"),
@@ -105,13 +108,13 @@ def load_input_snapshot(session, start: date, end: date, *, as_of: date | None =
                              "outcome": outcome.status if outcome else None})
     accepted.sort(key=lambda record: record["prescription"]["source_session_id"])
     goals = [goal.model_dump(mode="json") for goal in list_goals(session, include_archived=False)]
-    return {"schema_version": 2, "counting_policy": "weekly-day-counts-v1", "start": start.isoformat(), "end": end.isoformat(),
+    return {"schema_version": 3, "counting_policy": "weekly-day-counts-v1", "start": start.isoformat(), "end": end.isoformat(),
             "scheduling_policy": POLICY_VERSION,
             "as_of": as_of.isoformat(), "weeks": weeks,
             "feedback_context": format_recent_feedback_context(session, as_of=as_of),
             "base_version_id": str(current.id) if current else None, "accepted_sessions": accepted,
             "manual_removed": current.planner_metadata.get("manual_removed", []) if current else [],
-            "goals": goals}
+            "goals": goals, "planning_profile": load_planning_profile(session, as_of=as_of)}
 
 
 def snapshot_week_input(snapshot, week):
@@ -136,6 +139,7 @@ def snapshot_week_input(snapshot, week):
 
 def check_input_feasibility(session, snapshot):
     """Reject actionable input conflicts before spending an LLM call."""
+    check_profile_ready(snapshot)
     start, end, as_of = (date.fromisoformat(snapshot[k]) for k in ("start", "end", "as_of"))
     for week in snapshot["weeks"]:
         monday = date.fromisoformat(week["targets"]["week_start"])
@@ -158,7 +162,7 @@ def ensure_snapshot_current(session, snapshot):
     if not isinstance(snapshot, dict) or not required <= snapshot.keys():
         raise ValueError('This legacy draft is missing required planning history. Its saved contents remain viewable. '
                          'Discard it and generate a fresh proposal before revising or accepting.')
-    if snapshot.get('schema_version', 1) not in (1, 2):
+    if snapshot.get('schema_version', 1) not in (1, 2, 3):
         raise ValueError('This draft uses an unsupported snapshot schema. Generate a fresh proposal with the current planner.')
     try:
         for key in ('as_of', 'start', 'end'):
@@ -170,20 +174,12 @@ def ensure_snapshot_current(session, snapshot):
     current = load_input_snapshot(session, date.fromisoformat(snapshot["start"]),
                                   date.fromisoformat(snapshot["end"]),
                                   as_of=date.fromisoformat(snapshot["as_of"]))
-    if snapshot.get("schema_version", 1) < 2:
-        if current["goals"]:
-            raise ValueError(
-                "This draft predates structured goals. Generate a fresh proposal before accepting."
-            )
-        if snapshot.get('scheduling_policy') != POLICY_VERSION:
-            raise ValueError('This draft predates the current scheduling policy. Discard it and generate a fresh proposal; '
-                             'historical inputs will not be reconstructed.')
-        legacy_current = dict(current)
-        legacy_current.pop("goals", None)
-        legacy_current["schema_version"] = 1
-        if legacy_current != snapshot:
-            raise ValueError("Inputs, feedback or accepted workouts changed. Generate a fresh proposal before accepting.")
-        return
+    if snapshot.get("schema_version", 1) < 2 and current["goals"]:
+        raise ValueError("This draft predates structured goals. Generate a fresh proposal before accepting.")
+    if snapshot.get("schema_version", 1) < 3 or "planning_profile" not in snapshot:
+        raise ValueError("This draft predates saved-profile planning. Generate a fresh proposal; its original inputs cannot be reconstructed.")
+    if snapshot['planning_profile'] != current['planning_profile']:
+        raise ValueError("Training profile or legacy preferences changed. Generate a fresh proposal before accepting.")
     if current["base_version_id"] and not snapshot["base_version_id"]:
         raise ValueError("This draft is missing the week's accepted-session history. "
                          "Generate a fresh proposal before accepting.")
@@ -220,7 +216,7 @@ def snapshot_context(snapshot):
     )
 
 
-def validate_proposal(payload, snapshot):
+def validate_proposal(payload, snapshot, *, revision_scope=None):
     """Check one-to-one request fulfilment, fixed values, facts and day counts."""
     if (payload["week_start"], payload["week_end"]) != (snapshot["start"], snapshot["end"]):
         raise ValueError("Proposal must match the input snapshot dates")
@@ -286,6 +282,14 @@ def validate_proposal(payload, snapshot):
             if after is None or any(after.get(k, False if k == "is_fixed" else None) != v
                                     for k, v in before.items() if k != "source_session_id"):
                 raise ValueError("Proposal must preserve completed/modified and manually fixed workouts")
+    changed = [item for item in items if not (
+        item.get('source_session_id') in old and (
+            prescription_is_protected(old[item['source_session_id']], requests)
+            or item['date'] < snapshot['as_of']
+            or revision_scope and item['source_session_id'] != revision_scope['session_id']) and all(
+            item.get(key) == old[item['source_session_id']]['prescription'].get(key)
+            for key in ('exercises', 'run_format', 'workout', 'template_id', 'session', 'duration_min', 'intensity')))]
+    validate_profile_exercises(changed, snapshot.get('planning_profile'))
     for week in snapshot["weeks"]:
         monday = date.fromisoformat(week["targets"]["week_start"])
         dates = {kind: set() for kind in (*COUNTED, "other", "unknown")}

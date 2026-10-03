@@ -209,7 +209,8 @@ def test_empty_migration_downgrade_preserves_existing_tables(database):
     before = profile_migration_snapshot(engine)
     command.downgrade(config, "1b7c2d9e4f60")
     assert "training_profile" not in inspect(engine).get_table_names()
-    assert profile_migration_snapshot(engine) == {k: v for k, v in before.items() if k != "training_profile"}
+    assert profile_migration_snapshot(engine) == {
+        k: v for k, v in before.items() if k not in {"training_profile", "recurring_calendar_occurrences"}}
 
 
 def profile_migration_snapshot(engine):

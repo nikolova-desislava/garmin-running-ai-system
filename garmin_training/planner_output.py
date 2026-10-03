@@ -250,6 +250,8 @@ class PlanOutput:
             details['duration_min'] = values['duration_min']
         details = WORKOUT.validate_python(details).model_dump(mode='json')
         name = details['description'] if category == 'other' else values.pop('session')
+        if category != 'other' and request and request.get('recurring_name'):
+            name = request['recurring_name']
         kind = {'other': 'mixed', 'recovery': 'rest'}.get(category, category)
         if category == 'strength' and details.get('subtype') == 'hyrox':
             kind = 'hyrox'
@@ -324,7 +326,8 @@ class TargetedOutput:
                            'surrounding_schedule': surrounding,
                            'weekly_targets': [w['targets'] for w in self.snapshot['weeks']],
                            'goals': [g for g in self.snapshot.get('goals', []) if g['status'] == 'active'],
-                           'recent_feedback': self.snapshot.get('feedback_context', '')})
+                           'recent_feedback': self.snapshot.get('feedback_context', ''),
+                           'planning_profile': self.snapshot.get('planning_profile')})
 
     def assemble(self, response):
         from garmin_training.planning import validate_plan_json_content
@@ -339,7 +342,7 @@ class TargetedOutput:
         validate_plan_json_content(payload)
         validate_revision_scope(payload, self.snapshot, self.scope)
         try:
-            validate_proposal(payload, self.snapshot)
+            validate_proposal(payload, self.snapshot, revision_scope=self.scope)
         except ValueError as error:
             raise ValueError(f'Targeted revision conflicts with the week: {error}. '
                              'Change the request or weekly target explicitly, or request a compatible session change.') from error

@@ -69,19 +69,23 @@ st.session_state.setdefault("training_week", date(2026, 9, 21))
 st.sidebar.caption("Synthetic browser test only")
 if st.sidebar.button("Reset synthetic test data"):
     synthetic_database.clear()
+    st.session_state.synthetic_reset_count = st.session_state.get('synthetic_reset_count', 0) + 1
     for key in list(st.session_state):
         if key.startswith(("training_", "profile_")) or key in {"synthetic_fail_move", "workspace_section"}:
             del st.session_state[key]
     st.rerun()
+st.sidebar.caption(f"Test reset: {st.session_state.get('synthetic_reset_count', 0)}")
 st.sidebar.checkbox("Simulate failed request move", key="synthetic_fail_move")
 # This dedicated test server never restores production dependencies. Streamlit
 # can overlap rerun threads; temporary patch contexts can otherwise restore the
 # real database factory while another rerun is rendering.
 from garmin_training import agent, db, manual_planning, planning, reports, weekly_inputs
 from garmin_training import calendar_completion, planning_inputs, training_feedback
-from garmin_training.ui import accepted_editor, calendar_editor, feedback, training, plan_review
+from garmin_training import planning_profile
+from garmin_training.ui import accepted_editor, calendar_editor, feedback, training, plan_review, training_profile
 
 db.create_db_engine = lambda: engine
+planning_profile.LEGACY_PROFILE_PATHS = ()
 reports.OUTPUT = directory / "no_report.md"
 weekly_inputs.load_weekly_inputs = lambda: WeeklyInputs(
     date(2026, 9, 21), date(2026, 9, 27), "Synthetic notes", {})
@@ -108,6 +112,7 @@ training.date = CompletionDate
 plan_review.date = CompletionDate
 planning_inputs.date = CompletionDate
 training_feedback.date = CompletionDate
+training_profile.date = CompletionDate
 
 
 class FeedbackDateTime(datetime):

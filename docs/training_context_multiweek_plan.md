@@ -3,12 +3,35 @@
 Date: 2026-10-01. Repository inspection and implementation specification only.
 **No runtime changes, migrations, data imports, or model calls were made.**
 
+Current delivery order: [user-first adaptive planning](user_first_adaptive_planning.md)
+(2026-10-02) narrows this broader specification to profile integration, bounded
+running volume/pace rules, then an evaluated adaptive outlook. History is optional
+support and sync is deferred. Use that document to scope the next implementation.
+
 Implementation follow-up (2026-10-01): [saved profile slice](training_profile.md)
 adds the core editor/storage and read-only preview. This includes the subsequently
 agreed self-reported four-week mileage, simple gym presets/exceptions and recurring
 fixed templates. It does not complete all items below: event-specific goal fields,
 automatic history, planner integration, recurring application and block progression
 remain later work. The inspection statement above describes the original spec.
+
+Planning follow-up (2026-10-02): [activity history and ongoing sync proposal](activity_history_sync_plan.md)
+extends step 2 with an initial export import, a small persistent activity store,
+incremental Garmin sync and manual-completion reconciliation. The access route
+remains a decision; no connector or history integration has been implemented.
+
+Priority correction (2026-10-02, user clarification): optimize for a personal
+Data Science / ML / AI portfolio, with no commercial launch planned. Planning
+must start from saved user answers and work without imported history. Ask for
+missing or materially outdated inputs through the app, reuse existing answers,
+and use dated history only as supporting evidence. Never silently replace user
+answers with export-derived values or interpret missing records as no training.
+Keep conflicting measurements and declarations distinct and ask for clarification
+when the difference matters. The immediate slice is saved-profile integration
+with planner snapshots, prompt sources and checks; imported history and automatic
+sync are not prerequisites. Existing exports continue to support dated reports.
+The delivery order below describes the original broader plan and is superseded
+by this priority correction where it makes history a prerequisite.
 
 ## Outcome and scope
 
@@ -358,5 +381,9 @@ require separately approved paid calls with frozen inputs; passing mock-response
 tests establishes mechanics, not workout quality. Retain failures and uncertainty
 instead of hiding them in one composite score.
 
-The immediate next coding task is **step 1**, not a new questionnaire in this chat.
-Personal answers will be entered through the feature we build.
+The saved-profile editor/storage slice of step 1 is implemented. The immediate
+next work is its integration into actual proposal inputs and stale-input checks,
+using saved user answers first and allowing imported history to be absent.
+Then build the evaluated adaptive loop/four-week outlook. The history/sync proposal
+remains follow-up work for fresher reports and optional planning support. Deferred
+event fields and simpler goal choices remain explicit follow-up work.

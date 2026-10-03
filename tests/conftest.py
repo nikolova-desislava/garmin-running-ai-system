@@ -14,6 +14,12 @@ MODEL_ARTIFACTS = ROOT / "artifacts" / "models" / "v1_running_performance"
 REPORTS = ROOT / "artifacts" / "reports"
 
 
+@pytest.fixture(autouse=True)
+def isolate_legacy_planning_profile(monkeypatch):
+    """Planner snapshots must never copy private legacy profile files into tests."""
+    monkeypatch.setattr("garmin_training.planning_profile.LEGACY_PROFILE_PATHS", ())
+
+
 def read_csv(path: Path) -> pd.DataFrame:
     return pd.read_csv(path)
 
@@ -48,6 +54,7 @@ def feedback_clock(monkeypatch):
     monkeypatch.setattr("garmin_training.training_feedback.date", FixedDate)
     monkeypatch.setattr("garmin_training.training_feedback.datetime", FixedDateTime)
     monkeypatch.setattr("garmin_training.planning_inputs.date", FixedDate)
+    monkeypatch.setattr("garmin_training.planning.date", FixedDate)
     monkeypatch.setattr("garmin_training.manual_planning.date", FixedDate)
     monkeypatch.setattr("garmin_training.ui.accepted_editor.date", FixedDate)
     monkeypatch.setattr("garmin_training.calendar_completion.date", FixedDate)

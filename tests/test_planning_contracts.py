@@ -38,7 +38,7 @@ def test_planning_context_includes_evidence_based_rules() -> None:
     assert "knowledge/workout_library/strength_hyrox_workouts.yaml" in context_path_strings
     assert "knowledge/workout_library/exercise_catalog.yaml" in context_path_strings
     assert "knowledge/workout_library/exercise_composition_rules.yaml" in context_path_strings
-    assert "knowledge/personal_profile/exercise_preferences.yaml" in context_path_strings
+    assert not any('personal_profile' in path or 'performance_report' in path for path in context_path_strings)
 
 
 def test_load_planning_context_contains_current_rules() -> None:
@@ -56,7 +56,7 @@ def test_load_planning_context_contains_current_rules() -> None:
     assert "Strength And HYROX Workout Library V1" in context
     assert "library: strength_hyrox_workouts" in context
     assert "library: exercise_catalog" in context
-    assert "profile: exercise_preferences" in context
+    assert "profile: exercise_preferences" not in context
 
 
 def test_plan_output_schema_has_required_sections() -> None:
@@ -93,11 +93,10 @@ def test_exercise_selection_guide_contains_preferences_and_composition_rules() -
     guide = format_exercise_selection_guide()
 
     assert "Exercise Selection Guide" in guide
-    assert "Preferred Glute Hypertrophy Structure" in guide
-    assert "one squatting or lunge-type compound" in guide
+    assert "frozen planning profile context" in guide
+    assert "Preferred Glute Hypertrophy Structure" not in guide
     assert "single_leg_romanian_deadlift" in guide
     assert "glute_biased_back_extension" in guide
-    assert "abduction_machine" in guide
     assert "Composition Rule: `lower_strength_glute`" in guide
     assert "Strength/HYROX session details must list concrete exercises" in guide
     assert "Do not prescribe exact weights" in guide

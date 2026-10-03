@@ -1,4 +1,4 @@
-"""Small saved-setup editor. No prompt, model call or implicit calendar writes."""
+"""Saved setup and explicit recurring commitments; no model calls."""
 
 from datetime import date, timedelta
 from uuid import UUID, uuid4
@@ -8,8 +8,10 @@ from pydantic import ValidationError
 
 from garmin_training.training_context import build_training_context
 from garmin_training.training_profile import (
-    TrainingProfile, get_training_profile, save_training_profile,
+    TrainingProfile, get_training_profile, parse_finish_time, format_finish_time,
 )
+from garmin_training.planning_profile import legacy_personal_context
+from garmin_training.recurring_calendar import save_profile_and_sync_calendar
 from garmin_training.ui.state import refresh
 
 
@@ -71,7 +73,7 @@ def _commitment_fields(item, prefix):
             "workout": workout, "starts_on": starts, "ends_on": ends}
 
 
-def _render_editor(session_factory, saved):
+def _render_editor(session_factory, saved, week_start):
     editor = st.session_state.profile_editor
     original = TrainingProfile.model_validate(editor["profile"])
     prefix = f"profile_{editor['epoch']}"
@@ -94,6 +96,35 @@ def _render_editor(session_factory, saved):
             value=original.mileage.period_end if original.mileage else date.today() - timedelta(days=1),
             key=f"{prefix}_mileage_end")
         st.caption("An estimate is self-reported, not measured. 0 means no running; blank means not sure. Automatic history calculation comes later.")
+        frequency = st.number_input("Usual recent runs per week (optional)", min_value=0, max_value=7,
+            value=original.recent_run_frequency.runs_per_week if original.recent_run_frequency else None,
+            key=f"{prefix}_run_frequency")
+        clear_frequency = st.checkbox("Clear saved running frequency", key=f"{prefix}_clear_frequency")
+        frequency_end = st.date_input("Recent running frequency: four-week period ending", max_value=date.today(),
+            value=original.recent_run_frequency.period_end if original.recent_run_frequency else date.today() - timedelta(days=1),
+            key=f"{prefix}_frequency_end")
+        longest = st.number_input("Longest recent run in km (optional)", min_value=0.1,
+            value=original.longest_run.distance_km if original.longest_run else None, key=f"{prefix}_longest")
+        clear_longest = st.checkbox("Clear saved longest run", key=f"{prefix}_clear_longest")
+        longest_date = st.date_input("Longest run date", max_value=date.today(),
+            value=original.longest_run.performed_on if original.longest_run else date.today() - timedelta(days=1),
+            key=f"{prefix}_longest_date")
+        benchmark = original.running_benchmark
+        distances = {None: "Not sure / no benchmark", "5k": "5K", "10k": "10K",
+                     "half_marathon": "Half marathon", "marathon": "Marathon"}
+        benchmark_distance = st.selectbox("Current performance benchmark (optional)", list(distances),
+            index=list(distances).index(benchmark.distance if benchmark else None),
+            format_func=distances.get, key=f"{prefix}_benchmark_distance")
+        benchmark_time = st.text_input("Benchmark finish time (MM:SS or HH:MM:SS)",
+            value=format_finish_time(benchmark.elapsed_seconds) if benchmark else "", key=f"{prefix}_benchmark_time")
+        clear_benchmark = st.checkbox("Clear saved performance benchmark", key=f"{prefix}_clear_benchmark")
+        benchmark_kind = st.selectbox("Benchmark source", ["actual", "estimate"],
+            index=int(benchmark is not None and benchmark.kind == 'estimate'),
+            format_func=lambda kind: "Actual result" if kind == 'actual' else "Current estimate",
+            key=f"{prefix}_benchmark_kind")
+        benchmark_date = st.date_input("Benchmark result / estimate date", max_value=date.today(),
+            value=benchmark.as_of if benchmark else date.today(), key=f"{prefix}_benchmark_date")
+        st.caption("These describe your starting point, not next week's targets or a goal race time. Leave unknown values blank. Numerical training-pace conversion is not enabled yet.")
         gym = st.selectbox("Equipment access", list(GYMS), index=list(GYMS).index(original.gym_access),
                            format_func=GYMS.get, key=f"{prefix}_gym")
         unavailable = st.multiselect("Equipment exceptions: unavailable (optional)", list(EQUIPMENT),
@@ -122,8 +153,18 @@ def _render_editor(session_factory, saved):
         duration = st.number_input("Preferred session length in minutes (optional)", min_value=1, max_value=1440,
             value=original.preferred_session_minutes, key=f"{prefix}_duration")
         st.caption("Usual availability and duration are preferences, not automatic calendar locks.")
+        additional = st.text_area("Additional preferences and constraints (optional)",
+            value=original.additional_preferences, max_chars=20000, key=f"{prefix}_additional", height=150)
+        with st.expander("Review legacy preferences before switching sources"):
+            st.caption("Keep useful details here or in the structured fields above before switching. Saved answers take precedence. Legacy weekly counts and rest definitions never override the current calendar rules.")
+            for source in legacy_personal_context():
+                st.caption(source['source'])
+                st.code(source['text'], language=None)
+            reviewed = st.checkbox("Use saved profile only — I have preserved the relevant legacy preferences",
+                value=original.legacy_preferences_reviewed, key=f"{prefix}_legacy_reviewed")
+            st.caption("Until selected and saved, legacy preferences remain available as fallback. The files are never deleted.")
         st.markdown("**Recurring fixed commitments**")
-        st.caption("For example, a regular Wednesday dance class—not a preference to run on Sundays. Templates are saved only; calendar application is not enabled yet.")
+        st.caption("Saving adds classes to the selected current/future week. Other weeks get their classes when opened. Changes update upcoming untouched calendar entries; accepted, completed, past or individually edited workouts stay as saved. Delete a calendar occurrence to skip it; remove the template to stop the series.")
         commitments = [_commitment_fields(item, prefix) for item in (*original.commitments, None)]
         st.markdown("**Current limitations**")
         limitations = []
@@ -148,13 +189,20 @@ def _render_editor(session_factory, saved):
                 limitations.append({"description": new_limitation, "reported_on": date.today(), "review_on": review_on})
             profile = TrainingProfile(
                 mileage=None if clear_mileage or average is None else {"average_km_per_week": average, "period_end": period_end},
+                recent_run_frequency=None if clear_frequency or frequency is None else {"runs_per_week": frequency, "period_end": frequency_end},
+                longest_run=None if clear_longest or longest is None else {"distance_km": longest, "performed_on": longest_date},
+                running_benchmark=None if clear_benchmark or benchmark_distance is None else {
+                    "distance": benchmark_distance, "elapsed_seconds": parse_finish_time(benchmark_time),
+                    "kind": benchmark_kind, "as_of": benchmark_date},
+                additional_preferences=additional, legacy_preferences_reviewed=reviewed,
                 gym_access=gym, unavailable_equipment=tuple(unavailable), familiarity=familiarity, **choices,
                 dance_demands=tuple(demands) if known_demand == "Specify below" else None,
                 available_weekdays=tuple(sorted(days)) if known_days == "Specify days below" else None,
                 preferred_session_minutes=duration, commitments=tuple(c for c in commitments if c),
                 limitations=tuple(limitations))
             with session_factory.begin() as session:
-                save_training_profile(session, profile, expected_revision=editor["revision"])
+                _, notices = save_profile_and_sync_calendar(session, profile,
+                    expected_revision=editor["revision"], week_start=week_start, as_of=date.today())
         except ValidationError as error:
             for detail in error.errors():
                 st.error(detail["msg"].removeprefix("Value error, "))
@@ -162,12 +210,12 @@ def _render_editor(session_factory, saved):
             st.error(f"Could not save training profile: {error}")
         else:
             _close_editor()
-            refresh("Training profile saved. Planner integration is a later step; existing workouts are unchanged.")
+            refresh("Training profile saved; recurring classes applied to the calendar. Older drafts may need regeneration. " + ' '.join(notices))
 
 
 def render_training_profile(session_factory, week_start):
     with st.expander("Training profile and context", expanded=bool(st.session_state.get("profile_panel_open"))):
-        st.caption("Saved setup preview only: not yet used by AI proposals. No workouts or targets change when you save.")
+        st.caption("Saved answers inform AI proposals. Saving never changes accepted workouts or weekly targets.")
         try:
             with session_factory() as session:
                 saved = get_training_profile(session)
@@ -182,12 +230,17 @@ def render_training_profile(session_factory, week_start):
             else:
                 st.write("Average weekly running distance: not sure / not supplied.")
             st.write(f"Equipment: {GYMS[saved.profile.gym_access]}")
-            st.caption(f"{len(saved.profile.commitments)} recurring template(s); not added to the calendar.")
+            st.caption("Personal context: saved profile only." if saved.profile.legacy_preferences_reviewed else
+                       "Personal context: saved profile plus legacy fallback until reviewed.")
+            if saved.profile.running_benchmark:
+                benchmark = saved.profile.running_benchmark
+                st.write(f"Self-reported benchmark: {benchmark.distance} in {format_finish_time(benchmark.elapsed_seconds)} · {benchmark.kind} · {benchmark.as_of}.")
+            st.caption(f"{len(saved.profile.commitments)} recurring class(es); applied when saving or opening a current/future training week.")
         if st.button("Edit training profile"):
             _open_editor(saved)
             st.rerun()
         if st.session_state.get("profile_editor"):
-            _render_editor(session_factory, saved)
+            _render_editor(session_factory, saved, week_start)
         if st.button("Show saved planning context"):
             st.session_state.profile_panel_open = True
             st.session_state.profile_show_context = True
@@ -202,6 +255,14 @@ def render_training_profile(session_factory, week_start):
                         accepted_plan_id=UUID(selected) if selected else None)
                 for finding in context.missing:
                     st.info(finding)
+                for finding in context.planning_profile['findings']:
+                    if finding not in context.missing:
+                        st.info(finding)
+                constraints = context.planning_profile['constraints']
+                if constraints['unresolved_exclusions']:
+                    st.warning("Clarify excluded movements using catalog exercise names or patterns: "
+                               + ', '.join(constraints['unresolved_exclusions']))
+                st.json(context.planning_profile, expanded=False)
                 st.write("Active goals: " + (", ".join(g.title for g in context.goals if g.status == "active") or "none"))
                 st.write(f"Selected week: {week_start} · {len(context.week.requests)} dated calendar input(s). These are not actual metrics.")
                 st.json(context.week.targets.model_dump(mode="json"), expanded=False)

@@ -19,9 +19,6 @@ from garmin_training.plan_rendering import render_plan_markdown
 
 
 CONTEXT_PATHS = [
-    Path("knowledge/personal_profile/preferences.md"),
-    Path("knowledge/personal_profile/constraints.md"),
-    Path("knowledge/personal_profile/exercise_preferences.yaml"),
     Path("knowledge/planning_rules/model_usage.md"),
     Path("knowledge/planning_rules/training_plan_rules.md"),
     Path("knowledge/planning_rules/evidence_based_training_rules.md"),
@@ -33,7 +30,6 @@ CONTEXT_PATHS = [
     Path("knowledge/workout_library/strength_hyrox_workouts.yaml"),
     Path("knowledge/workout_library/exercise_catalog.yaml"),
     Path("knowledge/workout_library/exercise_composition_rules.yaml"),
-    Path("artifacts/reports/performance_report.md"),
 ]
 
 PLAN_REQUIRED_SECTIONS = [
@@ -300,7 +296,6 @@ def format_exercise_selection_guide() -> str:
     libraries = load_workout_libraries()
     catalog = libraries["exercise_catalog"]
     composition_rules = libraries["exercise_composition_rules"]
-    preferences = libraries["exercise_preferences"]
 
     sections = ["## Exercise Selection Guide"]
 
@@ -316,26 +311,7 @@ def format_exercise_selection_guide() -> str:
         )
     )
 
-    liked = ", ".join(item["id"] for item in preferences.get("liked", []))
-    disliked = ", ".join(item["id"] for item in preferences.get("disliked_or_low_preference", []))
-    neutral = ", ".join(item["id"] for item in preferences.get("neutral_or_try", []))
-    sections.append(
-        "\n".join(
-            [
-                "### Personal Exercise Bias",
-                f"- liked/preferred: {liked}",
-                f"- disliked/low preference: {disliked}",
-                f"- neutral/try when useful: {neutral}",
-            ]
-        )
-    )
-
-    glute_structure = preferences.get("glute_hypertrophy_preferred_structure", [])
-    if glute_structure:
-        sections.append(
-            "### Preferred Glute Hypertrophy Structure\n"
-            + "\n".join(f"- {rule}" for rule in glute_structure)
-        )
+    sections.append("Personal preferences and exclusions come from the frozen planning profile context.")
 
     session_rules = composition_rules.get("session_rules", {})
     for template_id in [
@@ -786,6 +762,9 @@ def generate_training_plan(planning_window: str = "next_7_days", *, week_start: 
     else:
         start, end = planning_window_dates(planning_window)
     session_factory = create_session_factory(create_db_engine())
+    from garmin_training.recurring_calendar import sync_recurring_range
+    with session_factory.begin() as session:
+        sync_recurring_range(session, start, end, as_of=date.today())
     with session_factory() as session:
         snapshot = load_input_snapshot(session, start, end)
         check_input_feasibility(session, snapshot)
@@ -835,6 +814,7 @@ def revise_accepted_session(session_id: UUID, feedback: str) -> PlanGenerationRe
     from garmin_training.db.models import PlannedSession, PlanVersion
     from sqlalchemy import select
     from garmin_training.planning_inputs import load_input_snapshot
+    from garmin_training.planning_profile import check_profile_ready
     from garmin_training.planning_lifecycle import plan_version_to_json, get_plan_version
     from garmin_training.planner_output import TargetedOutput
     if not feedback.strip():
@@ -849,6 +829,7 @@ def revise_accepted_session(session_id: UUID, feedback: str) -> PlanGenerationRe
                                                        PlanVersion.status == 'draft').limit(1)):
             raise ValueError('Review or discard the existing draft for this week before requesting another session revision.')
         snapshot = load_input_snapshot(session, current.training_plan.start_date, current.training_plan.end_date)
+        check_profile_ready(snapshot)
         contract = TargetedOutput(snapshot, plan_version_to_json(current), session_id)
     model = os.getenv('OPENAI_MODEL', 'gpt-6-luna')
     response = openai_client().responses.create(model=model, text={'format': contract.response_format},

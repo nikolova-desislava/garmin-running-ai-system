@@ -44,7 +44,6 @@ def load_workout_libraries() -> dict[str, dict[str, Any]]:
         "strength_hyrox_workouts": load_strength_hyrox_workouts(),
         "exercise_catalog": load_exercise_catalog(),
         "exercise_composition_rules": load_exercise_composition_rules(),
-        "exercise_preferences": load_exercise_preferences(),
     }
 
 

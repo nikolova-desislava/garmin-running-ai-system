@@ -176,7 +176,7 @@ def create_plan_draft(
     if planner_metadata and planner_metadata.get("input_snapshot"):
         from garmin_training.planning_inputs import validate_proposal, ensure_snapshot_current
         ensure_snapshot_current(session, planner_metadata["input_snapshot"])
-        validate_proposal(plan_data, planner_metadata["input_snapshot"])
+        validate_proposal(plan_data, planner_metadata["input_snapshot"], revision_scope=planner_metadata.get("revision_scope"))
         if planner_metadata.get('revision_scope'):
             from garmin_training.planning_inputs import validate_revision_scope
             validate_revision_scope(plan_data, planner_metadata['input_snapshot'], planner_metadata['revision_scope'])
@@ -401,7 +401,7 @@ def accept_plan_version(session: Session, version_id: UUID, *, activate_plan: bo
                                key=lambda s: (s.scheduled_date, s.scheduled_time or time.min))):
             if stored.supersedes_session_id:
                 item["source_session_id"] = str(stored.supersedes_session_id)
-        validate_proposal(payload, version.planner_metadata["input_snapshot"])
+        validate_proposal(payload, version.planner_metadata["input_snapshot"], revision_scope=version.planner_metadata.get("revision_scope"))
         if version.planner_metadata.get('revision_scope'):
             from garmin_training.planning_inputs import validate_revision_scope
             validate_revision_scope(payload, version.planner_metadata['input_snapshot'], version.planner_metadata['revision_scope'])

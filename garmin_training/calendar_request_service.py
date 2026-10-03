@@ -104,6 +104,8 @@ def update_workout_request(
     values = workout.model_dump() if isinstance(workout, BaseModel) else workout
     validated = _WORKOUT_ADAPTER.validate_python(values)
     row = _write_row(session, request_id)
+    from garmin_training.recurring_calendar import mark_occurrence_exception
+    mark_occurrence_exception(session, row.id)
     details = validated.model_dump()
     for field in _WORKOUT_FIELDS:
         setattr(row, field, details.get(field))
@@ -122,6 +124,8 @@ def move_workout_request(
     destination = CalendarWorkoutRequest.require_calendar_date(new_date)
     start = destination - timedelta(days=destination.weekday())
     row = _write_row(session, request_id)
+    from garmin_training.recurring_calendar import mark_occurrence_exception
+    mark_occurrence_exception(session, row.id)
     row.request_date = destination
     row.week_start = start
     session.flush()
@@ -131,5 +135,7 @@ def move_workout_request(
 def delete_workout_request(session: Session, request_id: UUID | str) -> None:
     """Delete one request by its ID; raise a clear error if it is already absent."""
     row = _write_row(session, request_id)
+    from garmin_training.recurring_calendar import mark_occurrence_exception
+    mark_occurrence_exception(session, row.id, deleted=True)
     session.delete(row)
     session.flush()
