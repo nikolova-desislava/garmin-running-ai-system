@@ -45,6 +45,7 @@ def test_profile_unknowns_save_reload_and_context_do_not_change_plans(ui_engine)
     assert not app.exception and not app.error
     widget(app.button, "Show saved planning context").click().run()
     assert not app.exception and not app.error
+    assert any("Shared athlete-state preview only" in item.value for item in app.info)
     assert any("history is not connected" in i.value for i in app.info)
     with Session(ui_engine) as session:
         assert get_training_profile(session).profile.mileage is None

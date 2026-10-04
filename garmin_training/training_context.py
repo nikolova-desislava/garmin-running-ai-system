@@ -6,29 +6,40 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from garmin_training.athlete_state import AthleteStateSnapshot, build_athlete_state_snapshot
 from garmin_training.goals import list_goals
 from garmin_training.planning_domain import Goal
 from garmin_training.training_feedback import format_recent_feedback_context
 from garmin_training.training_profile import SavedTrainingProfile, get_training_profile
 from garmin_training.planning_profile import load_planning_profile
+from garmin_training.training_outlook import RollingPlanningHorizon
 from garmin_training.training_workspace import TrainingWeek, load_training_week
 
 
 @dataclass(frozen=True)
 class TrainingContext:
     as_of: date
+    factual_cutoff: date
     profile: SavedTrainingProfile | None
     goals: tuple[Goal, ...]
     week: TrainingWeek
     feedback: str
     missing: tuple[str, ...]
     planning_profile: dict
+    athlete_state: AthleteStateSnapshot
+    outlook_horizon: RollingPlanningHorizon
     history_status: str = "unavailable"
 
 
 def build_training_context(session: Session, week_start: date, *, as_of: date,
                            accepted_plan_id: UUID | None = None) -> TrainingContext:
-    """Collect declarations and factual feedback; never infer actual mileage."""
+    """Collect the current planner preview and the separate stage-one state preview."""
+    # Selecting a future week changes the commitment horizon, never the factual
+    # cutoff. The projection records current profile/goal revisions and includes
+    # only dated observations through this explicit cutoff.
+    factual_cutoff = as_of
+    outlook_horizon = RollingPlanningHorizon.four_weeks(
+        week_start, factual_cutoff=factual_cutoff)
     with session.no_autoflush:
         profile = get_training_profile(session)
         goals = list_goals(session, include_archived=False)
@@ -37,6 +48,11 @@ def build_training_context(session: Session, week_start: date, *, as_of: date,
         cutoff = min(as_of, week_start + timedelta(days=6))
         feedback = format_recent_feedback_context(session, as_of=cutoff)
         planning_profile = load_planning_profile(session, as_of=as_of)
+        athlete_state = build_athlete_state_snapshot(
+            session, cutoff=factual_cutoff,
+            commitment_start=outlook_horizon.start_date,
+            commitment_end=outlook_horizon.end_date,
+        )
     missing = ["Imported activity history is not connected to this preview yet."]
     if profile is None:
         missing.append("Training profile has not been saved.")
@@ -49,4 +65,9 @@ def build_training_context(session: Session, week_start: date, *, as_of: date,
             missing.append("Equipment access is not known.")
     if not any(goal.status == "active" for goal in goals):
         missing.append("No active goals are configured.")
-    return TrainingContext(as_of, profile, goals, week, feedback, tuple(missing), planning_profile)
+    return TrainingContext(
+        as_of=as_of, factual_cutoff=factual_cutoff, profile=profile, goals=goals,
+        week=week, feedback=feedback, missing=tuple(missing),
+        planning_profile=planning_profile, athlete_state=athlete_state,
+        outlook_horizon=outlook_horizon,
+    )

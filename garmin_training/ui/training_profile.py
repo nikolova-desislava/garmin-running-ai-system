@@ -253,6 +253,34 @@ def render_training_profile(session_factory, week_start):
                 with session_factory() as session:
                     context = build_training_context(session, week_start, as_of=date.today(),
                         accepted_plan_id=UUID(selected) if selected else None)
+                st.info(
+                    "Shared athlete-state preview only. It is not yet an input to current "
+                    "production plan generation or snapshot v3."
+                )
+                st.write(
+                    f"Factual cutoff: {context.factual_cutoff} · "
+                    f"rolling outlook: {context.outlook_horizon.start_date} to "
+                    f"{context.outlook_horizon.end_date}. Week 1 is detailed; Weeks 2–4 are provisional."
+                )
+                state = context.athlete_state
+                st.write(
+                    f"Known facts: {len(state.declared_baseline)} self-reported baseline observation(s), "
+                    f"{len(state.capability_observations)} capability observation(s), "
+                    f"{len(state.actual_exposures)} completed training record(s), "
+                    f"{len(state.recovery_observations)} recovery check-in(s), and "
+                    f"{len(state.future_commitments)} separate future commitment(s)."
+                )
+                for finding in state.missing_data:
+                    st.info(f"{finding.message} [{finding.code}]")
+                st.json({
+                    "athlete_state": state.model_dump(mode="json"),
+                    "outlook_horizon": context.outlook_horizon.model_dump(mode="json"),
+                }, expanded=False)
+                st.caption(
+                    "Prescribed intensity and quantities appear only inside commitment/prescription context. "
+                    "Actual exposure contains only explicitly recorded actual or perceived fields."
+                )
+                st.caption("Current production planner context (shown separately below):")
                 for finding in context.missing:
                     st.info(finding)
                 for finding in context.planning_profile['findings']:

@@ -72,8 +72,11 @@ No personal values were seeded or migrated during implementation.
 - Dated limitations with explicit clearance; review dates do not automatically
   remove them. Cleared limitations retain identity and dates.
 - A read-only context preview gathering existing goals, targets, calendar inputs
-  and recent recorded feedback. Imported activity history is explicitly unavailable
-  in this slice; completion does not imply actual kilometres.
+  and recent recorded feedback. It now also shows the Stage 1 source-qualified
+  `AthleteStateSnapshot` and rolling four-week horizon as a clearly labelled preview.
+  The new projection is not yet used by production generation or snapshot v3.
+  Imported activity history remains explicitly unavailable; completion does not
+  imply actual kilometres.
 
 Goals, priorities, quantitative targets and deadlines remain in the existing goal
 editor. Event-specific details and simpler goal labels are still follow-up work.

@@ -1,7 +1,11 @@
 # Activity history and ongoing Garmin sync — proposal
 
-Deferred workstream. The active implementation proposal is
-[user-first adaptive planning](user_first_adaptive_planning.md).
+Deferred workstream. The approved delivery plan is
+[rolling training outlook](training_outlook_plan.md), starting with the shared
+planning foundation. Profile integration and recurring commitments are already
+implemented. The history-first ordering later in this document is historical;
+imports/sync and reconciliation are optional supporting work, not prerequisites
+for the outlook. No connector route has been selected by this approval.
 
 Date: 2026-10-02. Planning only; no connector installation, account access,
 imports, migrations, scheduling, or planner changes have been performed.

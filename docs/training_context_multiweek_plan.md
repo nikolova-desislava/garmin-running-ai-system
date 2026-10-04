@@ -3,10 +3,20 @@
 Date: 2026-10-01. Repository inspection and implementation specification only.
 **No runtime changes, migrations, data imports, or model calls were made.**
 
-Current delivery order: [user-first adaptive planning](user_first_adaptive_planning.md)
-(2026-10-02) narrows this broader specification to profile integration, bounded
-running volume/pace rules, then an evaluated adaptive outlook. History is optional
-support and sync is deferred. Use that document to scope the next implementation.
+Current approved delivery order (2026-10-04):
+[rolling training outlook](training_outlook_plan.md), beginning with its shared
+planning foundation slice. The specification below is historical background;
+where it differs, the new plan controls. Use `TrainingOutlookRevision`, not a
+physiological `TrainingBlock`. Running gets the detailed trajectory; strength/HYROX
+get coordinated intentions/selection, with detailed progression deferred. History
+is optional support, not an implementation prerequisite.
+
+Status correction: saved-profile planner integration and automatic recurring
+calendar materialization are implemented and committed in `b948508`. Descriptions
+below of those features as pending, or of recurring application as exclusively
+manual, reflect the original specification. Performance report prose is no longer
+loaded by the planner; Insights reports remain available. No new outlook behavior
+has been implemented by this documentation update.
 
 Implementation follow-up (2026-10-01): [saved profile slice](training_profile.md)
 adds the core editor/storage and read-only preview. This includes the subsequently
@@ -35,7 +45,7 @@ by this priority correction where it makes history a prerequisite.
 
 ## Outcome and scope
 
-RunSage should obtain personal inputs through its interface, derive training
+`garmin-running` should obtain personal inputs through its interface, derive training
 history from available records, and apply maintained training policies itself.
 The user should not repeatedly prompt a chatbot with their profile or research.
 

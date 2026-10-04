@@ -1,4 +1,16 @@
-# User-first adaptive planning — focused delivery plan
+# User-first adaptive planning — historical focused delivery plan
+
+Superseded for future work on 2026-10-04 by the approved
+[rolling training outlook plan](training_outlook_plan.md). Start with that document's
+**Next implementation: shared planning foundation** section. The older delivery
+sequence below is retained as design history, not the current implementation order.
+The new scope separates capability, prescribed intensity and exposure; adds detailed
+running trajectories first; and defers detailed strength/HYROX progression.
+
+Implementation status correction: profile integration and recurring calendar behavior
+are committed in `b948508`. The original restriction below that recurring templates
+remain inert was superseded by [recurring calendar integration](recurring_calendar.md).
+No new outlook or progression runtime behavior is implemented by this documentation update.
 
 Date: 2026-10-02. Delivery 1 is implemented for review; deliveries 2 and 3 remain
 proposals. See [profile integration](training_profile.md) for behavior and validation.
@@ -11,7 +23,7 @@ portfolio. It must work from saved self-reported inputs, preserve user control,
 and expose the facts and rules behind its decisions. Imported history is optional
 support and automatic Garmin sync is a later workstream.
 
-This is the current delivery plan. It supersedes the history-first sequencing in
+This was the 2026-10-02 delivery plan. It superseded the history-first sequencing in
 `training_context_multiweek_plan.md` and `activity_history_sync_plan.md`; those
 documents retain the broader design and deferred work.
 

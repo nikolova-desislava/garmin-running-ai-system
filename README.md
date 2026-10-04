@@ -312,4 +312,13 @@ python scripts/ask_agent.py --mode evidence "What does the evidence say about pl
 
 ## Next Step
 
-Use the v1 model pipeline as the ML base, then move to the RAG/evidence layer.
+The **shared planning foundation** for the rolling four-week training outlook is
+implemented as a read-only athlete-state projection, minimal horizon contracts and
+a preview of known inputs and missing information. It remains separate from current
+plan generation. See the [Stage 1 notes](docs/athlete_state.md) and the approved
+[training outlook plan](docs/training_outlook_plan.md#stage-1-implementation-shared-planning-foundation).
+
+Next, add the minimal running trajectory representation across independent volume,
+workout-structure and pace/effort dimensions. Later slices persist the outlook,
+connect Week 1 to the existing weekly planner and coordinate strength/HYROX session
+intentions. Detailed strength/HYROX progression and Garmin sync remain deferred.
