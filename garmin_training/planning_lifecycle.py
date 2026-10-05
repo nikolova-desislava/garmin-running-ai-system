@@ -91,6 +91,10 @@ def get_latest_draft(session: Session) -> PlanVersion | None:
 def plan_version_to_json(version: PlanVersion) -> dict[str, Any]:
     """Convert a stored version back to the planner's structured JSON shape."""
 
+    outlook_links = {
+        item["planned_session_id"]: item["outlook_intention_id"]
+        for item in version.planner_metadata.get("outlook_session_links", [])
+    }
     return {
         "week_start": version.training_plan.start_date.isoformat(),
         "week_end": version.training_plan.end_date.isoformat(),
@@ -112,6 +116,8 @@ def plan_version_to_json(version: PlanVersion) -> dict[str, Any]:
                 "purpose": item.purpose,
                 "fallback": item.fallback,
                 "is_fixed": item.is_fixed,
+                **({"outlook_intention_id": outlook_links[str(item.id)]}
+                   if str(item.id) in outlook_links else {}),
                 **({"calendar_request_id": str(item.calendar_request_id)} if item.calendar_request_id else {}),
                 **({"workout": item.workout} if item.workout is not None else {}),
             }
@@ -195,6 +201,7 @@ def create_plan_draft(
     previous = accepted_version(plan)
     previous_sessions = list(previous.sessions) if previous else []
     used_predecessors = set()
+    outlook_links = []
     version = PlanVersion(
         training_plan=plan,
         version_number=max((item.version_number for item in plan.versions), default=0) + 1,
@@ -227,28 +234,41 @@ def create_plan_draft(
             raise ValueError("A source session may only be used once per version")
         if predecessor:
             used_predecessors.add(predecessor.id)
-        version.sessions.append(
-            PlannedSession(
-                supersedes=predecessor,
-                scheduled_date=scheduled_date,
-                scheduled_time=time.fromisoformat(item["scheduled_time"]) if item.get("scheduled_time") else None,
-                name=item["session"],
-                template_id=item["template_id"],
-                session_type=item["type"],
-                intensity=item["intensity"],
-                planned_duration_min=item["duration_min"],
-                lower_body_load=item["lower_body_load"],
-                exercises=item["exercises"],
-                run_format=item["run_format"],
-                purpose=item["purpose"],
-                fallback=item["fallback"],
-                is_fixed=bool(item.get("is_fixed", False)),
-                calendar_request_id=UUID(item["calendar_request_id"]) if item.get("calendar_request_id") else None,
-                workout=item.get("workout"),
-            )
+        planned = PlannedSession(
+            supersedes=predecessor,
+            scheduled_date=scheduled_date,
+            scheduled_time=time.fromisoformat(item["scheduled_time"]) if item.get("scheduled_time") else None,
+            name=item["session"],
+            template_id=item["template_id"],
+            session_type=item["type"],
+            intensity=item["intensity"],
+            planned_duration_min=item["duration_min"],
+            lower_body_load=item["lower_body_load"],
+            exercises=item["exercises"],
+            run_format=item["run_format"],
+            purpose=item["purpose"],
+            fallback=item["fallback"],
+            is_fixed=bool(item.get("is_fixed", False)),
+            calendar_request_id=UUID(item["calendar_request_id"]) if item.get("calendar_request_id") else None,
+            workout=item.get("workout"),
         )
+        version.sessions.append(planned)
+        if item.get("outlook_intention_id"):
+            outlook_links.append((item["outlook_intention_id"], planned))
     session.add(version)
     session.flush()
+    if outlook_links:
+        version.planner_metadata = {
+            **version.planner_metadata,
+            "outlook_session_links": [
+                {
+                    "outlook_intention_id": intention_id,
+                    "planned_session_id": str(planned.id),
+                }
+                for intention_id, planned in outlook_links
+            ],
+        }
+        session.flush()
     return version
 
 

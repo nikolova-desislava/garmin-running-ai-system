@@ -68,6 +68,10 @@ def planning_demand(snapshot):
             dates[fact['category']].add(fact['performed_date'])
         for request in week['requests']:
             dates[request['workout']['activity_type']].add(request['request_date'])
+        outlook = snapshot.get('running_outlook') or {}
+        for item in outlook.get('actionable_sessions', []):
+            if start.isoformat() <= item['date'] <= end.isoformat():
+                dates['run'].add(item['date'])
         for record in snapshot['accepted_sessions']:
             item = record['prescription']
             if (prescription_is_protected(record, requests)

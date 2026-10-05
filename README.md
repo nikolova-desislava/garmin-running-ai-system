@@ -312,13 +312,16 @@ python scripts/ask_agent.py --mode evidence "What does the evidence say about pl
 
 ## Next Step
 
-The **shared planning foundation** for the rolling four-week training outlook is
-implemented as a read-only athlete-state projection, minimal horizon contracts and
-a preview of known inputs and missing information. It remains separate from current
-plan generation. See the [Stage 1 notes](docs/athlete_state.md) and the approved
-[training outlook plan](docs/training_outlook_plan.md#stage-1-implementation-shared-planning-foundation).
+The rolling four-week running outlook is now visible and persisted as immutable
+revisions. It uses source-qualified athlete state, weekly targets, recovery and known
+commitments to build four detailed weeks, with Week 1 actionable and Weeks 2–4
+provisional. A versioned benchmark-to-pace policy supplies pace ranges paired with
+RPE when the saved benchmark is current; otherwise the plan stays effort based.
+See the [Stage 1 notes](docs/athlete_state.md), the
+[approved running policy](docs/running_outlook_policy_approval.md), and the
+[training outlook plan](docs/training_outlook_plan.md).
 
-Next, add the minimal running trajectory representation across independent volume,
-workout-structure and pace/effort dimensions. Later slices persist the outlook,
-connect Week 1 to the existing weekly planner and coordinate strength/HYROX session
-intentions. Detailed strength/HYROX progression and Garmin sync remain deferred.
+The existing weekly proposal flow now copies the outlook's actionable running
+sessions unchanged and lets the existing planner compose the remaining categories.
+Next, adapt rolling revisions from completion/feedback and add explicit strength/HYROX
+coordination. Detailed strength/HYROX progression and Garmin sync remain deferred.

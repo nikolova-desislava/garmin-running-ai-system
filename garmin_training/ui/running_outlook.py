@@ -1,0 +1,134 @@
+"""Visible four-week running outlook and explicit creation action."""
+
+from datetime import date, timedelta
+
+import streamlit as st
+
+from garmin_training.running_outlook_service import (
+    create_training_outlook,
+    get_current_training_outlook,
+)
+from garmin_training.ui.state import refresh
+
+
+def _pace(seconds):
+    minutes, remainder = divmod(seconds, 60)
+    return f"{minutes}:{remainder:02d}/km"
+
+
+def _dose(segment):
+    value = (f"{segment.distance_metres / 1000:g} km" if segment.distance_metres is not None
+             else f"{segment.duration_seconds / 60:g} min")
+    return f"{segment.repetitions} × {value}" if segment.repetitions > 1 else value
+
+
+def _intensity(segment):
+    value = f"RPE {segment.intensity.effort.minimum}–{segment.intensity.effort.maximum}"
+    if segment.intensity.pace is not None:
+        pace = segment.intensity.pace
+        value += f" · {_pace(pace.fastest_seconds_per_km)}–{_pace(pace.slowest_seconds_per_km)}"
+    return value
+
+
+def _recovery(segment):
+    recovery = segment.recovery_between
+    if recovery is None:
+        return "—"
+    return (f"{recovery.distance_metres / 1000:g} km easy" if recovery.distance_metres is not None
+            else f"{recovery.duration_seconds / 60:g} min easy")
+
+
+def render_running_outlook(session_factory, selected_week: date):
+    try:
+        with session_factory() as session:
+            outlook = get_current_training_outlook(session)
+    except Exception as error:
+        st.error(f"Could not load four-week running outlook: {error}")
+        return
+
+    with st.expander("Four-week running outlook", expanded=bool(outlook)):
+        st.caption(
+            "All four weeks contain detailed running workouts. Week 1 feeds the weekly proposal; "
+            "Weeks 2–4 remain visible and provisional. Creating an outlook does not accept workouts."
+        )
+        same_start = outlook is not None and outlook.horizon.start_date == selected_week
+        label = "Refresh outlook from selected week" if same_start else "Create outlook from selected week"
+        disabled = selected_week + timedelta(days=6) < date.today()
+        if st.button(label, key=f"running_outlook_{selected_week}", disabled=disabled):
+            try:
+                with session_factory.begin() as session:
+                    created = create_training_outlook(session, selected_week, cutoff=date.today())
+            except Exception as error:
+                st.error(f"Could not create four-week running outlook: {error}")
+            else:
+                refresh(
+                    f"Four-week running outlook v{created.reference.revision_number} saved. "
+                    "Generate the selected week to create a reviewable combined proposal."
+                )
+        st.caption(
+            "Uses saved targets, profile baseline, recovery and commitments. It makes no model call."
+        )
+        if outlook is None:
+            st.info("No four-week running outlook has been created yet.")
+            return
+        trajectory = outlook.running_trajectory
+        if trajectory is None:
+            st.info("This saved outlook has no running trajectory.")
+            return
+        st.write(
+            f"Revision {outlook.reference.revision_number} · factual cutoff "
+            f"{outlook.horizon.factual_cutoff} · {outlook.horizon.start_date} to "
+            f"{outlook.horizon.end_date}"
+        )
+        if outlook.horizon.start_date != selected_week:
+            st.info(
+                f"The current outlook starts {outlook.horizon.start_date}. Select that week to generate "
+                "its actionable combined proposal, or create a new outlook from the selected week."
+            )
+        for week in trajectory.weeks:
+            status = "Actionable" if week.planning_status == "actionable" else "Provisional"
+            with st.expander(
+                f"Week {week.index}: {week.start_date}–{week.end_date} · {status}",
+                expanded=week.index == 1,
+            ):
+                st.caption(
+                    f"Run-day target: {week.requested_run_days if week.requested_run_days is not None else 'Auto'}"
+                    + (f" · already completed: {week.completed_run_days}" if week.completed_run_days else "")
+                )
+                if not week.sessions:
+                    st.write("No future run is planned for this week.")
+                for item in week.sessions:
+                    summary = item.structure.dose_summary()
+                    totals = []
+                    if summary.distance_coverage != "none":
+                        totals.append(f"{summary.explicit_distance_km:g} km explicitly prescribed")
+                    if summary.duration_coverage != "none":
+                        totals.append(f"{summary.explicit_duration_min:g} min explicitly prescribed")
+                    st.markdown(
+                        f"**{item.scheduled_date:%A %d %b} — "
+                        f"{item.structure.template_id.replace('_', ' ').title()}**"
+                    )
+                    st.write(
+                        f"Primary role: {item.structure.primary_role} · "
+                        + (" · ".join(totals) if totals else "dose unavailable")
+                    )
+                    st.caption(item.structure.purpose)
+                    st.dataframe([
+                        {
+                            "Segment": segment.kind.replace("_", " ").title(),
+                            "Dose": _dose(segment),
+                            "Intensity": _intensity(segment),
+                            "Recovery": _recovery(segment),
+                        }
+                        for segment in item.structure.segments
+                    ], hide_index=True, width="stretch")
+                    if item.source_commitment_ids:
+                        st.caption("Linked commitment: " + ", ".join(item.source_commitment_ids))
+        with st.popover("Outlook assumptions and unknowns"):
+            for assumption in trajectory.assumptions:
+                st.write(f"Assumption: {assumption}")
+            for unknown in trajectory.unknowns:
+                st.info(unknown)
+
+
+__all__ = ["render_running_outlook"]

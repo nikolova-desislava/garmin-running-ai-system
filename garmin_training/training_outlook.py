@@ -1,4 +1,4 @@
-"""Minimal rolling-outlook contracts; no generation or persistence behavior."""
+"""Typed rolling-outlook contracts; builders and persistence live in services."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from garmin_training.athlete_state import AthleteStateSnapshot
 from garmin_training.calendar_requests import CalendarWorkoutRequest
+from garmin_training.running_trajectory import RunningProgressionTrajectory
 
 
 class OutlookContract(BaseModel):
@@ -20,7 +21,8 @@ class OutlookWeek(OutlookContract):
     index: Annotated[int, Field(strict=True, ge=1, le=4)]
     start_date: date
     end_date: date
-    detail: Literal["detailed", "provisional"]
+    content_detail: Literal["detailed"] = "detailed"
+    planning_status: Literal["actionable", "provisional"]
 
     @field_validator("start_date", "end_date", mode="before")
     @classmethod
@@ -35,9 +37,9 @@ class OutlookWeek(OutlookContract):
 
 
 class RollingPlanningHorizon(OutlookContract):
-    """Four rolling weeks: one detailed week and three provisional weeks."""
+    """Four detailed rolling weeks: one actionable and three provisional."""
 
-    schema_version: Literal[1] = 1
+    schema_version: Literal[2] = 2
     start_date: date
     end_date: date
     factual_cutoff: date
@@ -58,9 +60,12 @@ class RollingPlanningHorizon(OutlookContract):
             raise ValueError("A rolling planning horizon spans four Monday-Sunday weeks")
         for index, week in enumerate(self.weeks, start=1):
             expected_start = self.start_date + timedelta(days=(index - 1) * 7)
-            expected_detail = "detailed" if index == 1 else "provisional"
-            if week.index != index or week.start_date != expected_start or week.detail != expected_detail:
-                raise ValueError("Outlook weeks must be contiguous with only Week 1 detailed")
+            expected_status = "actionable" if index == 1 else "provisional"
+            if (week.index != index or week.start_date != expected_start
+                    or week.planning_status != expected_status):
+                raise ValueError(
+                    "Outlook weeks must be contiguous with Week 1 actionable and later weeks provisional"
+                )
         return self
 
     @classmethod
@@ -71,7 +76,7 @@ class RollingPlanningHorizon(OutlookContract):
         weeks = tuple(OutlookWeek(
             index=index, start_date=start + timedelta(days=(index - 1) * 7),
             end_date=start + timedelta(days=index * 7 - 1),
-            detail="detailed" if index == 1 else "provisional",
+            planning_status="actionable" if index == 1 else "provisional",
         ) for index in range(1, 5))
         return cls(start_date=start, end_date=start + timedelta(days=27),
                    factual_cutoff=cutoff, weeks=weeks)
@@ -95,17 +100,38 @@ class OutlookRevisionReference(OutlookContract):
 
 
 class TrainingOutlookRevision(OutlookContract):
-    """Foundation only; strategies, trajectories and persistence arrive later."""
+    """Frozen source state and its optional running trajectory."""
 
-    schema_version: Literal[1] = 1
+    schema_version: Literal[2] = 2
     reference: OutlookRevisionReference
     horizon: RollingPlanningHorizon
     source_state: AthleteStateSnapshot
+    running_trajectory: RunningProgressionTrajectory | None = None
 
     @model_validator(mode="after")
     def same_cutoff(self):
         if self.horizon.factual_cutoff != self.source_state.cutoff_date:
             raise ValueError("Outlook horizon and source athlete state must share a factual cutoff")
+        if self.running_trajectory is not None:
+            trajectory = self.running_trajectory
+            if (trajectory.factual_cutoff != self.horizon.factual_cutoff
+                    or trajectory.start_date != self.horizon.start_date
+                    or trajectory.end_date != self.horizon.end_date):
+                raise ValueError("Running trajectory must match its outlook horizon and factual cutoff")
+            profile = trajectory.pace_profile
+            if profile is not None:
+                matching_observation = any(
+                    observation.kind == profile.benchmark_kind
+                    and observation.distance == profile.benchmark_distance
+                    and observation.elapsed_seconds == profile.benchmark_elapsed_seconds
+                    and observation.observed_on == profile.benchmark_observed_on
+                    and observation.source == profile.benchmark_source
+                    for observation in self.source_state.capability_observations
+                )
+                if not matching_observation:
+                    raise ValueError(
+                        "Running pace profile must derive from the outlook source athlete state"
+                    )
         return self
 
 

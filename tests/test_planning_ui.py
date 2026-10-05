@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -8,11 +8,19 @@ from streamlit.testing.v1 import AppTest
 import streamlit as st
 
 from garmin_training.db.base import Base
-from garmin_training.db.models import CalendarWorkoutRequest, PlanVersion, RevisionRequest, SessionOutcome, TrainingGoal
+from garmin_training.db.models import (
+    CalendarWorkoutRequest,
+    PlanVersion,
+    RevisionRequest,
+    SessionOutcome,
+    TrainingGoal,
+    TrainingOutlookRevisionRecord,
+)
 from garmin_training.planning_lifecycle import accept_plan_version, accepted_version, create_plan_draft, get_active_plan
+from garmin_training.training_profile import save_training_profile
 from garmin_training.training_feedback import record_session_outcome
 from garmin_training.weekly_inputs import WeeklyInputs
-from garmin_training.weekly_targets import get_weekly_targets
+from garmin_training.weekly_targets import WeeklyTargets, get_weekly_targets, save_weekly_targets
 from test_planning_lifecycle import sample_plan
 
 
@@ -238,6 +246,42 @@ def test_weekly_target_editor_rejects_conflict_without_saving(ui_engine):
     assert any("Run days and recovery days cannot exceed 7" in item.value for item in app.error)
     with Session(ui_engine) as session:
         assert get_weekly_targets(session, date(2026, 9, 21)).run_days is None
+
+
+def test_four_week_running_outlook_is_created_and_visible_without_an_llm_call(ui_engine):
+    start = date(2026, 10, 5)
+    with Session(ui_engine) as session:
+        save_training_profile(session, {
+            "mileage": {"average_km_per_week": 24.0, "period_end": "2026-10-03"},
+            "recent_run_frequency": {"runs_per_week": 3, "period_end": "2026-10-03"},
+            "longest_run": {"distance_km": 10.0, "performed_on": "2026-09-28"},
+            "running_benchmark": {
+                "distance": "5k", "elapsed_seconds": 1500,
+                "kind": "actual", "as_of": "2026-10-01",
+            },
+            "legacy_preferences_reviewed": True,
+        }, expected_revision=0, as_of=date(2026, 10, 4))
+        for offset in range(4):
+            save_weekly_targets(session, WeeklyTargets(
+                week_start=start + timedelta(days=offset * 7),
+                run_days=3,
+                strength_days=0,
+                dance_days=0,
+                recovery_days=0,
+            ))
+        session.commit()
+
+    app = start_app(select_accepted=False)
+    widget(app.date_input, "Week").set_value(start).run()
+    widget(app.button, "Create outlook from selected week").click().run()
+
+    assert not app.exception and not app.error
+    assert any("Four-week running outlook v1 saved" in item.value for item in app.success)
+    assert any("All four weeks contain detailed running workouts" in item.value for item in app.caption)
+    assert any("Week 4:" in item.label and "Provisional" in item.label for item in app.expander)
+    with Session(ui_engine) as session:
+        row = session.scalar(select(TrainingOutlookRevisionRecord))
+        assert row is not None and row.start_date == start and row.status == "current"
 
 
 def test_calendar_request_editor_saves_and_validator_reads_the_week(ui_engine):

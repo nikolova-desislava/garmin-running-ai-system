@@ -72,9 +72,12 @@ No personal values were seeded or migrated during implementation.
 - Dated limitations with explicit clearance; review dates do not automatically
   remove them. Cleared limitations retain identity and dates.
 - A read-only context preview gathering existing goals, targets, calendar inputs
-  and recent recorded feedback. It now also shows the Stage 1 source-qualified
-  `AthleteStateSnapshot` and rolling four-week horizon as a clearly labelled preview.
-  The new projection is not yet used by production generation or snapshot v3.
+  and recent recorded feedback. It now also shows the source-qualified
+  `AthleteStateSnapshot`, four-week horizon and running-policy preview,
+  including current benchmark pace bands paired with RPE or an explicit unknown/stale
+  message. This setup view remains a preview rather than the weekly planner snapshot.
+  Creating a four-week outlook separately freezes the state used for the outlook;
+  weekly snapshot v4 then references its exact revision and actionable sessions.
   Imported activity history remains explicitly unavailable; completion does not
   imply actual kilometres.
 

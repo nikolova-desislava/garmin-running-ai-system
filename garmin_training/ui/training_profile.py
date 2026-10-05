@@ -30,6 +30,11 @@ def _lines(value):
     return tuple(line.strip() for line in value.splitlines() if line.strip())
 
 
+def _pace(seconds_per_km):
+    minutes, seconds = divmod(seconds_per_km, 60)
+    return f"{minutes}:{seconds:02d}/km"
+
+
 def _close_editor():
     st.session_state.pop("profile_editor", None)
 
@@ -254,13 +259,15 @@ def render_training_profile(session_factory, week_start):
                     context = build_training_context(session, week_start, as_of=date.today(),
                         accepted_plan_id=UUID(selected) if selected else None)
                 st.info(
-                    "Shared athlete-state preview only. It is not yet an input to current "
-                    "production plan generation or snapshot v3."
+                    "Shared athlete-state and running-policy preview. This is not the current "
+                    "weekly planner snapshot. Creating a four-week outlook separately freezes "
+                    "the facts used by its running plan."
                 )
                 st.write(
                     f"Factual cutoff: {context.factual_cutoff} · "
                     f"rolling outlook: {context.outlook_horizon.start_date} to "
-                    f"{context.outlook_horizon.end_date}. Week 1 is detailed; Weeks 2–4 are provisional."
+                    f"{context.outlook_horizon.end_date}. All weeks are detailed; Week 1 is "
+                    "actionable and Weeks 2–4 are provisional."
                 )
                 state = context.athlete_state
                 st.write(
@@ -272,9 +279,32 @@ def render_training_profile(session_factory, week_start):
                 )
                 for finding in state.missing_data:
                     st.info(f"{finding.message} [{finding.code}]")
+                policy = context.running_policy_preview
+                pace_profile = policy.pace_profile
+                if pace_profile is not None:
+                    st.write(
+                        f"Running pace model: {pace_profile.policy_id} · "
+                        f"self-reported {pace_profile.benchmark_kind.replace('_', ' ')} "
+                        f"{pace_profile.benchmark_distance} from {pace_profile.benchmark_observed_on} · "
+                        f"{pace_profile.freshness}."
+                    )
+                    for band in pace_profile.bands:
+                        st.write(
+                            f"{band.key.replace('_', ' ').title()}: "
+                            f"{_pace(band.pace.fastest_seconds_per_km)}–"
+                            f"{_pace(band.pace.slowest_seconds_per_km)} · "
+                            f"RPE {band.effort.minimum}–{band.effort.maximum}"
+                        )
+                for unknown in policy.unknowns:
+                    st.info(unknown)
+                st.caption(
+                    f"Purposeful running template catalog: {len(policy.templates)} reviewed options. "
+                    "The saved outlook applies a conservative subset and records why it selected each structure."
+                )
                 st.json({
                     "athlete_state": state.model_dump(mode="json"),
                     "outlook_horizon": context.outlook_horizon.model_dump(mode="json"),
+                    "running_policy_preview": policy.model_dump(mode="json"),
                 }, expanded=False)
                 st.caption(
                     "Prescribed intensity and quantities appear only inside commitment/prescription context. "

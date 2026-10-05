@@ -1,9 +1,10 @@
 # Rolling training outlook — approved plan
 
 Updated: 2026-10-04. Architecture and delivery order approved in user discussion.
-The shared planning foundation in Stage 1 is now implemented as a read-only
-projection and preview. Running trajectories, outlook persistence/generation and
-rolling replanning are not implemented yet.
+Stages 1–3 are implemented: the shared state projection, running policy contracts,
+immutable four-week running outlook revisions, visible detailed workouts, and the
+Week 1 handoff to the existing weekly proposal lifecycle. Feedback-driven rolling
+adaptation and explicit strength/HYROX coordination remain next.
 
 This is the current planning reference for `garmin-running`. It supersedes the
 delivery order and conflicting scope/names in [the earlier focused plan](user_first_adaptive_planning.md),
@@ -88,10 +89,11 @@ decisions without requiring separate detailed progression trajectories now.
 - Keep Garmin import/sync, raw export scans and report generation outside generation.
   No separate editable baseline database, LLM summary cache or queue is required.
 
-## Proposed contracts
+## Planning contracts
 
-These are proposed contracts, not claims that these classes/tables already exist.
-Implement only what the current slice needs, with explicit schema versions.
+This table describes the approved architecture. The implementation sections below
+state which contracts exist in the current slice. Keep explicit schema versions and
+add only the storage required by each stage.
 
 | Contract | Contents and purpose |
 | --- | --- |
@@ -229,12 +231,18 @@ summaries instead of copying obsolete explanations onto changed workouts.
 
 1. **Shared planning foundation:** athlete-state projection and horizon contracts;
    the bounded next-chat scope is below.
-2. **Minimal running trajectory representation:** independent dimensions, workout
-   structures, intensity prescriptions, conditions and references.
-3. **Outlook → Week 1 envelope → existing planner:** persist revisions and link
-   detailed weekly proposals. Include basic combined validation at this stage.
-4. **Useful running progression:** reviewed volume, long-run, quality, intensity
-   structure and pace/effort policies with missing-data fallbacks.
+2. **Minimal running trajectory representation (implemented):** independent dimensions, workout
+   structures, intensity prescriptions, conditions and references. The proposed
+   running behavior was isolated for review in
+   [the approved running outlook policy](running_outlook_policy_approval.md) before
+   the conservative subset was activated in Stage 3.
+3. **Outlook → existing weekly planner (implemented):** persist immutable revisions,
+   show detailed workouts in all four weeks, and copy the actionable Week 1 running
+   intentions into the existing draft/accept lifecycle. Existing targets and calendar
+   validation remain authoritative.
+4. **Feedback-driven running adaptation:** revise volume, long-run, quality and
+   structure decisions from completed facts and lightweight feedback, retaining
+   missing-data fallbacks and explicit reasons.
 5. **Strength/HYROX session quality:** intentions, relevant exercises/stations and
    compatible combinations coordinated with running; preserve available dose fields.
 6. **Richer multi-goal reconciliation and combined validation:** overlapping demands,
@@ -317,31 +325,114 @@ consumers. Never rewrite historical plan snapshots to fit new contracts.
   Existing recurring occurrence links and deletion/override ledger records prevent
   template duplication.
 - `training_outlook.py` defines the four contiguous Monday–Sunday week horizon,
-  detailed Week 1 versus provisional Weeks 2–4, revision/parent references, and a
-  foundation `TrainingOutlookRevision` containing its frozen source state. These are
-  contracts only; nothing is persisted or generated from them yet.
+  four detailed weeks with Week 1 actionable and Weeks 2–4 provisional,
+  revision/parent references, and a
+  `TrainingOutlookRevision` containing its frozen source state and optional running
+  trajectory. `running_outlook_service.py` now persists that contract separately.
 - The existing Training profile/context panel now shows the full state and horizon
-  as a labelled preview above the unchanged production planner context. It explicitly
-  says the projection is not an input to current generation or snapshot v3.
+  as a labelled setup preview. It explicitly distinguishes that preview from the
+  frozen outlook revision and weekly planner snapshot v4.
 
-See [the Stage 1 contract and projection notes](athlete_state.md). Stage 2 is the
-minimal running trajectory representation described in the delivery order above.
+See [the Stage 1 contract and projection notes](athlete_state.md).
 Verification: all 799 Python tests passed; 312 disposable PostgreSQL tests passed and
 the synthetic database was removed. No paid model calls or application records were
 used.
+
+## Stage 2 implementation: running representation and policy preview
+
+Stage 2 added contracts and transparent policy calculations without activating the
+production planner:
+
+- `running_pace.py` implements the versioned Daniels–Gilbert benchmark calculation,
+  explicit actual/estimated freshness windows, practical five-second pace ranges,
+  RPE/talk-test guidance and limitations. Stale or absent benchmarks produce no pace
+  prescription.
+- `running_trajectory.py` represents independent progression decisions, their factual
+  basis and unknowns, the existing `SessionIntent`, ordered run segments, explicit
+  time/distance arithmetic, recovery, primary role, segment intensity, prior-intention
+  links and purposeful template-selection reasons.
+- Pace prescriptions must match a current frozen benchmark profile. Segment arithmetic
+  never converts prescribed pace into an inferred duration, and planned quantities
+  remain separate from completed exposure.
+- All four weeks may contain detailed prescriptions. Week 1 is actionable while Weeks
+  2–4 remain provisional. `TrainingOutlookRevision` may carry the trajectory and checks
+  that its horizon and factual cutoff match the source state.
+- The existing context panel shows the selected benchmark, pace bands, RPE, template
+  metadata and policy unknowns as a separate read-only preview. At completion of
+  Stage 2, production snapshot v3 and generation still used their existing inputs.
+
+Stage 2 verification on 2026-10-04: 20 focused tests passed, all 806 Python tests
+passed, and 312 disposable PostgreSQL checks passed before the synthetic database was
+removed. It added no migration, paid model call or application-record write.
+
+## Stage 3 implementation: persisted four-week running outlook
+
+`running_outlook_service.py` now creates a deterministic, reviewable outlook from the
+approved policy boundary:
+
+- It loads one `AthleteStateSnapshot` plus the existing target/validation input for
+  each of four Monday–Sunday weeks. Saved run-day targets are exact. Auto uses the
+  saved recent run frequency; if neither exists, creation stops instead of guessing.
+- It holds the self-reported recent weekly distance as the volume basis instead of
+  assuming an automatic gain. When that distance is unknown, it prescribes explicit
+  time and effort without inventing kilometres. A declared longest recent run caps
+  the generated long-run allocation; fixed requested quantities retain authority.
+- It assigns easy, quality and long-run roles around known calendar/accepted
+  commitments, recovery dates and availability. Demanding HYROX, strength/dance
+  commitments, active limitations or low recovery make the running structures more
+  conservative. This is a scheduling heuristic, not measured fatigue.
+- The four-week structure rotation has a declared purpose: comfortable running,
+  controlled tempo/cruise work, controlled faster aerobic intervals, and progressive
+  or hotspot long-run variants where appropriate. Every segment has an explicit dose,
+  RPE and, only with a current benchmark, a versioned pace range. Four weeks is still
+  a rolling display, not a build/deload claim.
+- Every revision freezes source state, horizon, trajectory, builder version and input
+  fingerprint in `training_outlook_revisions`. Refreshing unchanged inputs is
+  idempotent; changed or rolled inputs create a parent-linked revision while keeping
+  old content. A partial unique index permits only one current single-user outlook.
+- Training displays all four detailed weeks above the calendar. Week 1 is actionable;
+  Weeks 2–4 are provisional. Creating or refreshing the outlook makes no model call
+  and accepts no workouts.
+- Weekly planner snapshot v4 stores the exact outlook revision and actionable session
+  identities. Python copies those run prescriptions unchanged into the weekly draft;
+  the existing model composes only remaining category demand. The existing draft,
+  validation, acceptance, feedback and report lifecycle remains in place.
+- A current-input fingerprint prevents generation from using a stale outlook after
+  profile, target, completion, feedback or commitment changes. Existing calendar
+  preflight and final weekly validation still enforce dates, counts, fixed details and
+  performed history.
+
+The exact revision link lives in the immutable `PlanVersion.planner_metadata` input
+snapshot. The same metadata records each outlook intention ID beside its persisted
+planned-session ID, so acceptance and later serialization retain explicit lineage
+without extra plan/session columns. The outlook never converts accepted/planned
+quantities into completed exposure and never infers distance, pace or embedded HYROX
+running from status.
+
+Stage 4 should use explicit completed facts and lightweight feedback to decide whether
+to preserve, reduce, replace or cautiously progress each dimension when the horizon
+rolls. It should also add explicit strength/HYROX weekly intentions and combined-demand
+review. AI-assisted outlook revision, imported Garmin activity matching and detailed
+strength/HYROX progression remain outside Stage 3.
+
+Stage 3 verification on 2026-10-04: all 814 Python tests passed. All 319 integration
+and migration checks passed against a disposable PostgreSQL database, which was then
+removed. Migration `7d91c3a4e6f2` is applied locally and `alembic check` reports no
+schema drift. No paid model call or application data write was made; the local
+PostgreSQL service remains running.
 
 ## Repository constraints
 
 | Current constraint | Treatment |
 | --- | --- |
-| Intent/horizon/capability types exist outside runtime planning | Reuse incrementally; do not claim scaffolding is active functionality. |
+| Multiweek strategy and weekly-envelope types are not active runtime layers | Add them only when strength/HYROX coordination or feedback adaptation needs them. |
 | Capability mappings and canonical movement vocabulary differ | Align and test references before relying on them for selection; avoid a huge ontology. |
 | Exact-window accepted loading and one globally active plan | Keep detailed plans week-scoped; separately project adjacent weeks. Outlook is not an active `TrainingPlan`. |
 | Free-text run/exercise doses | Introduce typed new doses with legacy compatibility, without invented backfill. |
 | Outcomes lack actual distance/structured execution | Keep unknown in stage 1; add explicit measurements/confirmation when needed. |
 | Hard availability policies are not fully persisted | Preserve preference/constraint distinction; extend only for a scoped consumer. |
 | Overlapping static policies and incomplete external-context snapshots | Review/version/freeze relevant policy context when generation is integrated. |
-| Offline evaluator accepts v2 while runtime snapshots use v3 | Add version-aware evaluation with integration; do not relabel old snapshots. |
+| Offline evaluator accepts older snapshots while runtime snapshots use v4 | Add version-aware evaluation with integration; do not relabel old snapshots. |
 
 ## Evaluation and exclusions
 

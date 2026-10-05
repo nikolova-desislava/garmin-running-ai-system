@@ -206,6 +206,41 @@ class TrainingPlan(TimestampMixin, Base):
     )
 
 
+class TrainingOutlookRevisionRecord(TimestampMixin, Base):
+    """Immutable persisted four-week outlook; content is validated by domain contracts."""
+
+    __tablename__ = "training_outlook_revisions"
+    __table_args__ = (
+        CheckConstraint("revision_number > 0", name="ck_training_outlook_revision_positive"),
+        CheckConstraint("start_date <= end_date", name="ck_training_outlook_date_order"),
+        CheckConstraint(
+            "status IN ('current', 'superseded')",
+            name="ck_training_outlook_status",
+        ),
+        UniqueConstraint("outlook_id", "revision_number", name="uq_training_outlook_revision"),
+        Index(
+            "uq_training_outlook_one_current",
+            "status",
+            unique=True,
+            postgresql_where=text("status = 'current'"),
+            sqlite_where=text("status = 'current'"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    outlook_id: Mapped[UUID] = mapped_column(Uuid, nullable=False, index=True)
+    revision_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    parent_revision_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("training_outlook_revisions.id", ondelete="SET NULL"), nullable=True
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="current")
+    start_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    end_date: Mapped[date] = mapped_column(Date, nullable=False)
+    factual_cutoff: Mapped[date] = mapped_column(Date, nullable=False)
+    input_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    content: Mapped[dict[str, Any]] = mapped_column(GOAL_TARGET_TYPE, nullable=False)
+
+
 class PlanVersion(TimestampMixin, Base):
     __tablename__ = "plan_versions"
     __table_args__ = (

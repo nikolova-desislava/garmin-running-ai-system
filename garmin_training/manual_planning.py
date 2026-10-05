@@ -85,6 +85,10 @@ def change_accepted_workout(session, session_id: UUID, *, changes: dict | None =
         payload["sessions"].remove(selected)
     else:
         selected.update(changes)
+        if changes:
+            # An explicit edit creates a new user-owned prescription. Retain the
+            # session lineage, but do not claim it is still the exact outlook intention.
+            selected.pop("outlook_intention_id", None)
         destination = CalendarWorkoutRequest.require_calendar_date(selected["date"])
         if destination < as_of:
             raise ValueError("Move an upcoming workout to today or a future date")

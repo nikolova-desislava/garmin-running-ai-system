@@ -108,13 +108,18 @@ def load_input_snapshot(session, start: date, end: date, *, as_of: date | None =
                              "outcome": outcome.status if outcome else None})
     accepted.sort(key=lambda record: record["prescription"]["source_session_id"])
     goals = [goal.model_dump(mode="json") for goal in list_goals(session, include_archived=False)]
-    return {"schema_version": 3, "counting_policy": "weekly-day-counts-v1", "start": start.isoformat(), "end": end.isoformat(),
+    from garmin_training.running_outlook_service import (
+        actionable_outlook_snapshot,
+    )
+    outlook = actionable_outlook_snapshot(session, start, as_of=as_of)
+    return {"schema_version": 4, "counting_policy": "weekly-day-counts-v1", "start": start.isoformat(), "end": end.isoformat(),
             "scheduling_policy": POLICY_VERSION,
             "as_of": as_of.isoformat(), "weeks": weeks,
             "feedback_context": format_recent_feedback_context(session, as_of=as_of),
             "base_version_id": str(current.id) if current else None, "accepted_sessions": accepted,
             "manual_removed": current.planner_metadata.get("manual_removed", []) if current else [],
-            "goals": goals, "planning_profile": load_planning_profile(session, as_of=as_of)}
+            "goals": goals, "planning_profile": load_planning_profile(session, as_of=as_of),
+            "running_outlook": outlook}
 
 
 def snapshot_week_input(snapshot, week):
@@ -131,6 +136,9 @@ def snapshot_week_input(snapshot, week):
                 and snapshot['as_of'] <= item['date']
                 and monday.isoformat() <= item['date'] <= sunday.isoformat()):
             protected.append({'date': item['date'], 'category': TYPE_CATEGORY[item['type']]})
+    for item in (snapshot.get('running_outlook') or {}).get('actionable_sessions', []):
+        if monday.isoformat() <= item['date'] <= sunday.isoformat():
+            protected.append({'date': item['date'], 'category': 'run'})
     return WeekValidationInput(targets=week['targets'], as_of=snapshot['as_of'],
         requests=[{k: r[k] for k in ('week_start', 'request_date', 'workout')} for r in week['requests']],
         performed=week['performed'], day_policy=week.get('day_policy', {}), protected=protected,
@@ -162,7 +170,7 @@ def ensure_snapshot_current(session, snapshot):
     if not isinstance(snapshot, dict) or not required <= snapshot.keys():
         raise ValueError('This legacy draft is missing required planning history. Its saved contents remain viewable. '
                          'Discard it and generate a fresh proposal before revising or accepting.')
-    if snapshot.get('schema_version', 1) not in (1, 2, 3):
+    if snapshot.get('schema_version', 1) not in (1, 2, 3, 4):
         raise ValueError('This draft uses an unsupported snapshot schema. Generate a fresh proposal with the current planner.')
     try:
         for key in ('as_of', 'start', 'end'):
@@ -178,6 +186,11 @@ def ensure_snapshot_current(session, snapshot):
         raise ValueError("This draft predates structured goals. Generate a fresh proposal before accepting.")
     if snapshot.get("schema_version", 1) < 3 or "planning_profile" not in snapshot:
         raise ValueError("This draft predates saved-profile planning. Generate a fresh proposal; its original inputs cannot be reconstructed.")
+    if snapshot.get("schema_version", 1) < 4 or "running_outlook" not in snapshot:
+        raise ValueError(
+            "This draft predates running-outlook integration. Generate a fresh proposal; "
+            "its original outlook inputs cannot be reconstructed."
+        )
     if snapshot['planning_profile'] != current['planning_profile']:
         raise ValueError("Training profile or legacy preferences changed. Generate a fresh proposal before accepting.")
     if current["base_version_id"] and not snapshot["base_version_id"]:
@@ -225,6 +238,11 @@ def validate_proposal(payload, snapshot, *, revision_scope=None):
     old = {r["prescription"]["source_session_id"]: r for r in snapshot["accepted_sessions"]}
     linked = {}
     sources = {}
+    outlook = {
+        item["outlook_intention_id"]: item
+        for item in (snapshot.get("running_outlook") or {}).get("actionable_sessions", [])
+    }
+    seen_outlook = {}
     for item in items:
         source = item.get("source_session_id")
         # Compatibility with older outputs: retain an unambiguous identity only.
@@ -236,6 +254,20 @@ def validate_proposal(payload, snapshot, *, revision_scope=None):
                 record["prescription"].get(k) == item.get(k) for k in ("date", "type", "template_id"))]
             if len(candidates) == 1:
                 source = item["source_session_id"] = candidates[0]
+        intention_id = item.get("outlook_intention_id")
+        if intention_id:
+            if intention_id in outlook:
+                if intention_id in seen_outlook:
+                    raise ValueError("Each outlook running intention needs one valid unique identity")
+                expected = outlook[intention_id]
+                if any(item.get(key) != value for key, value in expected.items()
+                       if key != "source_session_id"):
+                    raise ValueError("A weekly proposal cannot rewrite its actionable outlook run")
+                seen_outlook[intention_id] = item
+            elif not source or source not in old or (
+                old[source]["prescription"].get("outlook_intention_id") != intention_id
+            ):
+                raise ValueError("An outlook intention ID must resolve to the current outlook or accepted lineage")
         if source:
             if source not in old or source in sources:
                 raise ValueError("Each retained accepted session needs a unique valid source_session_id")
@@ -264,6 +296,8 @@ def validate_proposal(payload, snapshot, *, revision_scope=None):
                 "manually removed that activity. Generate again to schedule it on another allowed date, "
                 "or add a calendar workout there if you want to allow it again. "
                 "Reset generated week preserves individual workout deletions.")
+    if set(seen_outlook) != set(outlook):
+        raise ValueError("Proposal omitted an actionable outlook running intention")
     for identity, request in requests.items():
         item = linked.get(identity)
         if item is None:

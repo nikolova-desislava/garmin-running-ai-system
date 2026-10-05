@@ -1,9 +1,10 @@
 # Shared planning foundation
 
-Stage 1 of the approved [rolling training outlook](training_outlook_plan.md) adds a
-typed, read-only athlete-state projection and minimal outlook contracts. It does
-not alter current plan generation, prompts, snapshot v3, accepted plans, database
-tables or reports.
+Stage 1 of the approved [rolling training outlook](training_outlook_plan.md) added a
+typed, read-only athlete-state projection and minimal outlook contracts. That bounded
+stage did not alter generation, prompts, accepted plans, database tables or reports.
+Stage 3 now consumes the projection through a separately created outlook revision;
+the state builder itself remains read only.
 
 ## State contract and time boundaries
 
@@ -64,18 +65,19 @@ are not recreated by the projection.
 
 `garmin_training/training_outlook.py` defines:
 
-- `RollingPlanningHorizon`: exactly four contiguous Monday–Sunday weeks, with Week 1
-  detailed and Weeks 2–4 provisional. Its semantics explicitly say this is a rolling
-  outlook, not a physiological block.
+- `RollingPlanningHorizon`: exactly four contiguous detailed Monday–Sunday weeks, with
+  Week 1 actionable and Weeks 2–4 provisional. Its semantics explicitly say this is
+  a rolling outlook, not a physiological block.
 - `OutlookRevisionReference`: outlook series identity, revision identity/number and
   parent revision identity.
 - `TrainingOutlookRevision`: the minimal immutable contract tying a horizon to the
   frozen `AthleteStateSnapshot` that informed it.
 
-These objects have JSON round-trip tests but no database persistence or generator.
-The Training profile/context panel shows the state and horizon with source IDs,
-dates, known facts and unknowns. The panel labels them as a preview and continues to
-show the current production planner context separately underneath.
+These objects have JSON round-trip tests. `running_outlook_service.py` now persists a
+frozen `TrainingOutlookRevision` and builds its running trajectory; it does not turn
+the state projection into a mutable source-of-truth table. The Training profile/context
+panel still labels the state and policy as a setup preview and keeps it distinct from
+the exact saved outlook revision used by weekly planner snapshot v4.
 
 ## Verification and next stage
 
@@ -92,7 +94,8 @@ PostgreSQL run passed **312 tests** against metadata-created and migrated schema
 removed its synthetic database. No paid model call or application-record write was
 made. The repository PostgreSQL service was returned to its prior stopped state.
 
-Stage 2 adds the minimal running trajectory representation: independent progression
-dimensions, ordered workout structures, planned intensity prescriptions, conditions
-and references. It does not yet persist or generate the four-week outlook; that
-integration remains Stage 3.
+Stage 2 added the minimal running trajectory representation, purposeful template
+catalog and versioned benchmark-to-pace/RPE preview. Stage 3 now freezes this
+projection inside persisted outlook revisions and feeds only the actionable Week 1
+running intentions into the weekly planner. See
+[the running outlook implementation](running_outlook.md).

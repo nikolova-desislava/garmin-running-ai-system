@@ -121,7 +121,9 @@ class PlanOutput:
         snapshot = self.snapshot
         self.demand = planning_demand(snapshot)
         requests = {r['id']: r for w in snapshot['weeks'] for r in w['requests']}
-        self.protected, editable = [], {}
+        outlook = snapshot.get('running_outlook') or {}
+        self.outlook_sessions = deepcopy(outlook.get('actionable_sessions', []))
+        self.protected, editable = list(self.outlook_sessions), {}
         for record in snapshot['accepted_sessions']:
             item = record['prescription']
             if prescription_is_protected(record, requests) or (
@@ -221,7 +223,8 @@ class PlanOutput:
                 'Fill every requested slot once, with only the editable fields in its schema. Python supplies '
                 'its fixed date, details and identity. Optional accepted slots may appear at most once; use '
                 'slot=new to satisfy remaining demand or propose appropriate Auto work. Python copies protected/past prescriptions unchanged: '
-                'do not output them again. completed_requests are facts, not future workouts. '
+                'do not output them again. Running-outlook sessions are also copied unchanged; '
+                'do not output or replace them. completed_requests are facts, not future workouts. '
                 'Dates and numeric weekly targets override legacy notes. Count distinct dates, HYROX as strength. '
                 'Explicit counts are exact, null means Auto. Account for actual completion dates. '
                 'Do not invent past training, times, or completion, or restore manually removed workouts. '

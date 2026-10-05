@@ -62,7 +62,10 @@ def render_plan_toolbar(view, session_factory):
                 st.error(f"Could not generate plan: {error}")
             else:
                 _proposal_created(result, session_factory)
-        st.caption("Uses AI. Creates a proposal for this week; saved workouts change only when you accept.")
+        st.caption(
+            "Uses AI. If a four-week outlook starts here, its Week 1 runs are copied unchanged while "
+            "the remaining week is composed. Saved workouts change only when you accept."
+        )
         return False
 
     show = st.radio("Calendar view", ["Current week", "Review proposal"], index=1,

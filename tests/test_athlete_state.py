@@ -271,7 +271,10 @@ def test_conflicting_lineage_outcomes_are_reported_and_counted_once(engine):
 def test_rolling_horizon_and_revision_contracts_round_trip(engine):
     horizon = RollingPlanningHorizon.four_weeks(HORIZON_START, factual_cutoff=CUTOFF)
     assert horizon.end_date == HORIZON_END
-    assert [week.detail for week in horizon.weeks] == ["detailed", "provisional", "provisional", "provisional"]
+    assert [week.content_detail for week in horizon.weeks] == ["detailed"] * 4
+    assert [week.planning_status for week in horizon.weeks] == [
+        "actionable", "provisional", "provisional", "provisional",
+    ]
     assert horizon.horizon_semantics == "rolling_outlook_not_physiological_block"
     with Session(engine) as session:
         state = build_athlete_state_snapshot(

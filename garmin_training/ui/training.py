@@ -12,6 +12,7 @@ from garmin_training.recurring_calendar import sync_recurring_week
 from garmin_training.ui.calendar_editor import render_calendar, render_details
 from garmin_training.ui.feedback import render_recovery_checkin_form
 from garmin_training.ui.plan_review import render_plan_toolbar, render_plan_review
+from garmin_training.ui.running_outlook import render_running_outlook
 from garmin_training.ui.state import initialize, navigate, refresh
 from garmin_training.weekly_targets import TARGET_LABELS, WeeklyTargets, save_weekly_targets
 from garmin_training.weekly_validation import LABELS, describe_conflict
@@ -104,6 +105,7 @@ def render_training():
         return
     for notice in notices:
         st.info(notice)
+    render_running_outlook(session_factory, view.week_start)
     if len(view.accepted_choices) > 1:
         choices = {str(v.training_plan_id): v for v in view.accepted_choices}
         if selected not in choices:

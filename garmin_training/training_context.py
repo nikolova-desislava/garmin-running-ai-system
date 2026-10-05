@@ -12,6 +12,8 @@ from garmin_training.planning_domain import Goal
 from garmin_training.training_feedback import format_recent_feedback_context
 from garmin_training.training_profile import SavedTrainingProfile, get_training_profile
 from garmin_training.planning_profile import load_planning_profile
+from garmin_training.running_pace import pace_profile_from_state
+from garmin_training.running_trajectory import RunningPolicyPreview
 from garmin_training.training_outlook import RollingPlanningHorizon
 from garmin_training.training_workspace import TrainingWeek, load_training_week
 
@@ -28,6 +30,7 @@ class TrainingContext:
     planning_profile: dict
     athlete_state: AthleteStateSnapshot
     outlook_horizon: RollingPlanningHorizon
+    running_policy_preview: RunningPolicyPreview
     history_status: str = "unavailable"
 
 
@@ -53,6 +56,7 @@ def build_training_context(session: Session, week_start: date, *, as_of: date,
             commitment_start=outlook_horizon.start_date,
             commitment_end=outlook_horizon.end_date,
         )
+        pace_profile = pace_profile_from_state(athlete_state)
     missing = ["Imported activity history is not connected to this preview yet."]
     if profile is None:
         missing.append("Training profile has not been saved.")
@@ -65,9 +69,22 @@ def build_training_context(session: Session, week_start: date, *, as_of: date,
             missing.append("Equipment access is not known.")
     if not any(goal.status == "active" for goal in goals):
         missing.append("No active goals are configured.")
+    policy_unknowns = []
+    if pace_profile is None:
+        policy_unknowns.append(
+            "No dated current benchmark is available, so pace ranges remain unknown; use RPE."
+        )
+    elif pace_profile.freshness == "stale":
+        policy_unknowns.append(
+            "The available benchmark is stale, so pace ranges remain unavailable until it is refreshed."
+        )
+    running_policy_preview = RunningPolicyPreview(
+        pace_profile=pace_profile,
+        unknowns=tuple(policy_unknowns),
+    )
     return TrainingContext(
         as_of=as_of, factual_cutoff=factual_cutoff, profile=profile, goals=goals,
         week=week, feedback=feedback, missing=tuple(missing),
         planning_profile=planning_profile, athlete_state=athlete_state,
-        outlook_horizon=outlook_horizon,
+        outlook_horizon=outlook_horizon, running_policy_preview=running_policy_preview,
     )
