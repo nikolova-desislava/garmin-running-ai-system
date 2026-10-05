@@ -11,14 +11,17 @@ from sqlalchemy.orm import Session
 
 from garmin_training.calendar_request_service import create_workout_request
 from garmin_training.calendar_completion import complete_workout_request
+from garmin_training.athlete_state import ActualMetrics, SessionExposure
 from garmin_training.db.base import Base
 from garmin_training.db.models import TrainingOutlookRevisionRecord
 from garmin_training.planner_output import PlanOutput, SUMMARIES
 from garmin_training.planning_inputs import check_input_feasibility, load_input_snapshot
 from garmin_training.planning_lifecycle import accept_plan_version, create_plan_draft, plan_version_to_json
 from garmin_training.running_outlook_service import (
+    build_running_trajectory,
     create_training_outlook,
     get_current_training_outlook,
+    load_outlook_build_input,
 )
 from garmin_training.training_profile import save_training_profile
 from garmin_training.weekly_targets import WeeklyTargets, save_weekly_targets
@@ -43,7 +46,7 @@ def outlook_engine():
     engine.dispose()
 
 
-def seed_profile_and_targets(session: Session, *, mileage=True, run_days=3):
+def seed_profile_and_targets(session: Session, *, mileage=True, mileage_km=24.0, run_days=3):
     profile = {
         "recent_run_frequency": {"runs_per_week": 3, "period_end": "2026-10-03"},
         "longest_run": {"distance_km": 10.0, "performed_on": "2026-09-28"},
@@ -55,7 +58,10 @@ def seed_profile_and_targets(session: Session, *, mileage=True, run_days=3):
         "legacy_preferences_reviewed": True,
     }
     if mileage:
-        profile["mileage"] = {"average_km_per_week": 24.0, "period_end": "2026-10-03"}
+        profile["mileage"] = {
+            "average_km_per_week": mileage_km,
+            "period_end": "2026-10-03",
+        }
     save_training_profile(session, profile, expected_revision=0, as_of=CUTOFF)
     for index in range(4):
         week = START + timedelta(days=index * 7)
@@ -108,9 +114,91 @@ def test_create_persist_and_link_actionable_outlook_to_weekly_draft(outlook_engi
     ]
     assert all(len({item.scheduled_date for item in week.sessions}) == 3
                for week in trajectory.weeks)
-    assert all(round(sum(item.structure.dose_summary().explicit_distance_km
-                         for item in week.sessions), 1) == 24.0
-               for week in trajectory.weeks)
+    assert [week.progression_stage for week in trajectory.weeks] == [
+        "establish", "build", "build", "recovery",
+    ]
+    assert [round(sum(item.structure.dose_summary().explicit_distance_km
+                      for item in week.sessions), 1)
+            for week in trajectory.weeks] == [24.0, 26.5, 28.5, 23.0]
+    assert [week.quality_emphasis for week in trajectory.weeks] == [
+        "tempo", "intervals", "tempo", "reduced",
+    ]
+    quality = [
+        next((item for item in week.sessions if item.structure.primary_role == "quality"), None)
+        for week in trajectory.weeks
+    ]
+    assert [item.structure.template_id if item else None for item in quality] == [
+        "tempo_3x1km", "intervals_12x400m", "tempo_2x2km", "cruise_intervals",
+    ]
+    assert [week.long_run_variant for week in trajectory.weeks] == [
+        "comfortable", "progressive", "hotspot", "comfortable",
+    ]
+    assert [
+        (segment.repetitions, segment.distance_metres)
+        for segment in quality[1].structure.segments if segment.kind == "work"
+    ] == [(12, 400.0)]
+    assert [segment.kind for segment in quality[1].structure.segments] == [
+        "warm_up", "work", "cool_down",
+    ]
+    assert quality[1].structure.segments[0].distance_metres == 1_200
+    interval_pace = next(
+        segment.intensity.pace for segment in quality[1].structure.segments
+        if segment.kind == "work"
+    )
+    assert interval_pace is not None
+    assert interval_pace.fastest_seconds_per_km <= 270
+    for week in trajectory.weeks[:3]:
+        total = sum(item.structure.dose_summary().explicit_distance_km
+                    for item in week.sessions)
+        quality_total = sum(
+            item.structure.dose_summary().explicit_distance_km
+            for item in week.sessions if item.structure.primary_role == "quality"
+        )
+        long_total = sum(
+            item.structure.dose_summary().explicit_distance_km
+            for item in week.sessions if item.structure.primary_role == "long"
+        )
+        assert 0.25 <= quality_total / total <= 0.35
+        assert 0.35 <= long_total / total <= 0.45
+        assert 0.25 <= (total - quality_total - long_total) / total <= 0.40
+    for week in trajectory.weeks:
+        for intention in week.sessions:
+            for segment in intention.structure.segments:
+                assert segment.distance_metres is None or segment.distance_metres % 100 == 0
+                assert segment.intensity.pace is not None
+            if intention.structure.primary_role in {"easy", "long"}:
+                distance = intention.structure.dose_summary().explicit_distance_km
+                assert distance * 2 == int(distance * 2)
+    for intention in (item for item in quality if item is not None):
+        assert intention.structure.segments[0].kind == "warm_up"
+        assert intention.structure.segments[0].distance_metres >= 1_000
+        assert intention.structure.segments[-1].kind == "cool_down"
+        assert intention.structure.segments[-1].distance_metres == 1_000
+        assert 1_000 <= intention.structure.segments[0].distance_metres <= 2_000
+        for segment in intention.structure.segments:
+            if segment.recovery_between is not None:
+                assert segment.recovery_between.mode == "walk"
+                assert segment.recovery_between.distance_metres is None
+                assert segment.recovery_between.duration_seconds in {45, 60, 90, 120}
+            if segment.kind == "recovery":
+                assert segment.mode == "walk"
+                assert segment.distance_metres is None
+    first_tempo = next(
+        segment.intensity.pace for segment in quality[0].structure.segments
+        if segment.kind == "work"
+    )
+    longer_tempo = next(
+        segment.intensity.pace for segment in quality[2].structure.segments
+        if segment.kind == "work"
+    )
+    assert first_tempo is not None and longer_tempo is not None
+    assert first_tempo.fastest_seconds_per_km > longer_tempo.fastest_seconds_per_km
+    assert first_tempo.fastest_seconds_per_km == 310
+    assert first_tempo.slowest_seconds_per_km == 320
+    assert all(
+        segment.intensity.pace_source == "benchmark_session_specific"
+        for segment in quality[0].structure.segments if segment.kind == "work"
+    )
     linked = [item for item in trajectory.weeks[0].sessions
               if f"calendar_request:{request.id}" in item.source_commitment_ids]
     assert len(linked) == 1 and linked[0].structure.dose_summary().explicit_distance_km == 6
@@ -120,6 +208,15 @@ def test_create_persist_and_link_actionable_outlook_to_weekly_draft(outlook_engi
         assert snapshot["schema_version"] == 4
         assert snapshot["running_outlook"]["revision_id"] == str(revision_id)
         assert len(snapshot["running_outlook"]["actionable_sessions"]) == 3
+        assert any(
+            "120 sec walk recovery" in item["run_format"]
+            for item in snapshot["running_outlook"]["actionable_sessions"]
+        )
+        tempo_session = next(
+            item for item in snapshot["running_outlook"]["actionable_sessions"]
+            if item["workout"]["subtype"] == "tempo"
+        )
+        assert tempo_session["workout"]["distance_km"] is not None
         check_input_feasibility(session, snapshot)
         contract = PlanOutput(snapshot)
         payload = contract.assemble(response_for(contract))
@@ -168,6 +265,14 @@ def test_idempotent_refresh_and_rolling_revision_preserve_overlapping_workouts(o
     assert rolled.reference.outlook_id == first.reference.outlook_id
     assert rolled.reference.parent_revision_id == first.reference.revision_id
     assert rolled.reference.revision_number == 2
+    assert rolled.running_trajectory.progression_anchor_date == START
+    assert [week.progression_stage for week in rolled.running_trajectory.weeks] == [
+        "build", "build", "recovery", "return",
+    ]
+    assert any(
+        item.structure.template_id == "intervals_6x800m"
+        for item in rolled.running_trajectory.weeks[-1].sessions
+    )
     before = {item.scheduled_date: (item.intention_id, item.structure)
               for week in first.running_trajectory.weeks[1:]
               for item in week.sessions}
@@ -199,6 +304,102 @@ def test_unknown_distance_uses_time_and_effort_without_fabricating_kilometres(ou
             assert summary.explicit_duration_min > 0
             assert all(segment.intensity.effort.minimum >= 2
                        for segment in intention.structure.segments)
+
+
+def test_generated_role_shares_respect_bounds_after_half_km_rounding(outlook_engine):
+    with Session(outlook_engine) as session:
+        seed_profile_and_targets(session, mileage_km=13.0)
+        session.commit()
+    with Session(outlook_engine) as session, session.begin():
+        outlook = create_training_outlook(session, START, cutoff=CUTOFF)
+
+    week = outlook.running_trajectory.weeks[0]
+    total = sum(item.structure.dose_summary().explicit_distance_km for item in week.sessions)
+    quality = sum(
+        item.structure.dose_summary().explicit_distance_km
+        for item in week.sessions if item.structure.primary_role == "quality"
+    )
+    long_run = sum(
+        item.structure.dose_summary().explicit_distance_km
+        for item in week.sessions if item.structure.primary_role == "long"
+    )
+    assert 0.25 <= quality / total <= 0.35
+    assert 0.35 <= long_run / total <= 0.45
+    assert all(
+        item.structure.dose_summary().explicit_distance_km * 2
+        == int(item.structure.dose_summary().explicit_distance_km * 2)
+        for item in week.sessions
+    )
+
+
+def test_recent_weak_run_feedback_suppresses_build_and_quality(outlook_engine):
+    with Session(outlook_engine) as session:
+        seed_profile_and_targets(session)
+        session.commit()
+    with Session(outlook_engine) as session:
+        value = load_outlook_build_input(session, START, cutoff=CUTOFF)
+    weak_run = SessionExposure(
+        performance_id="session_outcome:synthetic-weak-run",
+        performed_on=CUTOFF - timedelta(days=1),
+        date_basis="user_reported",
+        completion_kind="completed",
+        performed_activity_type="run",
+        classification_basis="completed_prescription",
+        actual=ActualMetrics(feeling="weak", weak_reasons=("low_energy",)),
+        source_refs=(),
+    )
+    state = value.state.model_copy(update={
+        "actual_exposures": (*value.state.actual_exposures, weak_run),
+    })
+    trajectory = build_running_trajectory(value.model_copy(update={"state": state}))
+
+    assert [week.progression_stage for week in trajectory.weeks] == ["recovery"] * 4
+    assert [week.quality_emphasis for week in trajectory.weeks] == ["reduced"] * 4
+    assert all(
+        item.structure.primary_role != "quality"
+        for week in trajectory.weeks for item in week.sessions
+    )
+
+
+def test_scheduled_recovery_reduces_volume_by_twenty_percent_and_keeps_reduced_quality(
+    outlook_engine,
+):
+    with Session(outlook_engine) as session:
+        seed_profile_and_targets(session)
+        session.commit()
+    with Session(outlook_engine) as session, session.begin():
+        outlook = create_training_outlook(session, START, cutoff=CUTOFF)
+
+    week = outlook.running_trajectory.weeks[3]
+    total = sum(item.structure.dose_summary().explicit_distance_km for item in week.sessions)
+    quality = [item for item in week.sessions if item.structure.primary_role == "quality"]
+    assert total == 23.0
+    assert len(quality) == 1
+    assert week.quality_emphasis == "reduced"
+    assert quality[0].structure.dose_summary().explicit_distance_km == 4.5
+
+
+def test_plan_only_progression_stays_within_the_unconfirmed_baseline_cap(outlook_engine):
+    with Session(outlook_engine) as session:
+        seed_profile_and_targets(session)
+        session.commit()
+    with Session(outlook_engine) as session:
+        value = load_outlook_build_input(session, START, cutoff=CUTOFF)
+
+    trajectory = build_running_trajectory(
+        value,
+        progression_anchor=START - timedelta(weeks=5),
+    )
+    weekly_totals = [
+        sum(item.structure.dose_summary().explicit_distance_km for item in week.sessions)
+        for week in trajectory.weeks
+    ]
+
+    assert max(weekly_totals) <= 28.5  # floor(24 km baseline × 120%) to a 0.5 km step
+    assert any(
+        item.structure.template_id == "interval_ladder_200_400_800_400_200"
+        for week in trajectory.weeks for item in week.sessions
+    )
 
 
 def test_outlook_requires_an_explicit_or_saved_run_count(outlook_engine):

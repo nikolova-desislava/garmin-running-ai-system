@@ -166,6 +166,17 @@ def test_segment_arithmetic_never_derives_duration_from_pace():
     }
 
 
+def test_walking_recovery_is_timed_and_never_counted_as_distance():
+    recovery = SegmentRecovery(
+        duration_seconds=60,
+        effort=effort(),
+        mode="walk",
+    )
+    assert recovery.distance_metres is None
+    with pytest.raises(ValidationError, match="Walking recovery must use a timed dose"):
+        SegmentRecovery(distance_metres=400, effort=effort(), mode="walk")
+
+
 def test_hotspot_keeps_long_role_and_records_segment_level_exposure():
     structure = RunWorkoutStructure(
         template_id="hotspot_long",

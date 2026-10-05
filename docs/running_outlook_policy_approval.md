@@ -57,6 +57,12 @@ Relevant reviewed sources:
 - [Interval versus continuous training meta-analysis](https://pubmed.ncbi.nlm.nih.gov/31606879/): both methods belong in training; programme duration, athlete capacity and interval dose affect results.
 - [Subjective intensity-method review](https://pubmed.ncbi.nlm.nih.gov/35507232/): RPE and the talk test are practical intensity tools when laboratory anchors are unavailable.
 - [Single-session distance cohort](https://pubmed.ncbi.nlm.nih.gov/40623829/): supports inspecting an individual run against the longest recent run, but does not create a personal safety threshold or validate the weekly 10% rule.
+- [Individualized recreational-runner trial](https://pubmed.ncbi.nlm.nih.gov/35975912/):
+  used recovery-informed 5% increases and 25% reductions and supports adapting load
+  direction to recovery; it does not establish one universal percentage.
+- [Weekly-distance progression cohort](https://pubmed.ncbi.nlm.nih.gov/25155475/):
+  did not find a universal injury difference at the conventional 10% boundary and
+  reinforces treating exact weekly percentages as coaching heuristics.
 - [World Athletics long-run example](https://worldathletics.org/news/news/cherop-returns-to-scotiabank-toronto-waterfro): documents faster finishes in established coaching practice; it is coaching evidence, not proof that fast-finish long runs are superior.
 - [World Athletics speed-training guidance](https://worldathletics.org/personal-best/performance/speed-training-endurance-runners-benefits-limits): supports purposeful faster running and highlights its need for controlled introduction.
 
@@ -162,7 +168,16 @@ to make every long run different.
   principal quality demand.
 
 Maximal sprinting is outside the initial library. Faster work is controlled and
-receives a warm-up, cool-down and explicit recovery.
+receives a 1–2 km warm-up, an exactly 1 km cool-down when distance is known, and
+timed walking recovery. The initial recovery mapping is 45 seconds after 200 m,
+60 seconds after 400 m, 90 seconds after 800 m and 120 seconds after kilometre-plus
+work. Walking recovery is a timed instruction and is excluded from running distance.
+For interval sessions, the distance split is warm-up → work repetitions → cooldown;
+an easy running extension is not inserted between the warm-up and work. Repetition
+counts absorb the quality-distance requirement. Tempo pace ranges use the faster end
+of the supported benchmark-derived range while remaining slower than interval work.
+Scheduled recovery weeks retain a smaller quality dose; adverse recovery context may
+replace quality with easy running.
 
 ## Purposeful variation and progression
 
@@ -233,7 +248,22 @@ positive recovery evidence.
 
 ## Distance policy
 
-- Do not apply an automatic weekly percentage increase.
+- Use persistent stages across rolling outlooks: establish, build, recovery and
+  return. The stage belongs to the dated trajectory and does not restart merely
+  because a later week becomes Week 1.
+- The first stable build uses a 10% plan-to-plan increase; later stable builds may
+  use up to 12%, rounded to the nearest 0.5 km. Scheduled recovery weeks reduce the
+  latest build peak by 20%; adverse recovery context may reduce it by up to 30% and
+  replace quality with easy running. Return weeks resume from the pre-recovery peak
+  rather than adding missed distance.
+- For a normal three-run generated week, keep the quality session at 25–35% of
+  weekly distance and the long run at 35–45%; the easy run receives the remainder.
+  These are dose-shape bounds, not a reason to rewrite an explicitly fixed calendar
+  quantity.
+- Until explicitly recorded actual distance or an updated saved baseline supports a
+  new ceiling, cap this deterministic trajectory at 20% above the saved self-reported
+  baseline. Completion status supports continuity but does not prove the kilometres
+  were completed.
 - Compare weekly total and each individual run separately, in absolute and relative
   terms where a non-zero baseline exists.
 - A run above 110% of the known longest run in the preceding 30 days receives the
@@ -396,26 +426,35 @@ Stage 2 implements this representation:
 - Conditions, reasons, unknowns and prior-intention references
 - Detailed-but-provisional future week semantics
 
-Stage 3 applies a conservative initial policy subset:
+Stage 3 initially applied a held-volume policy. The approved follow-up now applies:
 
 - Persisted immutable outlook revisions with frozen source state
-- Four detailed weeks using exact/Auto run counts and a held self-reported volume basis
+- Four detailed weeks using exact/Auto run counts and a persistent staged volume basis
 - Time/RPE fallback when distance or a current benchmark is unavailable
-- Purposeful template selection around recovery and known commitments
+- 10% first stable builds and up to 12% later stable builds, with 20% scheduled
+  recovery reductions (up to 30% in adverse recovery context), practical 0.5 km
+  rounding and 25–35% quality / 35–45% long-run dose-shape bounds for generated
+  three-run weeks
+- Alternating tempo/interval families with practical distance templates, purposeful
+  long-run variants, timed walking recoveries and reduced quality in scheduled
+  recovery weeks, plus session-specific benchmark pace ranges
 - Exact Week 1 revision/intention links in weekly planner snapshot v4
 - Python-owned Week 1 run prescriptions that the model cannot rewrite
 
-Stage 3 does not add a model call for outlook creation, automatically accept workouts,
-progress volume or pace because time passed, or adapt a rolled outlook from completion
-feedback. That feedback-driven controller remains Stage 4.
+The deterministic follow-up does not add a model call, automatically accept workouts,
+or advance pace because time passed. Its bounded volume changes are explicit
+plan-to-plan coaching heuristics; feedback-driven baseline recalibration remains
+Stage 4.
 
 ## Approval record
 
 The user approved this strategy on 2026-10-04 with the understanding that the policy
 can be revised after practical review, and subsequently authorized the Stage 3
-implementation. No paid model call was authorized or used.
+implementation. On 2026-10-05 the user approved the staged distance policy, practical
+rounding, pace-first display and purposeful tempo/interval alternation documented
+above. No paid model call was authorized or used.
 
-Implementation verification: the full suite passed 814 tests, and 319 planner/database
-tests passed against a disposable PostgreSQL database which the check removed.
-Migration `7d91c3a4e6f2` is applied locally with no schema drift. No application-record
-write was made.
+Current implementation verification: the full Python suite passed 819 tests. The
+disposable PostgreSQL check was attempted but could not connect because the local
+PostgreSQL service was unavailable. No application-record write or paid model call
+was made.

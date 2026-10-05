@@ -177,6 +177,8 @@ class ActualMetrics(AthleteStateContract):
     pace_min_per_km: FiniteNonNegative | None = None
     perceived_intensity: str | None = None
     perceived_exertion: Annotated[float, Field(strict=True, ge=1, le=10, allow_inf_nan=False)] | None = None
+    feeling: Literal["strong", "neutral", "weak"] | None = None
+    weak_reasons: tuple[str, ...] = ()
     strength_working_sets: Annotated[int, Field(strict=True, ge=0)] | None = None
     embedded_run_distance_km: FiniteNonNegative | None = None
 
@@ -392,6 +394,8 @@ def _outcome_exposures(session: Session, window: DateWindow):
             duration_min=outcome.actual_duration_min,
             perceived_intensity=outcome.perceived_intensity,
             perceived_exertion=outcome.perceived_exertion,
+            feeling=outcome.feeling,
+            weak_reasons=tuple(outcome.weak_reasons or ()),
         )
         activity_known = outcome.status == "completed"
         source_refs = [

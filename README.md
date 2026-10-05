@@ -317,6 +317,9 @@ revisions. It uses source-qualified athlete state, weekly targets, recovery and 
 commitments to build four detailed weeks, with Week 1 actionable and Weeks 2–4
 provisional. A versioned benchmark-to-pace policy supplies pace ranges paired with
 RPE when the saved benchmark is current; otherwise the plan stays effort based.
+The running trajectory uses persistent establish/build/recovery/return stages, 0.5 km
+rounding for easy and long runs, and purposeful tempo/interval templates with 100 m
+repetition units. The outlook UI puts pace before RPE when a benchmark supports it.
 See the [Stage 1 notes](docs/athlete_state.md), the
 [approved running policy](docs/running_outlook_policy_approval.md), and the
 [training outlook plan](docs/training_outlook_plan.md).

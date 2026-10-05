@@ -116,7 +116,8 @@ def seed_projection(session: Session):
     ]), rendered_markdown="")
     accept_plan_version(session, past.id)
     record_session_outcome(session, past.sessions[0].id, status="completed",
-                           actual_duration_min=32, perceived_intensity="easy", perceived_exertion=4.0)
+                           actual_duration_min=32, perceived_intensity="easy", perceived_exertion=4.0,
+                           feeling="weak", weak_reasons=["low_energy"])
     record_session_outcome(session, past.sessions[1].id, status="modified",
                            actual_duration_min=40, perceived_exertion=7.0,
                            replacement_description="Different session")
@@ -192,6 +193,7 @@ def test_projection_keeps_declarations_actuals_and_commitments_separate(engine):
                      if item.performance_id.startswith("session_outcome:") and item.completion_kind == "completed")
     assert completed.performed_activity_type == "run"
     assert completed.actual.duration_min == 32 and completed.actual.perceived_exertion == 4
+    assert completed.actual.feeling == "weak" and completed.actual.weak_reasons == ("low_energy",)
     assert completed.actual.distance_km is None and completed.actual.pace_min_per_km is None
     assert {"distance_km", "pace_min_per_km"} <= set(completed.missing_actual_fields)
     assert completed.prescribed_context.distance_km == 6

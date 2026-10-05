@@ -1,6 +1,6 @@
 # Four-week running outlook
 
-Implemented: 2026-10-04.
+Initial implementation: 2026-10-04; approved running-policy refinement: 2026-10-05.
 
 The Training page now contains a **Four-week running outlook** above the weekly
 calendar. Select the Monday that should become Week 1 and choose **Create outlook
@@ -24,8 +24,13 @@ cutoff and stores the full source-qualified state with the outlook revision.
 - Numeric run-day targets remain exact. Auto falls back to the saved recent run
   frequency. Creation stops if neither value is known.
 - The saved self-reported four-week average is the initial weekly distance basis.
-  It is held steady; elapsed weeks do not create automatic progression. If distance
-  is unknown, prescriptions use explicit minutes and RPE.
+  The trajectory then uses persistent establish, build, recovery and return stages.
+  The first stable build adds 10% to the prior planned peak and later stable builds
+  may add up to 12%; a scheduled recovery removes 20%, while adverse recovery
+  context can remove up to 30%, and every weekly target is rounded to 0.5 km.
+  Without explicit actual distance, the plan is capped at 20% above the saved
+  baseline until that baseline is updated. These are transparent coaching
+  heuristics, not inferred physiological adaptation.
 - A current dated benchmark may provide versioned pace ranges. Pace always remains
   paired with RPE and gives way to conditions or unusual fatigue. Stale or absent
   benchmarks produce no pace target.
@@ -38,11 +43,44 @@ cutoff and stores the full source-qualified state with the outlook revision.
   structures more conservative. They are contextual scheduling facts, not a computed
   physiological readiness score.
 
-Purposeful template variation includes comfortable running, controlled tempo or
-cruise intervals, controlled faster-aerobic intervals, and progressive or hotspot
-long-run structures. The calendar-anchored rotation preserves overlapping future
-workouts when an unchanged outlook rolls forward. Each selection states its purpose;
-variation alone is not treated as progression.
+Quality sessions alternate between tempo below the benchmark-estimated threshold
+region and controlled intervals above it. Each family has its own progression:
+3 × 1 km tempo can progress to 2 × 2 km when tempo returns, while the 400 m
+interval family can scale its repetition count before progressing to 5 × 800 m.
+Scheduled recovery weeks retain a
+smaller reduced quality session; adverse recovery context can replace it with easy
+running. The catalogue also contains a continuous tempo and a
+200–400–800–400–200 m ladder for later turns in the sequence. Quality sessions use
+100 m work units, a 1–2 km warm-up, an exactly 1 km cool-down and timed walking
+recoveries (45 seconds for 200 m, 60 for 400 m, 90 for 800 m and 120 for kilometre-
+plus work). Walking recovery is never counted as running distance. Generated
+easy/long totals use whole or half kilometres.
+
+For interval sessions, the distance split is direct: warm-up, work repetitions,
+walking recovery and the 1 km cooldown. The builder does not insert an easy running
+extension between warm-up and work; the repetition count absorbs the required quality
+dose while keeping the warm-up short. Tempo pace ranges are also tightened toward the
+faster end of the supported benchmark band, while remaining slower than interval pace.
+
+Long runs rotate purposefully between comfortable, progressive-finish and controlled-
+middle hotspot variants when the week can absorb the moderate exposure. The faster
+section remains inside the long-run total and is tracked as segment-level intensity;
+it is not added again as a separate quality session.
+
+For a normal three-run week, the generated quality session is kept between 25% and
+35% of total running distance, the long run between 35% and 45%, and the easy run
+receives the remaining distance. These are dose-shape bounds for the generated
+week; an explicitly fixed calendar quantity remains authoritative and can require
+review. Quality pace ranges are session-specific: tempo ranges become slightly
+faster as the tempo family progresses, while interval pace is deliberately faster
+than the previous conservative band and still reflects repetition length and
+progression. They remain close to the frozen benchmark bands and never
+pretend that time alone improved capability.
+
+The pace column is primary in the outlook. RPE remains a secondary conditions check.
+“Threshold” is explicitly an estimate derived from the saved benchmark; it is not a
+measured blood-lactate threshold. Without a current benchmark, the UI says that pace
+is unavailable instead of presenting RPE as an equivalent pace prescription.
 
 ## Persistence and stale-input handling
 
@@ -61,8 +99,14 @@ stale prescriptions.
 
 ## Current boundary
 
-The first active policy maintains the declared baseline and provides purposeful
-structure. It does not yet learn progression from completed feedback, automatically
-advance volume or pace, revise the outlook with an LLM, import Garmin activities, or
-create detailed strength/HYROX trajectories. Those are subsequent stages described
-in [the approved rolling-outlook plan](training_outlook_plan.md).
+The active policy now provides bounded plan-to-plan distance progression and practical
+running templates. It does not infer fitness or faster paces as weeks pass, learn an
+uncapped baseline from completion status, revise the outlook with an LLM, import
+Garmin activities, or create detailed strength/HYROX trajectories. Feedback-driven
+recalibration and goal-specific quality ratios remain subsequent work described in
+[the approved rolling-outlook plan](training_outlook_plan.md).
+
+Verification on 2026-10-05: the focused running-outlook and trajectory regressions
+passed, and the full Python suite passed 819 tests. The disposable PostgreSQL check
+was attempted but could not connect because the local PostgreSQL service was
+unavailable. No application records or paid model calls were used.

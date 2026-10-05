@@ -373,19 +373,31 @@ approved policy boundary:
 - It loads one `AthleteStateSnapshot` plus the existing target/validation input for
   each of four Monday–Sunday weeks. Saved run-day targets are exact. Auto uses the
   saved recent run frequency; if neither exists, creation stops instead of guessing.
-- It holds the self-reported recent weekly distance as the volume basis instead of
-  assuming an automatic gain. When that distance is unknown, it prescribes explicit
-  time and effort without inventing kilometres. A declared longest recent run caps
-  the generated long-run allocation; fixed requested quantities retain authority.
+- It uses the self-reported recent weekly distance as the starting basis for persistent
+  establish/build/recovery/return stages. The first stable build adds 10%, later
+  stable builds may add up to 12%, scheduled recovery removes 20% and adverse
+  recovery context may remove up to 30%, totals round to 0.5 km, and progression
+  without explicit actual distance is capped at 20% above that saved baseline. When
+  distance is unknown, it prescribes explicit time and effort without inventing
+  kilometres. A declared longest recent run bounds generated long-run steps; fixed
+  requested quantities retain authority.
 - It assigns easy, quality and long-run roles around known calendar/accepted
   commitments, recovery dates and availability. Demanding HYROX, strength/dance
   commitments, active limitations or low recovery make the running structures more
   conservative. This is a scheduling heuristic, not measured fatigue.
-- The four-week structure rotation has a declared purpose: comfortable running,
-  controlled tempo/cruise work, controlled faster aerobic intervals, and progressive
-  or hotspot long-run variants where appropriate. Every segment has an explicit dose,
-  RPE and, only with a current benchmark, a versioned pace range. Four weeks is still
-  a rolling display, not a build/deload claim.
+- Quality sessions alternate between below-threshold tempo and above-threshold
+  intervals, and each family progresses when it next appears. Templates use practical
+  100 m repetition units, a short 1–2 km warm-up, direct work after warm-up, an
+  exactly 1 km distance cooldown and timed walking recoveries; walking is excluded
+  from running distance. Scheduled recovery retains a reduced quality dose, while
+  adverse recovery can replace it with easy running. Long runs rotate purposefully
+  between comfortable, progressive-finish
+  and controlled-middle hotspot variants. Generated three-run weeks keep quality at
+  25–35% of total running distance and the long run at 35–45%, with easy running
+  receiving the remainder. Every segment has an explicit dose, session-specific pace
+  when supported, and secondary RPE guidance. Four weeks remains a rolling display
+  rather than a self-contained physiological block; the dated stage persists when the
+  view rolls.
 - Every revision freezes source state, horizon, trajectory, builder version and input
   fingerprint in `training_outlook_revisions`. Refreshing unchanged inputs is
   idempotent; changed or rolled inputs create a parent-linked revision while keeping
@@ -420,6 +432,15 @@ and migration checks passed against a disposable PostgreSQL database, which was 
 removed. Migration `7d91c3a4e6f2` is applied locally and `alembic check` reports no
 schema drift. No paid model call or application data write was made; the local
 PostgreSQL service remains running.
+
+The approved running-policy refinement was implemented on 2026-10-05. It adds the
+persistent staged volume trajectory, 10% first-build / up-to-12% later-build and
+20% scheduled recovery arithmetic (up to 30% in adverse recovery context), practical
+distance rounding, generated-week role proportions, purposeful long-run variants,
+alternating tempo/interval template families, timed walking recoveries and
+session-specific pace ranges. The full Python suite passed 819 tests. The disposable
+PostgreSQL check was attempted but could not connect because the local PostgreSQL
+service was unavailable; no application records or paid model calls were used.
 
 ## Repository constraints
 

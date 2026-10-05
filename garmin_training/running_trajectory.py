@@ -32,6 +32,10 @@ ProgressionAction = Literal[
     "introduce", "repeat", "maintain", "progress", "reduce", "replace", "drop",
     "needs_clarification",
 ]
+ProgressionStage = Literal["establish", "build", "recovery", "return"]
+QualityEmphasis = Literal["tempo", "intervals", "reduced"]
+LongRunVariant = Literal["comfortable", "progressive", "hotspot"]
+RecoveryMode = Literal["walk", "easy_jog", "passive"]
 TrajectoryDimension = Literal[
     "weekly_volume",
     "frequency",
@@ -140,11 +144,14 @@ class SegmentRecovery(RunningTrajectoryContract):
     duration_seconds: Annotated[int, Field(strict=True, gt=0)] | None = None
     distance_metres: PositiveFloat | None = None
     effort: RPEGuidance
+    mode: RecoveryMode = "easy_jog"
 
     @model_validator(mode="after")
     def one_dose(self):
         if (self.duration_seconds is None) == (self.distance_metres is None):
             raise ValueError("Segment recovery requires exactly one time or distance dose")
+        if self.mode == "walk" and self.distance_metres is not None:
+            raise ValueError("Walking recovery must use a timed dose, not distance")
         return self
 
 
@@ -155,12 +162,15 @@ class PlannedRunIntensity(RunningTrajectoryContract):
     pace_band: PaceBandKey | None = None
     pace: PaceRange | None = None
     pace_policy_id: Literal["benchmark-pace-daniels-gilbert-v1"] | None = None
+    pace_source: Literal["benchmark_band", "benchmark_session_specific"] = "benchmark_band"
 
     @model_validator(mode="after")
     def pace_provenance(self):
         values = (self.pace_band, self.pace, self.pace_policy_id)
         if any(value is not None for value in values) and not all(value is not None for value in values):
             raise ValueError("A planned pace requires its band and pace-policy provenance")
+        if self.pace_source == "benchmark_session_specific" and self.pace is None:
+            raise ValueError("A session-specific pace requires benchmark pace provenance")
         return self
 
 
@@ -173,6 +183,7 @@ class RunSegment(RunningTrajectoryContract):
     duration_seconds: Annotated[int, Field(strict=True, gt=0)] | None = None
     intensity: PlannedRunIntensity
     recovery_between: SegmentRecovery | None = None
+    mode: RecoveryMode | None = None
 
     @model_validator(mode="after")
     def valid_dose_and_recovery(self):
@@ -294,6 +305,9 @@ class RunningWeekTrajectory(RunningTrajectoryContract):
     end_date: date
     planning_status: Literal["actionable", "provisional"]
     content_detail: Literal["detailed"] = "detailed"
+    progression_stage: ProgressionStage | None = None
+    quality_emphasis: QualityEmphasis | None = None
+    long_run_variant: LongRunVariant | None = None
     requested_run_days: Annotated[int, Field(strict=True, ge=0, le=7)] | None = None
     completed_run_days: Annotated[int, Field(strict=True, ge=0, le=7)] = 0
     decisions: tuple[TrajectoryDecision, ...]
@@ -339,15 +353,18 @@ class RunningProgressionTrajectory(RunningTrajectoryContract):
     factual_cutoff: date
     start_date: date
     end_date: date
+    progression_anchor_date: date | None = None
     pace_profile: BenchmarkPaceProfile | None = None
     weeks: tuple[RunningWeekTrajectory, ...]
     assumptions: tuple[NonEmptyText, ...] = ()
     unknowns: tuple[NonEmptyText, ...] = ()
 
-    @field_validator("factual_cutoff", "start_date", "end_date", mode="before")
+    @field_validator(
+        "factual_cutoff", "start_date", "end_date", "progression_anchor_date", mode="before"
+    )
     @classmethod
     def date_only(cls, value):
-        return CalendarWorkoutRequest.require_calendar_date(value)
+        return None if value is None else CalendarWorkoutRequest.require_calendar_date(value)
 
     @model_validator(mode="after")
     def contiguous_horizon(self):
@@ -355,6 +372,11 @@ class RunningProgressionTrajectory(RunningTrajectoryContract):
             raise ValueError("A running trajectory contains exactly four weeks")
         if self.start_date.weekday() != 0 or self.end_date != self.start_date + timedelta(days=27):
             raise ValueError("A running trajectory spans four Monday-Sunday weeks")
+        if self.progression_anchor_date is not None:
+            if self.progression_anchor_date.weekday() != 0:
+                raise ValueError("The progression anchor must be a Monday")
+            if self.progression_anchor_date > self.start_date:
+                raise ValueError("The progression anchor cannot follow the outlook start")
         intention_ids: set[UUID] = set()
         decision_ids: set[UUID] = set()
         for index, week in enumerate(self.weeks, start=1):
@@ -388,9 +410,20 @@ class RunningProgressionTrajectory(RunningTrajectoryContract):
         if self.pace_profile is not None:
             available_bands = {band.key: band.pace for band in self.pace_profile.bands}
             for prescription in pace_prescriptions:
-                if available_bands.get(prescription.pace_band) != prescription.pace:
+                expected = available_bands.get(prescription.pace_band)
+                if prescription.pace_source == "benchmark_band":
+                    if expected != prescription.pace:
+                        raise ValueError(
+                            "Planned pace ranges must match their frozen benchmark pace profile"
+                        )
+                elif expected is None:
+                    raise ValueError("Session-specific pace requires a known frozen pace band")
+                elif (
+                    prescription.pace.fastest_seconds_per_km < expected.fastest_seconds_per_km - 20
+                    or prescription.pace.slowest_seconds_per_km > expected.slowest_seconds_per_km + 20
+                ):
                     raise ValueError(
-                        "Planned pace ranges must match their frozen benchmark pace profile"
+                        "Session-specific pace ranges must stay close to their frozen benchmark band"
                     )
         if len(self.assumptions) != len(set(self.assumptions)):
             raise ValueError("Trajectory assumptions must be unique")
@@ -478,10 +511,72 @@ RUNNING_TEMPLATE_CATALOG = (
         evidence_refs=(_EVIDENCE,), permitted_variation_reasons=_COMMON_REASONS,
     ),
     RunningTemplateDefinition(
+        template_id="tempo_3x1km", family="controlled_stamina", primary_role="quality",
+        purpose="Accumulate below-threshold work in three controlled kilometre repetitions.",
+        supported_pace_bands=("easy", "threshold"), coaching_basis="coaching_template",
+        evidence_refs=(_EVIDENCE,), permitted_variation_reasons=_COMMON_REASONS,
+    ),
+    RunningTemplateDefinition(
+        template_id="tempo_2x2km", family="controlled_stamina", primary_role="quality",
+        purpose="Progress below-threshold stamina through two longer controlled repetitions.",
+        supported_pace_bands=("easy", "threshold"), coaching_basis="coaching_template",
+        evidence_refs=(_EVIDENCE,), permitted_variation_reasons=_COMMON_REASONS,
+    ),
+    RunningTemplateDefinition(
         template_id="faster_aerobic_intervals", family="faster_aerobic", primary_role="quality",
         purpose="Accumulate controlled hard aerobic work in one-to-five-minute repetitions.",
         supported_pace_bands=("easy", "interval"), coaching_basis="established_method",
         evidence_refs=(_EVIDENCE,), permitted_variation_reasons=_COMMON_REASONS,
+    ),
+    RunningTemplateDefinition(
+        template_id="intervals_6x400m", family="faster_aerobic", primary_role="quality",
+        purpose="Accumulate controlled above-threshold work in six 400 metre repetitions.",
+        supported_pace_bands=("easy", "interval"), coaching_basis="coaching_template",
+        evidence_refs=(_EVIDENCE,), permitted_variation_reasons=_COMMON_REASONS,
+    ),
+    RunningTemplateDefinition(
+        template_id="intervals_8x400m", family="faster_aerobic", primary_role="quality",
+        purpose="Progress controlled above-threshold work through eight 400 metre repetitions.",
+        supported_pace_bands=("easy", "interval"), coaching_basis="coaching_template",
+        evidence_refs=(_EVIDENCE,), permitted_variation_reasons=_COMMON_REASONS,
+    ),
+    RunningTemplateDefinition(
+        template_id="intervals_10x400m", family="faster_aerobic", primary_role="quality",
+        purpose="Extend controlled above-threshold work through ten 400 metre repetitions.",
+        supported_pace_bands=("easy", "interval"), coaching_basis="coaching_template",
+        evidence_refs=(_EVIDENCE,), permitted_variation_reasons=("progress_one_dimension",),
+    ),
+    RunningTemplateDefinition(
+        template_id="intervals_12x400m", family="faster_aerobic", primary_role="quality",
+        purpose="Extend controlled above-threshold work through twelve 400 metre repetitions.",
+        supported_pace_bands=("easy", "interval"), coaching_basis="coaching_template",
+        evidence_refs=(_EVIDENCE,), permitted_variation_reasons=("progress_one_dimension",),
+    ),
+    RunningTemplateDefinition(
+        template_id="intervals_5x800m", family="faster_aerobic", primary_role="quality",
+        purpose="Progress controlled above-threshold work through five 800 metre repetitions.",
+        supported_pace_bands=("easy", "interval"), coaching_basis="coaching_template",
+        evidence_refs=(_EVIDENCE,), permitted_variation_reasons=_COMMON_REASONS,
+    ),
+    RunningTemplateDefinition(
+        template_id="intervals_6x800m", family="faster_aerobic", primary_role="quality",
+        purpose="Extend controlled above-threshold work through six 800 metre repetitions.",
+        supported_pace_bands=("easy", "interval"), coaching_basis="coaching_template",
+        evidence_refs=(_EVIDENCE,), permitted_variation_reasons=("progress_one_dimension",),
+    ),
+    RunningTemplateDefinition(
+        template_id="intervals_4x800m", family="faster_aerobic", primary_role="quality",
+        purpose="Progress controlled above-threshold work through longer 800 metre repetitions.",
+        supported_pace_bands=("easy", "interval"), coaching_basis="coaching_template",
+        evidence_refs=(_EVIDENCE,), permitted_variation_reasons=_COMMON_REASONS,
+    ),
+    RunningTemplateDefinition(
+        template_id="interval_ladder_200_400_800_400_200", family="mixed_intervals",
+        primary_role="quality",
+        purpose="Vary repetition length while keeping each work segment above threshold and controlled.",
+        supported_pace_bands=("easy", "interval", "repetition"),
+        coaching_basis="coaching_template", evidence_refs=(_EVIDENCE,),
+        permitted_variation_reasons=(*_COMMON_REASONS, "complement_current_emphasis"),
     ),
     RunningTemplateDefinition(
         template_id="mixed_length_intervals", family="mixed_intervals", primary_role="quality",
@@ -520,6 +615,7 @@ class RunningPolicyPreview(RunningTrajectoryContract):
 
 __all__ = [
     "BasisKind", "DoseUnit", "PlannedRunIntensity", "ProgressionAction",
+    "LongRunVariant", "RecoveryMode",
     "RUNNING_TEMPLATE_CATALOG", "RUNNING_TEMPLATE_CATALOG_VERSION",
     "RUNNING_TRAJECTORY_POLICY_ID", "RunDoseSummary", "RunFamily", "RunRole",
     "RunSegment", "RunWorkoutStructure", "RunningPolicyPreview",

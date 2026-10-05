@@ -278,6 +278,11 @@ def test_four_week_running_outlook_is_created_and_visible_without_an_llm_call(ui
     assert not app.exception and not app.error
     assert any("Four-week running outlook v1 saved" in item.value for item in app.success)
     assert any("All four weeks contain detailed running workouts" in item.value for item in app.caption)
+    assert any("Tempo is below the estimated" in item.value for item in app.caption)
+    assert any(
+        {"Pace target", "Effort check"} <= set(item.value.columns)
+        for item in app.dataframe
+    )
     assert any("Week 4:" in item.label and "Provisional" in item.label for item in app.expander)
     with Session(ui_engine) as session:
         row = session.scalar(select(TrainingOutlookRevisionRecord))

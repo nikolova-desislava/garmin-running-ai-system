@@ -17,25 +17,33 @@ def _pace(seconds):
 
 
 def _dose(segment):
-    value = (f"{segment.distance_metres / 1000:g} km" if segment.distance_metres is not None
-             else f"{segment.duration_seconds / 60:g} min")
+    if (segment.kind == "recovery" and segment.mode is not None
+            and segment.duration_seconds is not None):
+        value = f"{segment.duration_seconds} sec {segment.mode.replace('_', ' ')}"
+    else:
+        value = (f"{segment.distance_metres / 1000:g} km" if segment.distance_metres is not None
+                 else f"{segment.duration_seconds / 60:g} min")
     return f"{segment.repetitions} × {value}" if segment.repetitions > 1 else value
 
 
-def _intensity(segment):
-    value = f"RPE {segment.intensity.effort.minimum}–{segment.intensity.effort.maximum}"
-    if segment.intensity.pace is not None:
-        pace = segment.intensity.pace
-        value += f" · {_pace(pace.fastest_seconds_per_km)}–{_pace(pace.slowest_seconds_per_km)}"
-    return value
+def _pace_target(segment):
+    if segment.intensity.pace is None:
+        return "Unavailable — update benchmark"
+    pace = segment.intensity.pace
+    return f"{_pace(pace.fastest_seconds_per_km)}–{_pace(pace.slowest_seconds_per_km)}"
+
+
+def _effort(segment):
+    return f"RPE {segment.intensity.effort.minimum}–{segment.intensity.effort.maximum}"
 
 
 def _recovery(segment):
     recovery = segment.recovery_between
     if recovery is None:
         return "—"
-    return (f"{recovery.distance_metres / 1000:g} km easy" if recovery.distance_metres is not None
-            else f"{recovery.duration_seconds / 60:g} min easy")
+    if recovery.distance_metres is not None:
+        return f"{recovery.distance_metres / 1000:g} km {recovery.mode.replace('_', ' ')}"
+    return f"{recovery.duration_seconds} sec {recovery.mode.replace('_', ' ')}"
 
 
 def render_running_outlook(session_factory, selected_week: date):
@@ -95,6 +103,33 @@ def render_running_outlook(session_factory, selected_week: date):
                     f"Run-day target: {week.requested_run_days if week.requested_run_days is not None else 'Auto'}"
                     + (f" · already completed: {week.completed_run_days}" if week.completed_run_days else "")
                 )
+                distance_summaries = [item.structure.dose_summary() for item in week.sessions]
+                known_distance = bool(distance_summaries) and all(
+                    item.distance_coverage != "none" for item in distance_summaries
+                )
+                planned_km = sum(item.explicit_distance_km for item in distance_summaries)
+                distance_text = (
+                    f"{planned_km:g} km" if known_distance else
+                    "0 km" if not week.sessions and week.requested_run_days == 0 else
+                    f"{planned_km:g} km known; total unknown" if planned_km else
+                    "unknown"
+                )
+                stage = week.progression_stage.title() if week.progression_stage else "Unspecified"
+                emphasis = (
+                    week.quality_emphasis.title() if week.quality_emphasis else "No quality session"
+                )
+                long_variant = (
+                    week.long_run_variant.title() if week.long_run_variant else "No long run"
+                )
+                st.write(
+                    f"Progression stage: **{stage}** · Planned distance: **{distance_text}** · "
+                    f"Quality emphasis: **{emphasis}** · Long run: **{long_variant}**"
+                )
+                if trajectory.pace_profile is not None and trajectory.pace_profile.freshness == "current":
+                    st.caption(
+                        "Paces are estimated from the saved benchmark. Tempo is below the estimated "
+                        "lactate-threshold region; intervals are above it. RPE remains the conditions check."
+                    )
                 if not week.sessions:
                     st.write("No future run is planned for this week.")
                 for item in week.sessions:
@@ -117,7 +152,8 @@ def render_running_outlook(session_factory, selected_week: date):
                         {
                             "Segment": segment.kind.replace("_", " ").title(),
                             "Dose": _dose(segment),
-                            "Intensity": _intensity(segment),
+                            "Pace target": _pace_target(segment),
+                            "Effort check": _effort(segment),
                             "Recovery": _recovery(segment),
                         }
                         for segment in item.structure.segments
