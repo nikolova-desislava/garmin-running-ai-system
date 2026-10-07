@@ -1,10 +1,11 @@
 """Typed foundation for intent-led workout composition.
 
 This module is deliberately a planning architecture boundary, not a workout
-generator.  A session states the intended stimulus first; an archetype and
-exact catalogue exercises can then be selected and checked against broad,
-reviewable demand bands.  No values here are used by the current weekly
-planner, prompt construction, or saved-plan lifecycle.
+generator. A session states the intended stimulus first; an archetype, blueprint,
+and exact catalogue exercises can then be selected and checked against broad,
+reviewable demand bands. The hybrid outlook consumes the resulting typed
+composition, while prompt construction, load progression, and completed-dose
+measurement remain separate.
 
 The demand bands are an auditable scaffold.  They are useful for representing
 the shape of a session and for testing deterministic validation, but they are
@@ -131,6 +132,12 @@ class ExerciseDefinition(WorkoutArchitectureContract):
     label: NonEmptyText
     body_focus: BodyFocus
     movement_patterns: tuple[NonEmptyText, ...]
+    exercise_roles: tuple[NonEmptyText, ...] = ()
+    muscle_tags: tuple[NonEmptyText, ...] = ()
+    goal_tags: tuple[NonEmptyText, ...] = ()
+    best_used_in: tuple[NonEmptyText, ...] = ()
+    avoid_when: tuple[NonEmptyText, ...] = ()
+    combine_with: tuple[NonEmptyText, ...] = ()
     equipment: tuple[NonEmptyText, ...] = ()
     demand_floor: DemandVector = DemandVector()
     source_ref: NonEmptyText
@@ -154,13 +161,21 @@ class ExerciseSlot(WorkoutArchitectureContract):
 
     slot_key: NonEmptyText
     allowed_patterns: tuple[NonEmptyText, ...] = ()
+    allowed_roles: tuple[NonEmptyText, ...] = ()
     required: bool = False
     max_exercises: Annotated[int, Field(strict=True, ge=1)] = 1
+    rotation_stable_count: Annotated[int, Field(strict=True, ge=0)] = 0
 
     @field_validator("slot_key", mode="before")
     @classmethod
     def trim_slot_key(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def validate_rotation(self) -> "ExerciseSlot":
+        if self.rotation_stable_count > self.max_exercises:
+            raise ValueError("A slot cannot stabilize more exercises than its cap")
+        return self
 
 
 class WorkoutArchetypeDefinition(WorkoutArchitectureContract):
@@ -187,6 +202,35 @@ class WorkoutArchetypeDefinition(WorkoutArchitectureContract):
             raise ValueError("Archetype slots must be unique")
         if len(self.allowed_stimuli) != len(set(self.allowed_stimuli)):
             raise ValueError("Archetype stimuli must be unique")
+        return self
+
+
+class WorkoutBlueprintDefinition(WorkoutArchitectureContract):
+    """A session-specific anchor structure filled from the exercise catalogue.
+
+    Archetypes describe broad demand and body focus.  Blueprints describe the
+    useful shape of one concrete strength or HYROX session without prescribing
+    one fixed exercise list.
+    """
+
+    blueprint_key: NonEmptyText
+    label: NonEmptyText
+    archetype_keys: tuple[NonEmptyText, ...]
+    slots: tuple[ExerciseSlot, ...]
+    evidence_refs: tuple[NonEmptyText, ...] = ()
+
+    @field_validator("blueprint_key", "label", mode="before")
+    @classmethod
+    def trim_text(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def validate_blueprint(self) -> "WorkoutBlueprintDefinition":
+        if not self.archetype_keys:
+            raise ValueError("A workout blueprint needs at least one archetype")
+        slot_keys = [slot.slot_key for slot in self.slots]
+        if len(slot_keys) != len(set(slot_keys)):
+            raise ValueError("Workout blueprint slots must be unique")
         return self
 
 
@@ -219,6 +263,9 @@ class WorkoutCandidate(WorkoutArchitectureContract):
 
     intent: SessionIntent
     archetype_key: NonEmptyText
+    blueprint_key: NonEmptyText | None = None
+    rotation_index: Annotated[int, Field(strict=True, ge=0)] = 0
+    rotation_slots: tuple[NonEmptyText, ...] = ()
     modifier_keys: tuple[ModifierKey, ...] = ()
     exercise_keys: tuple[NonEmptyText, ...] = ()
     running_distance: ExplicitDose = ExplicitDose()
@@ -231,7 +278,7 @@ class WorkoutCandidate(WorkoutArchitectureContract):
 
     @model_validator(mode="after")
     def validate_unique_keys(self) -> "WorkoutCandidate":
-        for field_name in ("modifier_keys", "exercise_keys", "source_refs"):
+        for field_name in ("modifier_keys", "exercise_keys", "source_refs", "rotation_slots"):
             values = getattr(self, field_name)
             if len(values) != len(set(values)):
                 raise ValueError(f"{field_name} must not contain duplicates")
@@ -320,10 +367,39 @@ def build_exercise_catalog(raw_catalog: Mapping[str, Any]) -> Mapping[str, Exerc
     pack replaces it.
     """
 
+    pattern_muscles: Mapping[str, tuple[str, ...]] = {
+        "bilateral_squat": ("quadriceps", "glute_max"),
+        "knee_dominant": ("quadriceps", "glute_max"),
+        "hinge": ("hamstrings", "glute_max", "back"),
+        "hip_extension": ("glute_max", "hamstrings"),
+        "unilateral_lower": ("quadriceps", "glute_max", "glute_medius"),
+        "glute_isolation": ("glute_medius", "glute_max"),
+        "upper_push": ("chest", "triceps"),
+        "upper_pull": ("back", "biceps"),
+        "shoulder": ("shoulders",),
+        "carry": ("grip", "trunk"),
+        "trunk_control": ("trunk",),
+        "hyrox_lower_station": ("quadriceps", "glute_max", "trunk"),
+        "hyrox_erg": ("back", "shoulders", "trunk"),
+        "plyometric": ("calves", "quadriceps", "glute_max"),
+        "lower_limb_prehab": ("calves", "ankle", "hip", "knee"),
+    }
     definitions: dict[str, ExerciseDefinition] = {}
     for raw in raw_catalog.get("exercises", []):
         key = str(raw["id"])
         patterns = tuple(str(pattern) for pattern in raw.get("patterns", ()))
+        roles = tuple(str(role) for role in raw.get("roles", ()))
+        if not roles:
+            if "hyrox_lower_station" in patterns or "hyrox_erg" in patterns:
+                roles = ("station",)
+            elif "plyometric" in patterns:
+                roles = ("plyometric", "accessory")
+            elif "lower_limb_prehab" in patterns:
+                roles = ("prehab",)
+            elif "trunk_control" in patterns:
+                roles = ("core", "accessory")
+            else:
+                roles = ("anchor", "accessory")
         fatigue = str(raw.get("fatigue_cost", "low"))
         fatigue_level: DemandLevel = {
             "low": "low",
@@ -334,9 +410,9 @@ def build_exercise_catalog(raw_catalog: Mapping[str, Any]) -> Mapping[str, Exerc
         }.get(fatigue, "unknown")  # type: ignore[assignment]
         lower_patterns = {
             "bilateral_squat", "hinge", "hip_extension", "unilateral_lower",
-            "glute_isolation", "hyrox_lower_station", "plyometric", "lower_limb_prehab",
+            "knee_dominant", "glute_isolation", "hyrox_lower_station", "plyometric", "lower_limb_prehab",
         }
-        upper_patterns = {"upper_push", "upper_pull", "hyrox_erg"}
+        upper_patterns = {"upper_push", "upper_pull", "shoulder", "hyrox_erg"}
         has_lower = bool(set(patterns) & lower_patterns)
         has_upper = bool(set(patterns) & upper_patterns)
         has_full_body = bool(set(patterns) & {"carry", "trunk_control", "hyrox_lower_station", "hyrox_erg"})
@@ -362,6 +438,16 @@ def build_exercise_catalog(raw_catalog: Mapping[str, Any]) -> Mapping[str, Exerc
             label=str(raw["name"]),
             body_focus=body_focus,
             movement_patterns=patterns,
+            exercise_roles=roles,
+            muscle_tags=tuple(
+                str(tag) for tag in raw.get("muscles", ())
+            ) or tuple(dict.fromkeys(
+                tag for pattern in patterns for tag in pattern_muscles.get(pattern, ())
+            )),
+            goal_tags=tuple(str(tag) for tag in raw.get("goals", ())),
+            best_used_in=tuple(str(tag) for tag in raw.get("best_used_in", ())),
+            avoid_when=tuple(str(tag) for tag in raw.get("avoid_when", ())),
+            combine_with=tuple(str(tag) for tag in raw.get("combine_with", ())),
             equipment=tuple(str(item) for item in raw.get("equipment", ())),
             demand_floor=demand,
             source_ref=f"exercise_catalog:{key}:v{raw_catalog.get('version', 'unknown')}",
@@ -447,12 +533,14 @@ def validate_workout_candidate(
     candidate: WorkoutCandidate,
     *,
     archetypes: Mapping[str, WorkoutArchetypeDefinition] | None = None,
+    blueprints: Mapping[str, WorkoutBlueprintDefinition] | None = None,
     modifiers: Mapping[ModifierKey, WorkoutModifierDefinition] | None = None,
     exercises: Mapping[str, ExerciseDefinition] | None = None,
 ) -> tuple[ValidationFinding, ...]:
     """Run local, deterministic compatibility checks for a candidate."""
 
     archetype_registry = WORKOUT_ARCHETYPES if archetypes is None else archetypes
+    blueprint_registry = WORKOUT_BLUEPRINTS if blueprints is None else blueprints
     modifier_registry = WORKOUT_MODIFIERS if modifiers is None else modifiers
     exercise_registry = default_exercise_catalog() if exercises is None else exercises
     findings: list[ValidationFinding] = []
@@ -554,11 +642,41 @@ def validate_workout_candidate(
                         )
                     )
 
-    for slot in archetype.slots:
+    slots = archetype.slots
+    if candidate.blueprint_key is not None:
+        blueprint = blueprint_registry.get(candidate.blueprint_key)
+        if blueprint is None:
+            findings.append(
+                ValidationFinding(
+                    code="unknown_blueprint",
+                    severity="blocking",
+                    message=f"Blueprint {candidate.blueprint_key!r} is not registered.",
+                )
+            )
+        elif candidate.archetype_key not in blueprint.archetype_keys:
+            findings.append(
+                ValidationFinding(
+                    code="blueprint_archetype_mismatch",
+                    severity="blocking",
+                    message=(
+                        f"Blueprint {candidate.blueprint_key!r} does not support "
+                        f"archetype {candidate.archetype_key!r}."
+                    ),
+                    source_refs=blueprint.evidence_refs,
+                )
+            )
+        else:
+            slots = blueprint.slots
+
+    for slot in slots:
         matches = sum(
             1
             for exercise in selected
             if set(exercise.movement_patterns) & set(slot.allowed_patterns)
+            and (
+                not slot.allowed_roles
+                or set(exercise.exercise_roles) & set(slot.allowed_roles)
+            )
         )
         if slot.required and matches == 0:
             findings.append(
@@ -566,7 +684,10 @@ def validate_workout_candidate(
                     code="required_slot_unfilled",
                     severity="blocking",
                     message=f"Required slot {slot.slot_key!r} has no matching exercise.",
-                    source_refs=(f"archetype:{archetype.archetype_key}",),
+                    source_refs=(
+                        f"blueprint:{candidate.blueprint_key}"
+                        if candidate.blueprint_key else f"archetype:{archetype.archetype_key}",
+                    ),
                 )
             )
         if matches > slot.max_exercises:
@@ -575,7 +696,10 @@ def validate_workout_candidate(
                     code="slot_overfilled",
                     severity="advisory",
                     message=f"Slot {slot.slot_key!r} has {matches} matching exercises; review the cap of {slot.max_exercises}.",
-                    source_refs=(f"archetype:{archetype.archetype_key}",),
+                    source_refs=(
+                        f"blueprint:{candidate.blueprint_key}"
+                        if candidate.blueprint_key else f"archetype:{archetype.archetype_key}",
+                    ),
                 )
             )
 
@@ -610,12 +734,21 @@ def validate_workout_candidate(
     return tuple(findings)
 
 
-def _slot(key: str, *patterns: str, required: bool = False, max_exercises: int = 1) -> ExerciseSlot:
+def _slot(
+    key: str,
+    *patterns: str,
+    required: bool = False,
+    max_exercises: int = 1,
+    roles: tuple[str, ...] = (),
+    rotation_stable_count: int = 0,
+) -> ExerciseSlot:
     return ExerciseSlot(
         slot_key=key,
         allowed_patterns=patterns,
+        allowed_roles=roles,
         required=required,
         max_exercises=max_exercises,
+        rotation_stable_count=rotation_stable_count,
     )
 
 
@@ -732,6 +865,167 @@ WORKOUT_ARCHETYPES: Mapping[str, WorkoutArchetypeDefinition] = MappingProxyType(
 )
 
 
+def _blueprint(
+    key: str,
+    label: str,
+    archetypes: tuple[str, ...],
+    slots: tuple[ExerciseSlot, ...],
+    *evidence_refs: str,
+) -> WorkoutBlueprintDefinition:
+    return WorkoutBlueprintDefinition(
+        blueprint_key=key,
+        label=label,
+        archetype_keys=archetypes,
+        slots=slots,
+        evidence_refs=evidence_refs,
+    )
+
+
+_BLUEPRINT_EVIDENCE = (
+    "knowledge/workout_library/exercise_catalog.yaml",
+    "knowledge/workout_library/exercise_composition_rules.yaml",
+    "docs/workout_composition_audit.md#c2--hyrox-gym-workouts-that-make-sense",
+)
+
+
+WORKOUT_BLUEPRINTS: Mapping[str, WorkoutBlueprintDefinition] = MappingProxyType(
+    {
+        "lower_strength": _blueprint(
+            "lower_strength",
+            "Lower-body strength",
+            ("lower_body",),
+            (
+                _slot("lower_hinge", "hinge", required=True, roles=("anchor",)),
+                _slot("lower_knee_dominant", "knee_dominant", required=True, roles=("anchor", "accessory")),
+                _slot("lower_hip_extension", "hip_extension", required=True, roles=("anchor", "accessory")),
+                _slot(
+                    "lower_support",
+                    "plyometric", "glute_isolation", "lower_limb_prehab", "trunk_control",
+                    max_exercises=2,
+                    roles=("plyometric", "accessory", "prehab", "core"),
+                ),
+            ),
+            *_BLUEPRINT_EVIDENCE,
+        ),
+        "upper_strength": _blueprint(
+            "upper_strength",
+            "Upper-body strength",
+            ("upper_body",),
+            (
+                _slot("upper_pull", "upper_pull", required=True, roles=("anchor", "accessory")),
+                _slot("upper_push", "upper_push", required=True, roles=("anchor", "accessory")),
+                _slot("upper_shoulder", "shoulder", required=True, roles=("anchor", "accessory")),
+                _slot("upper_core", "trunk_control", required=True, roles=("core", "accessory")),
+                _slot(
+                    "upper_support",
+                    "upper_push", "upper_pull", "carry", "trunk_control", "lower_limb_prehab",
+                    max_exercises=2,
+                    roles=("accessory", "core", "prehab"),
+                ),
+            ),
+            *_BLUEPRINT_EVIDENCE,
+        ),
+        "full_body_strength": _blueprint(
+            "full_body_strength",
+            "Full-body strength",
+            ("full_body", "hyrox"),
+            (
+                _slot("full_hinge", "hinge", required=True, roles=("anchor",)),
+                _slot("full_knee_dominant", "knee_dominant", required=True, roles=("anchor", "accessory")),
+                _slot("full_push", "upper_push", required=True, roles=("anchor", "accessory")),
+                _slot("full_pull", "upper_pull", required=True, roles=("anchor", "accessory")),
+                _slot("full_core", "trunk_control", required=True, roles=("core", "accessory")),
+                _slot(
+                    "full_support",
+                    "hip_extension", "shoulder", "carry", "glute_isolation", "lower_limb_prehab",
+                    max_exercises=2,
+                    roles=("accessory", "core", "prehab"),
+                ),
+            ),
+            *_BLUEPRINT_EVIDENCE,
+        ),
+        "hyrox_strength_station": _blueprint(
+            "hyrox_strength_station",
+            "HYROX strength with station support",
+            ("hyrox", "full_body"),
+            (
+                _slot(
+                    "hyrox_station",
+                    "hyrox_lower_station", "hyrox_erg",
+                    required=True,
+                    max_exercises=2,
+                    roles=("station",),
+                    rotation_stable_count=1,
+                ),
+                _slot(
+                    "hyrox_strength_anchor",
+                    "hinge", "knee_dominant", "hip_extension",
+                    max_exercises=1,
+                    roles=("anchor", "accessory"),
+                ),
+                _slot(
+                    "hyrox_upper_support",
+                    "upper_push", "upper_pull",
+                    max_exercises=1,
+                    roles=("anchor", "accessory"),
+                ),
+                _slot(
+                    "hyrox_trunk_support",
+                    "trunk_control", "carry",
+                    max_exercises=1,
+                    roles=("core", "accessory"),
+                ),
+            ),
+            *_BLUEPRINT_EVIDENCE,
+        ),
+        "hyrox_station_technique": _blueprint(
+            "hyrox_station_technique",
+            "HYROX station technique",
+            ("hyrox",),
+            (
+                _slot(
+                    "hyrox_technique_station",
+                    "hyrox_lower_station", "hyrox_erg",
+                    required=True,
+                    max_exercises=3,
+                    roles=("station",),
+                    rotation_stable_count=1,
+                ),
+                _slot(
+                    "hyrox_technique_support",
+                    "carry", "trunk_control", "lower_limb_prehab",
+                    max_exercises=1,
+                    roles=("accessory", "core", "prehab"),
+                ),
+            ),
+            *_BLUEPRINT_EVIDENCE,
+        ),
+        "hyrox_conditioning": _blueprint(
+            "hyrox_conditioning",
+            "HYROX conditioning",
+            ("hyrox",),
+            (
+                _slot(
+                    "hyrox_conditioning_station",
+                    "hyrox_lower_station", "hyrox_erg",
+                    required=True,
+                    max_exercises=3,
+                    roles=("station",),
+                    rotation_stable_count=1,
+                ),
+                _slot(
+                    "hyrox_conditioning_support",
+                    "hinge", "knee_dominant", "upper_push", "upper_pull", "trunk_control",
+                    max_exercises=2,
+                    roles=("anchor", "accessory", "core"),
+                ),
+            ),
+            *_BLUEPRINT_EVIDENCE,
+        ),
+    }
+)
+
+
 WORKOUT_MODIFIERS: Mapping[ModifierKey, WorkoutModifierDefinition] = MappingProxyType(
     {
         "plyometric": WorkoutModifierDefinition(
@@ -784,9 +1078,11 @@ __all__ = [
     "ValidationFinding",
     "WORKOUT_ARCHITECTURE_POLICY_ID",
     "WORKOUT_ARCHETYPES",
+    "WORKOUT_BLUEPRINTS",
     "WORKOUT_MODIFIERS",
     "WorkoutArchitectureContract",
     "WorkoutArchetypeDefinition",
+    "WorkoutBlueprintDefinition",
     "WorkoutCandidate",
     "WorkoutModifierDefinition",
     "build_exercise_catalog",

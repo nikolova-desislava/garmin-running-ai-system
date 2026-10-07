@@ -171,12 +171,21 @@ Strength focuses on weekly frequency, session intention, exercise selection,
 compatible combinations, movement/body-region emphasis, user-goal/HYROX support and
 interaction with running. The user controls actual weights and progressive overload.
 Preserve structured sets/reps/load with units/RPE/RIR where available; missing values
-remain unknown. No sophisticated strength progression controller is required now.
+remain unknown. The composed session now uses explicit blueprints: lower body has
+hinge, squat/lunge and hip-extension anchors; upper body has pull, push, shoulder
+and trunk anchors; full body combines push, pull, hinge, squat/lunge and trunk.
+Additional slots remain available for plyometrics, isolation, prehab, core and
+goal-specific work. No sophisticated strength progression controller is required
+now.
 
 HYROX focuses on frequency, intention, identifiable stations/exercises, running and
 station combinations, strength endurance and appropriate compromised running.
-Distinguish technique, strength and conditioning. A HYROX claim needs relevant content,
-not merely a circuit name. Detailed multiweek station progression is deferred.
+Distinguish strength support, station technique and conditioning. The current
+composition blueprints combine selected stations with lower, upper and trunk support
+for strength-support sessions; technique sessions remain controlled station practice;
+conditioning sessions retain their separate run/station dose. A HYROX claim needs
+relevant content, not merely a circuit name. Detailed multiweek station progression
+is deferred.
 
 The outlook contains provisional emphasis for both domains; Week 1 gets concrete
 sessions. Shared coordination needs purpose, known running dose and qualitative
@@ -445,7 +454,7 @@ session-specific pace ranges. The full Python suite passed 819 tests. The dispos
 PostgreSQL check was attempted but could not connect because the local PostgreSQL
 service was unavailable; no application records or paid model calls were used.
 
-## Workout architecture foundation (2026-10-06)
+## Workout architecture foundation (2026-10-07)
 
 The first architecture slice for strength, HYROX and future workout composition
 is now represented by typed, serializable contracts in
@@ -478,6 +487,9 @@ existing outlook revision and shown in Training. Actionable Week 1 sessions are
 handed through the existing outlook snapshot into the generated weekly draft;
 the user still controls acceptance, while provisional Weeks 2–4 remain outside
 the draft. No direct calendar requests or production prompt changes are added.
+The exact exercise list now has a small deterministic rotation: blueprint
+anchors remain stable, one strength slot changes by week, and HYROX keeps a
+primary station while rotating secondary station exposure across the catalogue.
 See
 [the workout architecture notes](workout_planning_architecture.md).
 

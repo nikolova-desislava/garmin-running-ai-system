@@ -187,23 +187,23 @@ class HybridOutlook(HybridOutlookContract):
 
 _FAMILY_CONFIG = MappingProxyType({
     "lower_body_strength": {
-        "archetype": "lower_body", "stimulus": "strength", "quality": "strength",
+        "archetype": "lower_body", "blueprint": "lower_strength", "stimulus": "strength", "quality": "strength",
         "template": "strength_support", "body": "lower_body",
     },
     "upper_body_strength": {
-        "archetype": "upper_body", "stimulus": "strength", "quality": "strength",
+        "archetype": "upper_body", "blueprint": "upper_strength", "stimulus": "strength", "quality": "strength",
         "template": "upper_body_strength", "body": "upper_body",
     },
     "full_body_hybrid_strength": {
-        "archetype": "full_body", "stimulus": "strength", "quality": "strength",
+        "archetype": "full_body", "blueprint": "full_body_strength", "stimulus": "strength", "quality": "strength",
         "template": "full_body_hybrid_strength", "body": "full_body",
     },
     "hyrox_station_support": {
-        "archetype": "hyrox", "stimulus": "hyrox_conditioning", "quality": "hyrox_conditioning",
+        "archetype": "hyrox", "blueprint": "hyrox_strength_station", "stimulus": "hyrox_conditioning", "quality": "hyrox_conditioning",
         "template": "hyrox_station_support", "body": "full_body",
     },
     "hyrox_conditioning": {
-        "archetype": "hyrox", "stimulus": "hyrox_conditioning", "quality": "hyrox_conditioning",
+        "archetype": "hyrox", "blueprint": "hyrox_conditioning", "stimulus": "hyrox_conditioning", "quality": "hyrox_conditioning",
         "template": "hyrox_conditioning", "body": "full_body",
     },
 })
@@ -264,6 +264,43 @@ def _family_sequence(*, count: int, hyrox_goal: bool, conditioning: bool) -> tup
     if count >= 4:
         values.append("upper_body_strength" if hyrox_goal else "hyrox_station_support")
     return tuple(values[:count])
+
+
+def _rotation_plan(family: HybridFamily, week_index: int) -> tuple[int, tuple[str, ...]]:
+    """Return a small, purposeful exercise rotation for one outlook week.
+
+    The blueprint still determines the required movement/station slots.  This
+    only changes which exact catalogue exercise fills one slot, keeping the
+    main structure stable while avoiding the same list every week.
+    """
+
+    slot_by_family = {
+        "lower_body_strength": {
+            2: "lower_knee_dominant",
+            3: "lower_hip_extension",
+            4: "lower_hinge",
+        },
+        "upper_body_strength": {
+            2: "upper_pull",
+            3: "upper_push",
+            4: "upper_shoulder",
+        },
+        "full_body_hybrid_strength": {
+            2: "full_knee_dominant",
+            3: "full_push",
+            4: "full_hinge",
+        },
+    }
+    if family in slot_by_family:
+        slot = slot_by_family[family].get(week_index)
+        return (1, (slot,)) if slot else (0, ())
+    if family == "hyrox_station_support" and week_index >= 2:
+        # Keep the first station (normally sled work, subject to preferences)
+        # as the anchor and rotate the secondary station exposure.
+        return (week_index - 1, ("hyrox_station",))
+    if family == "hyrox_conditioning":
+        return (1, ("hyrox_conditioning_station",))
+    return (0, ())
 
 
 def _adverse_recovery(state: AthleteStateSnapshot) -> bool:
@@ -439,6 +476,12 @@ def build_hybrid_outlook(
             secondary = "power" if plyometric else None
             modifiers: tuple[ModifierKey, ...] = ("plyometric",) if plyometric else ()
             preferred = _preferred_exercises(state, plyometric=plyometric)
+            # A fixed/requested commitment is preserved as supplied. Rotation
+            # applies only to outlook-generated sessions so it cannot silently
+            # rewrite a user's accepted or recurring workout.
+            rotation_index, rotation_slots = (
+                _rotation_plan(family, week_index) if commitment is None else (0, ())
+            )
             intent = SessionIntent(
                 purpose=(
                     "Build lower-body strength with a purposeful power primer."
@@ -457,6 +500,9 @@ def build_hybrid_outlook(
                 intent=intent,
                 goal_focus="hyrox.performance" if hyrox_goal else active_goal,
                 preferred_archetype_key=config["archetype"],
+                blueprint_key=config["blueprint"],
+                rotation_index=rotation_index,
+                rotation_slots=rotation_slots,
                 requested_modifier_keys=modifiers,
                 preferred_exercise_keys=preferred,
                 excluded_exercise_keys=_excluded_exercises(state),
@@ -490,8 +536,14 @@ def build_hybrid_outlook(
                 change_reasons=(
                     "Preserve the fixed Strength/HYROX commitment and add only its typed preview."
                     if commitment else
-                    "Fill the remaining saved Strength/HYROX day target with a deterministic, reviewable family."
-                ,),
+                    "Fill the remaining saved Strength/HYROX day target with a deterministic, reviewable family.",
+                    *(
+                        (
+                            f"Rotate the exact catalogue exercise in {', '.join(rotation_slots)} while preserving the blueprint anchors.",
+                        )
+                        if rotation_slots else ()
+                    ),
+                ),
                 unknowns=unknowns,
             ))
             last_by_family[family] = intention_id

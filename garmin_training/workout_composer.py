@@ -1,10 +1,10 @@
 """Deterministic, read-only composition from intent to exercise candidates.
 
-The composer is intentionally one step before the production planner.  It
-selects a compatible archetype, fills movement-pattern slots with exact
-catalogue IDs, applies only explicitly requested modifiers, and returns the
-policy review.  It does not prescribe sets, repetitions, loads, running doses,
-dates, or calendar sessions.
+The composer is intentionally one step before the production planner. It
+selects a compatible archetype and session blueprint, fills movement-pattern
+and exercise-role slots with exact catalogue IDs, applies only explicitly
+requested modifiers, and returns the policy review. It does not prescribe
+sets, repetitions, loads, running doses, dates, or calendar sessions.
 """
 
 from __future__ import annotations
@@ -21,7 +21,9 @@ from garmin_training.workout_architecture import (
     ModifierKey,
     ValidationFinding,
     WORKOUT_ARCHETYPES,
+    WORKOUT_BLUEPRINTS,
     WorkoutArchetypeDefinition,
+    WorkoutBlueprintDefinition,
     WorkoutCandidate,
     default_exercise_catalog,
 )
@@ -46,6 +48,9 @@ class WorkoutCompositionRequest(WorkoutComposerContract):
     intent: SessionIntent
     goal_focus: NonEmptyText | None = None
     preferred_archetype_key: NonEmptyText | None = None
+    blueprint_key: NonEmptyText | None = None
+    rotation_index: int = Field(default=0, strict=True, ge=0)
+    rotation_slots: tuple[NonEmptyText, ...] = ()
     requested_modifier_keys: tuple[ModifierKey, ...] = ()
     preferred_exercise_keys: tuple[NonEmptyText, ...] = ()
     excluded_exercise_keys: tuple[NonEmptyText, ...] = ()
@@ -54,7 +59,7 @@ class WorkoutCompositionRequest(WorkoutComposerContract):
     minimum_exercises: int = Field(default=0, strict=True, ge=0, le=20)
     running_distance: ExplicitDose = ExplicitDose()
 
-    @field_validator("goal_focus", "preferred_archetype_key", mode="before")
+    @field_validator("goal_focus", "preferred_archetype_key", "blueprint_key", mode="before")
     @classmethod
     def trim_optional_text(cls, value: object) -> object:
         return value.strip() if isinstance(value, str) else value
@@ -66,6 +71,7 @@ class WorkoutCompositionRequest(WorkoutComposerContract):
             "preferred_exercise_keys",
             "excluded_exercise_keys",
             "available_equipment",
+            "rotation_slots",
         ):
             values = getattr(self, field_name)
             if len(values) != len(set(values)):
@@ -159,10 +165,13 @@ def _exercise_matches_slot(
     exercise: ExerciseDefinition,
     slot_patterns: tuple[str, ...],
     *,
+    allowed_roles: tuple[str, ...] = (),
     intent_focus: BodyFocus,
     available_equipment: tuple[str, ...],
 ) -> bool:
     if not set(exercise.movement_patterns) & set(slot_patterns):
+        return False
+    if allowed_roles and not set(exercise.exercise_roles) & set(allowed_roles):
         return False
     compatible_focuses = (intent_focus, "full_body", "unspecified")
     if intent_focus == "full_body":
@@ -176,7 +185,8 @@ def _exercise_matches_slot(
 
 def _select_exercises(
     request: WorkoutCompositionRequest,
-    archetype: WorkoutArchetypeDefinition,
+    blueprint: WorkoutBlueprintDefinition,
+    archetype_key: str,
     catalog: Mapping[str, ExerciseDefinition],
 ) -> tuple[tuple[str, ...], tuple[ExerciseDefinition, ...], tuple[str, ...], tuple[str, ...]]:
     selected_keys: list[str] = []
@@ -194,24 +204,32 @@ def _select_exercises(
         ),
         "full_body": (
             "goblet_squat", "romanian_deadlift", "hip_thrust", "bulgarian_split_squat",
-            "reverse_lunge", "push_up", "row", "overhead_press", "lat_pulldown",
+            "reverse_lunge", "push_up", "chest_press", "row", "lat_pulldown", "pull_up",
+            "overhead_press", "lateral_raise",
             "dead_bug", "side_plank", "farmer_carry",
         ),
+        "upper_body": (
+            "row", "lat_pulldown", "pull_up", "push_up", "chest_press",
+            "overhead_press", "lateral_raise", "dead_bug", "side_plank", "farmer_carry",
+        ),
         "hyrox": (
-            "sled_push_pull", "wall_balls", "walking_lunge", "reverse_lunge",
+            "sled_push_pull", "wall_balls", "walking_lunge", "burpee_broad_jump", "reverse_lunge",
             "romanian_deadlift", "goblet_squat", "push_up", "row", "dead_bug",
             "side_plank", "farmer_carry", "ski_erg", "row_erg",
         ),
-    }.get(archetype.archetype_key, ())
+        }.get(archetype_key, ())
     priority = {key: index for index, key in enumerate(archetype_priority)}
 
     for preferred_key in request.preferred_exercise_keys:
         if preferred_key not in catalog:
             unknowns.append(f"preferred exercise unavailable: {preferred_key}")
 
-    for slot in archetype.slots:
+    for slot in blueprint.slots:
         need_more = len(selected_keys) < request.minimum_exercises
-        if not slot.required and not request.include_optional_slots and not need_more:
+        # Optional slots are fillers for an explicit minimum.  This keeps a
+        # station-technique composition from silently acquiring strength work,
+        # while strength families can still request five or more exercises.
+        if not slot.required and (not request.include_optional_slots or not need_more):
             reasons.append(f"slot {slot.slot_key}: optional slot omitted by request")
             continue
         choices = [
@@ -222,6 +240,7 @@ def _select_exercises(
             and _exercise_matches_slot(
                 exercise,
                 slot.allowed_patterns,
+                allowed_roles=slot.allowed_roles,
                 intent_focus=request.intent.body_focus,
                 available_equipment=request.available_equipment,
             )
@@ -233,13 +252,24 @@ def _select_exercises(
                 exercise.exercise_key,
             )
         )
+        if slot.slot_key in request.rotation_slots and request.rotation_index and len(choices) > 1:
+            stable_count = min(slot.rotation_stable_count, len(choices))
+            stable = choices[:stable_count]
+            rotating = choices[stable_count:]
+            if rotating:
+                offset = request.rotation_index % len(rotating)
+                choices = [*stable, *rotating[offset:], *rotating[:offset]]
+                reasons.append(
+                    f"slot {slot.slot_key}: rotation index {request.rotation_index} applied "
+                    f"with {stable_count} stable exercise(s)"
+                )
         if not choices:
             if slot.required:
                 unknowns.append(f"required slot unavailable: {slot.slot_key}")
             else:
                 reasons.append(f"slot {slot.slot_key}: no compatible optional exercise")
             continue
-        desired = slot.max_exercises if need_more else 1
+        desired = slot.max_exercises if slot.required or need_more else 1
         for chosen in choices[:desired]:
             selected_keys.append(chosen.exercise_key)
             selected_definitions.append(chosen)
@@ -268,12 +298,37 @@ def compose_workout(
     if not candidates:
         raise ValueError("No archetype is compatible with the structured session intent")
     archetype = candidates[0]
+    blueprint_key = request.blueprint_key
+    if blueprint_key is None:
+        blueprint_key = {
+            "lower_body": "lower_strength",
+            "upper_body": "upper_strength",
+            "full_body": "full_body_strength",
+            "hyrox": "hyrox_strength_station",
+        }.get(archetype.archetype_key)
+    blueprint = WORKOUT_BLUEPRINTS.get(blueprint_key) if blueprint_key else None
+    if blueprint is None:
+        raise ValueError(f"Unknown workout blueprint: {blueprint_key!r}")
+    if archetype.archetype_key not in blueprint.archetype_keys:
+        raise ValueError(
+            f"Blueprint {blueprint.blueprint_key!r} is incompatible with archetype "
+            f"{archetype.archetype_key!r}"
+        )
+    blueprint_slot_keys = {slot.slot_key for slot in blueprint.slots}
+    unknown_rotation_slots = set(request.rotation_slots) - blueprint_slot_keys
+    if unknown_rotation_slots:
+        raise ValueError(
+            "Unknown rotation slot(s) for blueprint "
+            f"{blueprint.blueprint_key!r}: {', '.join(sorted(unknown_rotation_slots))}"
+        )
     selected_keys, selected_definitions, selection_reasons, selection_unknowns = _select_exercises(
-        request, archetype, catalog
+        request, blueprint, archetype.archetype_key, catalog
     )
     source_refs = [f"composer:{WORKOUT_COMPOSER_VERSION}"]
     if request.goal_focus:
         source_refs.append(f"goal:{request.goal_focus}")
+    if request.rotation_slots:
+        source_refs.append("rotation:deterministic-weekly-v1")
     if request.preferred_archetype_key:
         selection_reasons = (
             f"archetype {archetype.archetype_key}: explicitly preferred",
@@ -308,6 +363,9 @@ def compose_workout(
     candidate = WorkoutCandidate(
         intent=request.intent,
         archetype_key=archetype.archetype_key,
+        blueprint_key=blueprint.blueprint_key,
+        rotation_index=request.rotation_index,
+        rotation_slots=request.rotation_slots,
         modifier_keys=request.requested_modifier_keys,
         exercise_keys=selected_keys,
         running_distance=request.running_distance,

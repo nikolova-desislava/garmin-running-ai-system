@@ -1,8 +1,10 @@
 # Intent-led workout planning foundation
 
-Updated: 2026-10-06. This is an architecture-only foundation. It is not part of
-the current weekly planner, prompt construction, calendar lifecycle, or saved
-workout generation.
+Updated: 2026-10-07. This remains a typed composition boundary rather than a
+prompt or load-progression system. The hybrid outlook now consumes its
+blueprints to create reviewable Week 1 sessions for the existing weekly draft;
+the model prompt, calendar lifecycle, and completed-training measurements remain
+separate.
 
 ## Flow
 
@@ -32,8 +34,9 @@ visible rather than treating variation as random exercise rotation.
 
 Exercises are resolved by exact IDs from the existing
 `knowledge/workout_library/exercise_catalog.yaml`. The adapter preserves the
-catalogue source reference and movement patterns. It does not fuzzy-match free
-text or invent an exercise identity.
+catalogue source reference, movement patterns, roles, goal tags, muscle tags,
+equipment, and compatibility metadata. It does not fuzzy-match free text or
+invent an exercise identity.
 
 ## Demand and validation contracts
 
@@ -86,6 +89,33 @@ catalogue IDs, then returns a `WorkoutComposition` containing the candidate,
 selected exercise definitions, policy review, selection reasons, findings, and
 unknowns.
 
+The composer now separates broad archetypes from session blueprints. Blueprints
+describe the anchor shape of a session and leave the remaining slots open for
+goal-specific additions:
+
+- lower-body strength: hinge, squat/lunge, and hip-extension anchors;
+- upper-body strength: pull, push, shoulder, and trunk anchors;
+- full-body strength: push, pull, hinge, squat/lunge, and trunk anchors;
+- HYROX strength support: selected stations plus lower, upper, and trunk support;
+- HYROX station technique: controlled station practice;
+- HYROX conditioning: multiple stations with a separate conditioning dose.
+
+The exercise catalogue carries exact movement patterns, derived muscle tags,
+exercise roles, goal tags, fatigue metadata, equipment, and compatibility notes.
+Optional slots are used to satisfy an explicit minimum exercise count; they do
+not silently turn a focused technique session into a general strength session.
+This structure is deterministic and reviewable. It does not claim that one
+exercise combination is universally optimal.
+
+The outlook applies a small deterministic rotation on top of each blueprint.
+Weeks keep their required movement anchors, while one exact slot changes when
+an approved alternative exists: lower body rotates a knee-dominant,
+hip-extension, or hinge option; upper/full-body sessions rotate one pull,
+push, shoulder, or lower-body option. HYROX keeps the first selected station as
+the anchor and rotates additional station exposure across sleds, wall balls,
+lunges, burpee broad jumps, and ergs. This is purposeful catalogue rotation,
+not random exercise generation, and saved exclusions/preferences still apply.
+
 The composer does not infer modifiers from a quality label, fuzzy-match an
 exercise, or invent a dose. Sets, repetitions, load, pace, running distance,
 dates, and calendar insertion remain unknown until a later dose/composition
@@ -136,6 +166,10 @@ adequate recovery support it. Lower-body plyometrics are a secondary stimulus
 only when the saved familiarity permits it. Preferred exercises are exact
 catalogue IDs and rank choices; they do not override the family or invent
 unavailable equipment.
+
+The rotation is recorded on the candidate (`rotation_index` and exact
+`rotation_slots`) with a source reference and selection reason, so a later
+review can distinguish planned variation from a change in session structure.
 
 The first week is actionable for review and later weeks are provisional. The
 preview accounts for completed Strength/HYROX dates and fixed future

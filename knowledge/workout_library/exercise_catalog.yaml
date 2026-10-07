@@ -37,6 +37,11 @@ movement_patterns:
     examples: [Bulgarian split squat, reverse lunge, walking lunge, step-up, single-leg Romanian deadlift]
     fatigue_cost: medium_to_high
     best_for: [running_support, hyrox_support, glute_hypertrophy]
+  knee_dominant:
+    purpose: Knee-dominant squat and lunge work with meaningful quadriceps and glute contribution.
+    examples: [goblet squat, split squat, reverse lunge, step-up]
+    fatigue_cost: medium_to_high
+    best_for: [lower_strength, glute_hypertrophy, hyrox_support]
   glute_isolation:
     purpose: Lower-fatigue glute volume, especially abduction/external rotation.
     examples: [cable abduction, banded abduction, cable kickback, machine abduction]
@@ -50,6 +55,11 @@ movement_patterns:
   upper_pull:
     purpose: Pulling strength, posture, grip/back support, and pole/HYROX transfer.
     examples: [row, lat pulldown, assisted pull-up, cable row]
+    fatigue_cost: low_to_medium
+    best_for: [upper_strength, hyrox_support]
+  shoulder:
+    purpose: Direct shoulder strength or isolation work for pressing and upper-body capacity.
+    examples: [overhead press, lateral raise]
     fatigue_cost: low_to_medium
     best_for: [upper_strength, hyrox_support]
   carry:
@@ -122,7 +132,7 @@ exercises:
     combine_with: [single_leg_romanian_deadlift, upper_body_strength, prehab_resilience]
   - id: bulgarian_split_squat
     name: Bulgarian split squat
-    patterns: [unilateral_lower]
+    patterns: [unilateral_lower, knee_dominant]
     goals: [lower_strength, glute_hypertrophy, single_leg_strength]
     equipment: [bodyweight, dumbbells, barbell, bench]
     fatigue_cost: high
@@ -131,7 +141,7 @@ exercises:
     combine_with: [hip_thrust, glute_isolation, upper_pull]
   - id: reverse_lunge
     name: Reverse lunge
-    patterns: [unilateral_lower]
+    patterns: [unilateral_lower, knee_dominant]
     goals: [lower_strength, hyrox_support, glute_hypertrophy]
     equipment: [bodyweight, dumbbells, kettlebells]
     fatigue_cost: medium_to_high
@@ -140,7 +150,7 @@ exercises:
     combine_with: [farmer_carry, upper_push, glute_bridge]
   - id: step_up
     name: Step-up
-    patterns: [unilateral_lower]
+    patterns: [unilateral_lower, knee_dominant]
     goals: [glute_hypertrophy, single_leg_strength, running_support]
     equipment: [box, bench, dumbbells]
     fatigue_cost: medium
@@ -149,7 +159,7 @@ exercises:
     combine_with: [hinge, glute_isolation, core_carries]
   - id: goblet_squat
     name: Goblet squat
-    patterns: [bilateral_squat]
+    patterns: [bilateral_squat, knee_dominant]
     goals: [lower_strength, hyrox_support, movement_quality]
     equipment: [dumbbell, kettlebell]
     fatigue_cost: medium
@@ -201,6 +211,51 @@ exercises:
     best_used_in: [full_body_hyrox_strength, upper_core_prehab]
     avoid_when: [grip_fatigued_from_pole]
     combine_with: [push_up, farmer_carry, trunk_control]
+  - id: lat_pulldown
+    name: Lat pulldown
+    patterns: [upper_pull]
+    goals: [upper_strength, posture, hyrox_support]
+    equipment: [cable, machine]
+    fatigue_cost: low_to_medium
+    best_used_in: [upper_core_prehab, full_body_hyrox_strength]
+    avoid_when: [shoulders_fatigued_from_pole]
+    combine_with: [chest_press, overhead_press, dead_bug]
+  - id: pull_up
+    name: Pull-up or assisted pull-up
+    patterns: [upper_pull]
+    goals: [upper_strength, hyrox_support, grip_strength]
+    equipment: [pull_up_bar, assisted_pull_up]
+    fatigue_cost: medium
+    best_used_in: [upper_core_prehab, full_body_hyrox_strength]
+    avoid_when: [grip_fatigued_from_pole, shoulders_fatigued]
+    combine_with: [push_up, overhead_press, side_plank]
+  - id: chest_press
+    name: Chest press
+    patterns: [upper_push]
+    goals: [upper_strength, hyrox_support]
+    equipment: [barbell, dumbbells, machine]
+    fatigue_cost: low_to_medium
+    best_used_in: [upper_core_prehab, full_body_hyrox_strength]
+    avoid_when: [shoulders_fatigued_from_pole, wrist_irritation]
+    combine_with: [row, lat_pulldown, lateral_raise]
+  - id: overhead_press
+    name: Overhead press
+    patterns: [upper_push, shoulder]
+    goals: [upper_strength, shoulder_strength, hyrox_support]
+    equipment: [barbell, dumbbells, kettlebells, machine]
+    fatigue_cost: medium
+    best_used_in: [upper_core_prehab, full_body_hyrox_strength]
+    avoid_when: [shoulders_fatigued_from_pole]
+    combine_with: [row, chest_press, dead_bug]
+  - id: lateral_raise
+    name: Lateral raise
+    patterns: [shoulder]
+    goals: [shoulder_strength, upper_accessory]
+    equipment: [dumbbells, cable, machine, band]
+    fatigue_cost: low
+    best_used_in: [upper_core_prehab]
+    avoid_when: [shoulder_discomfort]
+    combine_with: [chest_press, row, side_plank]
   - id: farmer_carry
     name: Farmer carry
     patterns: [carry, trunk_control]
@@ -230,13 +285,22 @@ exercises:
     combine_with: [farmer_carry, row_erg, walking_lunge]
   - id: walking_lunge
     name: Walking lunge
-    patterns: [unilateral_lower, hyrox_lower_station]
+    patterns: [unilateral_lower, knee_dominant, hyrox_lower_station]
     goals: [hyrox_specificity, lower_strength_endurance, glute_hypertrophy]
     equipment: [bodyweight, sandbag, dumbbells]
     fatigue_cost: high
     best_used_in: [hyrox_station_technique, hyrox_strength_endurance, full_body_hyrox_strength]
     avoid_when: [knees_irritated, heavy_lunge_volume_recently, legs_tired]
     combine_with: [farmer_carry, wall_balls, erg]
+  - id: burpee_broad_jump
+    name: Burpee broad jump
+    patterns: [hyrox_lower_station, plyometric]
+    goals: [hyrox_specificity, strength_endurance, power]
+    equipment: [bodyweight]
+    fatigue_cost: high
+    best_used_in: [hyrox_station_technique, hyrox_strength_endurance]
+    avoid_when: [legs_tired, calves_sore, high_impact_week]
+    combine_with: [sled_push_pull, wall_balls, walking_lunge]
   - id: ski_erg
     name: Ski erg
     patterns: [hyrox_erg]
