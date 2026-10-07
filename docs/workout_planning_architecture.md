@@ -141,9 +141,12 @@ The first week is actionable for review and later weeks are provisional. The
 preview accounts for completed Strength/HYROX dates and fixed future
 commitments without turning either into fabricated planned dose. It is stored
 inside the existing `TrainingOutlookRevision` and shown beside the running
-outlook, but it does not create calendar requests, alter the current planner
-prompt, or place sessions into the accepted calendar. Loads and actual station
-exposure remain unknown until explicitly recorded.
+outlook. Actionable Week 1 sessions are handed through the existing outlook
+snapshot into the generated weekly draft, alongside running; accepting that
+draft remains the existing user-controlled step. The outlook does not create
+calendar requests directly, alter the model prompt, or hand off provisional
+Weeks 2–4. Loads and actual station exposure remain unknown until explicitly
+recorded.
 
 ## Deliberate boundary
 

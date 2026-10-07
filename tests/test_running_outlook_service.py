@@ -46,7 +46,9 @@ def outlook_engine():
     engine.dispose()
 
 
-def seed_profile_and_targets(session: Session, *, mileage=True, mileage_km=24.0, run_days=3):
+def seed_profile_and_targets(
+    session: Session, *, mileage=True, mileage_km=24.0, run_days=3, strength_days=0,
+):
     profile = {
         "recent_run_frequency": {"runs_per_week": 3, "period_end": "2026-10-03"},
         "longest_run": {"distance_km": 10.0, "performed_on": "2026-09-28"},
@@ -68,7 +70,7 @@ def seed_profile_and_targets(session: Session, *, mileage=True, mileage_km=24.0,
         save_weekly_targets(session, WeeklyTargets(
             week_start=week,
             run_days=run_days,
-            strength_days=0,
+            strength_days=strength_days,
             dance_days=0,
             recovery_days=0,
         ))
@@ -244,6 +246,32 @@ def test_create_persist_and_link_actionable_outlook_to_weekly_draft(outlook_engi
         }
         accepted = accept_plan_version(session, version.id)
         assert accepted.status == "accepted"
+
+
+def test_actionable_hybrid_outlook_is_handed_to_the_weekly_draft(outlook_engine):
+    with Session(outlook_engine) as session:
+        seed_profile_and_targets(session, strength_days=2)
+        session.commit()
+
+    with Session(outlook_engine) as session, session.begin():
+        outlook = create_training_outlook(session, START, cutoff=CUTOFF)
+
+    with Session(outlook_engine) as session:
+        snapshot = load_input_snapshot(session, START, START + timedelta(days=6), as_of=CUTOFF)
+        actionable = snapshot["running_outlook"]["actionable_sessions"]
+        assert len(actionable) == 5
+        assert sum(item["type"] == "run" for item in actionable) == 3
+        assert sum(item["type"] in {"strength", "hyrox"} for item in actionable) == 2
+        assert all(
+            any(exercise["reps"] is not None or exercise["distance"] is not None
+                for exercise in item["exercises"])
+            for item in actionable if item["type"] in {"strength", "hyrox"}
+        )
+        contract = PlanOutput(snapshot)
+        payload = contract.assemble(response_for(contract))
+        assert len(payload["sessions"]) == 5
+        assert {item["type"] for item in payload["sessions"]} == {"run", "strength"}
+        check_input_feasibility(session, snapshot)
 
 
 def test_idempotent_refresh_and_rolling_revision_preserve_overlapping_workouts(outlook_engine):

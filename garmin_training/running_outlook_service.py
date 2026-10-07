@@ -1363,6 +1363,114 @@ def _format_structure(structure: RunWorkoutStructure) -> str:
     return " → ".join(values)
 
 
+def _explicit_quantity(amount):
+    if amount is None or amount.status != "explicit" or amount.value is None:
+        return None
+    value = amount.value
+    return int(value) if float(value).is_integer() else value
+
+
+def _dose_text(amount, unit_label: str) -> str | None:
+    value = _explicit_quantity(amount)
+    return None if value is None else f"{value:g} {unit_label}" if isinstance(value, float) else f"{value} {unit_label}"
+
+
+def _hybrid_exercises(intention) -> list[dict]:
+    labels = {
+        item.exercise_key: item.label
+        for item in intention.composition.exercise_definitions
+    }
+    exercises = []
+    for block in intention.dose.blocks:
+        for item in block.items:
+            effort = item.effort
+            effort_text = None
+            if effort is not None:
+                if effort.rir is not None:
+                    value = _explicit_quantity(effort.rir)
+                    if value is not None:
+                        effort_text = f"RIR {value}"
+                elif effort.rpe is not None:
+                    value = _explicit_quantity(effort.rpe)
+                    if value is not None:
+                        effort_text = f"RPE {value}"
+            rest_text = None
+            if item.rest is not None:
+                rest_text = _dose_text(item.rest.duration_seconds, "sec")
+                if rest_text is not None:
+                    rest_text = f"{rest_text} {item.rest.mode.replace('_', ' ')}"
+            notes = "; ".join(value for value in (effort_text,) if value)
+            exercises.append({
+                "name": labels.get(item.exercise_key, item.exercise_key),
+                "sets": _explicit_quantity(item.sets),
+                "reps": _explicit_quantity(item.repetitions),
+                "duration": (
+                    _dose_text(item.duration, item.duration.unit)
+                    if item.duration is not None else None
+                ),
+                "distance": (
+                    _dose_text(item.distance, "m")
+                    if item.distance is not None else None
+                ),
+                "rest": rest_text,
+                "notes": notes or None,
+            })
+    return exercises
+
+
+def actionable_hybrid_plan_sessions(revision: TrainingOutlookRevision) -> list[dict]:
+    hybrid = revision.hybrid_outlook
+    if hybrid is None:
+        return []
+    commitments = {item.commitment_id: item for item in revision.source_state.future_commitments}
+    template_by_family = {
+        "lower_body_strength": ("lower_body", "lower_strength_glute", "hard", "high"),
+        "upper_body_strength": ("upper_body", "upper_core_prehab", "moderate", "low_to_medium"),
+        "full_body_hybrid_strength": ("full_body", "full_body_hyrox_strength", "hard", "medium_to_high"),
+        "hyrox_station_support": ("hyrox", "hyrox_strength_endurance", "moderate", "high"),
+        "hyrox_conditioning": ("hyrox", "hyrox_strength_endurance", "hard", "high"),
+    }
+    result = []
+    for intention in hybrid.weeks[0].sessions:
+        commitment = next(
+            (commitments.get(identity) for identity in intention.source_commitment_ids
+             if commitments.get(identity) is not None),
+            None,
+        )
+        if commitment is not None and commitment.status == "accepted":
+            continue
+        subtype, template_id, intensity, lower_body_load = template_by_family[intention.family]
+        calendar_id = None
+        if commitment is not None and commitment.commitment_id.startswith("calendar_request:"):
+            calendar_id = commitment.commitment_id.split(":", 1)[1]
+        workout = {
+            "activity_type": "strength",
+            "subtype": subtype,
+            "intensity": intensity,
+            "duration_min": None,
+        }
+        result.append({
+            "day": intention.scheduled_date.strftime("%A"),
+            "date": intention.scheduled_date.isoformat(),
+            "scheduled_time": None,
+            "session": intention.family.replace("_", " ").title(),
+            "template_id": template_id,
+            "type": "hyrox" if subtype == "hyrox" else "strength",
+            "intensity": intensity,
+            "duration_min": None,
+            "lower_body_load": lower_body_load,
+            "exercises": _hybrid_exercises(intention),
+            "run_format": None,
+            "purpose": intention.intent.purpose,
+            "fallback": "If fatigued, reduce the final accessory work while keeping the main movement controlled.",
+            "is_fixed": bool(commitment and commitment.is_fixed),
+            "outlook_intention_id": str(intention.intention_id),
+            **({"calendar_request_id": calendar_id} if calendar_id else {}),
+            "workout": workout,
+        })
+    return result
+
+
 def actionable_plan_sessions(revision: TrainingOutlookRevision) -> list[dict]:
     trajectory = revision.running_trajectory
     if trajectory is None:
@@ -1448,7 +1556,10 @@ def outlook_snapshot(revision: TrainingOutlookRevision) -> dict:
         "factual_cutoff": revision.horizon.factual_cutoff.isoformat(),
         "policy_id": trajectory.policy_id if trajectory else None,
         "builder_version": OUTLOOK_BUILDER_VERSION,
-        "actionable_sessions": actionable_plan_sessions(revision),
+        "actionable_sessions": [
+            *actionable_plan_sessions(revision),
+            *actionable_hybrid_plan_sessions(revision),
+        ],
     }
 
 
@@ -1473,6 +1584,7 @@ def actionable_outlook_snapshot(
 __all__ = [
     "OUTLOOK_BUILDER_VERSION",
     "OutlookBuildInput",
+    "actionable_hybrid_plan_sessions",
     "actionable_plan_sessions",
     "actionable_outlook_snapshot",
     "build_running_trajectory",

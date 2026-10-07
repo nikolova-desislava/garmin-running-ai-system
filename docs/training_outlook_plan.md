@@ -474,8 +474,11 @@ secondary plyometric stimulus only when the saved familiarity supports it, and
 uses station support plus one occasional controlled conditioning exposure for an
 active HYROX goal. Completed dates and fixed commitments are accounted for as
 facts; they are not converted into invented doses. The preview is stored in the
-existing outlook revision and shown in Training, but does not create calendar
-requests, alter production prompts, or enter accepted planner inputs. See
+existing outlook revision and shown in Training. Actionable Week 1 sessions are
+handed through the existing outlook snapshot into the generated weekly draft;
+the user still controls acceptance, while provisional Weeks 2–4 remain outside
+the draft. No direct calendar requests or production prompt changes are added.
+See
 [the workout architecture notes](workout_planning_architecture.md).
 
 ## Repository constraints

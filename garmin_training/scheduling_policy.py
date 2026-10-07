@@ -71,7 +71,7 @@ def planning_demand(snapshot):
         outlook = snapshot.get('running_outlook') or {}
         for item in outlook.get('actionable_sessions', []):
             if start.isoformat() <= item['date'] <= end.isoformat():
-                dates['run'].add(item['date'])
+                dates[TYPE_CATEGORY[item['type']]].add(item['date'])
         for record in snapshot['accepted_sessions']:
             item = record['prescription']
             if (prescription_is_protected(record, requests)

@@ -94,7 +94,7 @@ def test_station_and_conditioning_templates_keep_purposes_separate():
     assert conditioning.blocks[1].running_distance.value == 1.5
 
 
-def test_template_does_not_invent_a_quantity_for_an_uncovered_station():
+def test_station_support_template_has_a_reviewed_sled_distance_without_load():
     composition = compose_workout(
         WorkoutCompositionRequest(
             intent=SessionIntent(
@@ -113,10 +113,11 @@ def test_template_does_not_invent_a_quantity_for_an_uncovered_station():
 
     item = application.dose.blocks[1].items[0]
     assert item.exercise_key == "sled_push_pull"
-    assert item.classification == "unknown"
-    assert item.sets is None
-    assert any(finding.code == "dose_template_rule_missing" for finding in application.findings)
-    assert "dose template has no reviewed rule: sled_push_pull" in application.dose.unknowns
+    assert item.classification == "technical_attempt"
+    assert item.sets is not None and item.sets.value == 3
+    assert item.distance is not None and item.distance.value == 20
+    assert item.load is None
+    assert not any(finding.code == "dose_template_rule_missing" for finding in application.findings)
 
 
 def test_template_requires_explicit_compatible_choice():

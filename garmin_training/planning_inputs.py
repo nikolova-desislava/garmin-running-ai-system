@@ -138,7 +138,10 @@ def snapshot_week_input(snapshot, week):
             protected.append({'date': item['date'], 'category': TYPE_CATEGORY[item['type']]})
     for item in (snapshot.get('running_outlook') or {}).get('actionable_sessions', []):
         if monday.isoformat() <= item['date'] <= sunday.isoformat():
-            protected.append({'date': item['date'], 'category': 'run'})
+            protected.append({
+                'date': item['date'],
+                'category': TYPE_CATEGORY[item['type']],
+            })
     return WeekValidationInput(targets=week['targets'], as_of=snapshot['as_of'],
         requests=[{k: r[k] for k in ('week_start', 'request_date', 'workout')} for r in week['requests']],
         performed=week['performed'], day_policy=week.get('day_policy', {}), protected=protected,
@@ -258,11 +261,11 @@ def validate_proposal(payload, snapshot, *, revision_scope=None):
         if intention_id:
             if intention_id in outlook:
                 if intention_id in seen_outlook:
-                    raise ValueError("Each outlook running intention needs one valid unique identity")
+                    raise ValueError("Each actionable outlook intention needs one valid unique identity")
                 expected = outlook[intention_id]
                 if any(item.get(key) != value for key, value in expected.items()
                        if key != "source_session_id"):
-                    raise ValueError("A weekly proposal cannot rewrite its actionable outlook run")
+                    raise ValueError("A weekly proposal cannot rewrite its actionable outlook session")
                 seen_outlook[intention_id] = item
             elif not source or source not in old or (
                 old[source]["prescription"].get("outlook_intention_id") != intention_id
@@ -297,7 +300,7 @@ def validate_proposal(payload, snapshot, *, revision_scope=None):
                 "or add a calendar workout there if you want to allow it again. "
                 "Reset generated week preserves individual workout deletions.")
     if set(seen_outlook) != set(outlook):
-        raise ValueError("Proposal omitted an actionable outlook running intention")
+        raise ValueError("Proposal omitted an actionable outlook intention")
     for identity, request in requests.items():
         item = linked.get(identity)
         if item is None:

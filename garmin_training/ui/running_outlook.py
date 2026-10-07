@@ -69,6 +69,26 @@ def _planned_sets(dose):
     return f"{sum(item.value for item in values.values()):g} planned exercise sets"
 
 
+def _hybrid_exercise_rows(session):
+    labels = {
+        item.exercise_key: item.label
+        for item in session.composition.exercise_definitions
+    }
+    rows = []
+    for block in session.dose.blocks:
+        for item in block.items:
+            sets = item.sets.value if item.sets is not None and item.sets.status == "explicit" else None
+            reps = item.repetitions.value if item.repetitions is not None and item.repetitions.status == "explicit" else None
+            distance = item.distance.value if item.distance is not None and item.distance.status == "explicit" else None
+            rows.append({
+                "Exercise": labels.get(item.exercise_key, item.exercise_key),
+                "Sets": int(sets) if sets is not None and float(sets).is_integer() else sets,
+                "Reps": int(reps) if reps is not None and float(reps).is_integer() else reps,
+                "Distance": f"{distance:g} m" if distance is not None else None,
+            })
+    return rows
+
+
 def _render_hybrid_outlook(outlook):
     hybrid = outlook.hybrid_outlook
     if hybrid is None:
@@ -110,10 +130,10 @@ def _render_hybrid_outlook(outlook):
                         f"{session.family.replace('_', ' ').title()}**{fixed}"
                     )
                     st.write(f"Exercises: {names or 'unknown'}")
+                    rows = _hybrid_exercise_rows(session)
+                    if rows:
+                        st.dataframe(rows, hide_index=True, width="stretch")
                     st.write(f"Dose: {_planned_sets(session.dose)}{distance}")
-                    if session.dose.unknowns or session.unknowns:
-                        for unknown in dict.fromkeys((*session.dose.unknowns, *session.unknowns)):
-                            st.info(unknown)
                 for assumption in week.assumptions:
                     st.caption(f"Assumption: {assumption}")
                 for unknown in week.unknowns:
