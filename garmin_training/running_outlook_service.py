@@ -25,6 +25,7 @@ from garmin_training.athlete_state import (
 )
 from garmin_training.calendar_requests import CalendarWorkoutRequest
 from garmin_training.db.models import TrainingOutlookRevisionRecord
+from garmin_training.hybrid_outlook import build_hybrid_outlook
 from garmin_training.planning_domain import SessionIntent
 from garmin_training.running_pace import (
     BenchmarkPaceProfile,
@@ -55,7 +56,7 @@ from garmin_training.weekly_validation import WeekValidationInput, describe_conf
 from garmin_training.weekly_validation_service import load_week_validation_input
 
 
-OUTLOOK_BUILDER_VERSION = "running-outlook-builder-v5"
+OUTLOOK_BUILDER_VERSION = "running-outlook-builder-v6"
 _IDENTITY_NAMESPACE = UUID("e2a9d67d-7144-4e4b-a49f-3799471803fb")
 BUILD_INCREASE = 0.10
 BUILD_UPPER_INCREASE = 0.12
@@ -1287,6 +1288,13 @@ def create_training_outlook(
             if prior_anchor <= value.horizon.start_date:
                 progression_anchor = prior_anchor
     trajectory = build_running_trajectory(value, progression_anchor=progression_anchor)
+    hybrid_outlook = build_hybrid_outlook(
+        value.state,
+        value.horizon,
+        value.weeks,
+        trajectory,
+        manual_removed=value.manual_removed,
+    )
     if current is None:
         reference = OutlookRevisionReference()
     else:
@@ -1300,6 +1308,7 @@ def create_training_outlook(
         horizon=value.horizon,
         source_state=value.state,
         running_trajectory=trajectory,
+        hybrid_outlook=hybrid_outlook,
     )
     if current is not None:
         current.status = "superseded"

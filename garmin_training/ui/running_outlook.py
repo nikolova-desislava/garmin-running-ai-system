@@ -46,6 +46,80 @@ def _recovery(segment):
     return f"{recovery.duration_seconds} sec {recovery.mode.replace('_', ' ')}"
 
 
+def _planned_sets(dose):
+    summary = dose.summary
+    values = {
+        "hard": summary.hard_working_sets,
+        "accessory": summary.accessory_sets,
+        "technical": summary.technical_attempts,
+    }
+    if not any(item.status == "explicit" and item.value is not None for item in values.values()):
+        circuit = summary.circuit_rounds
+        if circuit.status == "explicit" and circuit.value is not None:
+            exposures = sum(
+                item.sets.value
+                for block in dose.blocks
+                for item in block.items
+                if item.sets is not None and item.sets.status == "explicit" and item.sets.value is not None
+            )
+            return f"{circuit.value:g} circuit rounds · {exposures:g} planned exercise exposures"
+        return "unknown"
+    if any(item.status != "explicit" or item.value is None for item in values.values()):
+        return "partially known planned exercise sets"
+    return f"{sum(item.value for item in values.values()):g} planned exercise sets"
+
+
+def _render_hybrid_outlook(outlook):
+    hybrid = outlook.hybrid_outlook
+    if hybrid is None:
+        return
+    with st.expander("Four-week strength/HYROX outlook", expanded=True):
+        st.caption(
+            "Purposeful strength/HYROX session families are shown alongside the running outlook. "
+            "This is a read-only preview: it does not create calendar requests or change the current planner."
+        )
+        for week in hybrid.weeks:
+            status = "Actionable" if week.planning_status == "actionable" else "Provisional"
+            target = "Auto" if week.requested_strength_days is None else str(week.requested_strength_days)
+            recommendation = (
+                f" · recommendation {week.recommended_strength_days}"
+                if week.requested_strength_days is None else ""
+            )
+            with st.expander(
+                f"Week {week.index}: {week.start_date}–{week.end_date} · {status}",
+                expanded=week.index == 1,
+            ):
+                st.caption(
+                    f"Strength/HYROX target: {target}{recommendation} · "
+                    f"completed: {week.completed_strength_days} · "
+                    f"preview sessions: {len(week.sessions)}"
+                )
+                if not week.sessions:
+                    st.write("No additional Strength/HYROX session is proposed for this week.")
+                for session in week.sessions:
+                    names = ", ".join(item.label for item in session.composition.exercise_definitions)
+                    dose_distance = session.dose.running_distance
+                    distance = (
+                        f" · {dose_distance.value:g} km running in template"
+                        if dose_distance.status == "explicit" and dose_distance.value is not None
+                        and dose_distance.value > 0 else ""
+                    )
+                    fixed = " · linked commitment" if session.source_commitment_ids else ""
+                    st.markdown(
+                        f"**{session.scheduled_date:%A %d %b} — "
+                        f"{session.family.replace('_', ' ').title()}**{fixed}"
+                    )
+                    st.write(f"Exercises: {names or 'unknown'}")
+                    st.write(f"Dose: {_planned_sets(session.dose)}{distance}")
+                    if session.dose.unknowns or session.unknowns:
+                        for unknown in dict.fromkeys((*session.dose.unknowns, *session.unknowns)):
+                            st.info(unknown)
+                for assumption in week.assumptions:
+                    st.caption(f"Assumption: {assumption}")
+                for unknown in week.unknowns:
+                    st.info(unknown)
+
+
 def render_running_outlook(session_factory, selected_week: date):
     try:
         with session_factory() as session:
@@ -79,6 +153,7 @@ def render_running_outlook(session_factory, selected_week: date):
         if outlook is None:
             st.info("No four-week running outlook has been created yet.")
             return
+        _render_hybrid_outlook(outlook)
         trajectory = outlook.running_trajectory
         if trajectory is None:
             st.info("This saved outlook has no running trajectory.")

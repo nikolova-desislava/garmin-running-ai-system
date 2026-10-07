@@ -45,6 +45,20 @@ LoadLevel = Literal[
     "none", "low", "low_to_medium", "medium", "medium_to_high", "high"
 ]
 FatigueCost = Literal["low", "low_to_medium", "medium", "medium_to_high", "high"]
+StimulusKey = Literal[
+    "aerobic_endurance",
+    "threshold",
+    "speed",
+    "strength",
+    "strength_endurance",
+    "hypertrophy",
+    "power",
+    "hyrox_conditioning",
+    "technique",
+    "mobility",
+    "recovery",
+]
+BodyFocus = Literal["lower_body", "upper_body", "full_body", "unspecified"]
 
 
 class DomainContract(BaseModel):
@@ -176,6 +190,12 @@ class SessionIntent(DomainContract):
     domains: tuple[NonEmptyText, ...] = ()
     primary_quality: NonEmptyText
     secondary_qualities: tuple[NonEmptyText, ...] = ()
+    # Optional structured vocabulary for the future workout composer.  The
+    # existing free-text quality fields stay authoritative for compatibility
+    # with running outlooks and older snapshots.
+    primary_stimulus: StimulusKey | None = None
+    secondary_stimulus: StimulusKey | None = None
+    body_focus: BodyFocus = "unspecified"
     blocks: tuple[BlockIntent, ...] = ()
     composition_budget: CompositionBudget = Field(default_factory=CompositionBudget)
 
@@ -193,6 +213,8 @@ class SessionIntent(DomainContract):
         block_keys = [block.component_key for block in self.blocks]
         if len(block_keys) != len(set(block_keys)):
             raise ValueError("Session intent blocks must have unique component keys")
+        if self.primary_stimulus is not None and self.secondary_stimulus == self.primary_stimulus:
+            raise ValueError("Session intent primary and secondary stimuli must differ")
         return self
 
 
@@ -307,6 +329,7 @@ class GoalCapabilityProfile(DomainContract):
 
 __all__ = [
     "BlockIntent",
+    "BodyFocus",
     "Capability",
     "CompositionBudget",
     "Constraint",
@@ -322,6 +345,7 @@ __all__ = [
     "Preference",
     "QuantitativeTarget",
     "SessionIntent",
+    "StimulusKey",
     "TRAINING_QUALITIES",
     "TrainingDomain",
     "TrainingPhase",

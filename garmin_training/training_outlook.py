@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from garmin_training.athlete_state import AthleteStateSnapshot
 from garmin_training.calendar_requests import CalendarWorkoutRequest
+from garmin_training.hybrid_outlook import HybridOutlook
 from garmin_training.running_trajectory import RunningProgressionTrajectory
 
 
@@ -107,6 +108,7 @@ class TrainingOutlookRevision(OutlookContract):
     horizon: RollingPlanningHorizon
     source_state: AthleteStateSnapshot
     running_trajectory: RunningProgressionTrajectory | None = None
+    hybrid_outlook: HybridOutlook | None = None
 
     @model_validator(mode="after")
     def same_cutoff(self):
@@ -132,6 +134,12 @@ class TrainingOutlookRevision(OutlookContract):
                     raise ValueError(
                         "Running pace profile must derive from the outlook source athlete state"
                     )
+        if self.hybrid_outlook is not None:
+            hybrid = self.hybrid_outlook
+            if (hybrid.factual_cutoff != self.horizon.factual_cutoff
+                    or hybrid.start_date != self.horizon.start_date
+                    or hybrid.end_date != self.horizon.end_date):
+                raise ValueError("Hybrid outlook must match its outlook horizon and factual cutoff")
         return self
 
 

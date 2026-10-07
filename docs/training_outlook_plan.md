@@ -3,8 +3,9 @@
 Updated: 2026-10-04. Architecture and delivery order approved in user discussion.
 Stages 1–3 are implemented: the shared state projection, running policy contracts,
 immutable four-week running outlook revisions, visible detailed workouts, and the
-Week 1 handoff to the existing weekly proposal lifecycle. Feedback-driven rolling
-adaptation and explicit strength/HYROX coordination remain next.
+Week 1 handoff to the existing weekly proposal lifecycle. A read-only hybrid
+strength/HYROX preview now sits inside the outlook; feedback-driven adaptation,
+combined validation and accepted strength/HYROX planner handoff remain next.
 
 This is the current planning reference for `garmin-running`. It supersedes the
 delivery order and conflicting scope/names in [the earlier focused plan](user_first_adaptive_planning.md),
@@ -243,8 +244,10 @@ summaries instead of copying obsolete explanations onto changed workouts.
 4. **Feedback-driven running adaptation:** revise volume, long-run, quality and
    structure decisions from completed facts and lightweight feedback, retaining
    missing-data fallbacks and explicit reasons.
-5. **Strength/HYROX session quality:** intentions, relevant exercises/stations and
-   compatible combinations coordinated with running; preserve available dose fields.
+5. **Strength/HYROX session quality (read-only preview implemented):** intentions,
+   purposeful families, relevant exercises/stations and compatible combinations
+   are previewed beside running; preserve available dose fields. Calendar/planner
+   handoff and detailed progression remain deferred.
 6. **Richer multi-goal reconciliation and combined validation:** overlapping demands,
    trade-offs, adjacent-week context and clear conflicts.
 7. **Rolling replanning:** adapt remaining intentions from actual completion/feedback,
@@ -441,6 +444,39 @@ alternating tempo/interval template families, timed walking recoveries and
 session-specific pace ranges. The full Python suite passed 819 tests. The disposable
 PostgreSQL check was attempted but could not connect because the local PostgreSQL
 service was unavailable; no application records or paid model calls were used.
+
+## Workout architecture foundation (2026-10-06)
+
+The first architecture slice for strength, HYROX and future workout composition
+is now represented by typed, serializable contracts in
+`garmin_training/workout_architecture.py`. It extends the existing
+`SessionIntent` with optional structured primary/secondary stimulus and body-focus
+fields, then keeps archetype selection, purposeful modifiers, exact exercise
+catalogue references, broad demand bands and deterministic local validation in a
+separate module. `ExplicitDose` preserves unknown quantities separately from an
+explicit zero. The initial demand values are labelled scaffolding and are not
+connected to the production planner or prompts. The companion policy layer adds
+versioned evidence references, limitations, goal-to-stimulus mappings and a
+read-only candidate review without claiming calibrated fatigue or optimal doses.
+The read-only composer can now select a compatible archetype and exact catalogue
+exercise candidates while leaving all concrete dose fields unknown. The dose
+contracts preserve planned quantities and arithmetic separately from completed
+exposure. The read-only `workout_dose_policy.py` layer adds provenance-carrying
+examples for general/upper/full-body strength, HYROX station support, separate
+station technique, and controlled conditioning. Strength-oriented templates
+request at least five exercises and a 12-set floor with a 15-set target; this is
+an application heuristic, while circuit rounds remain a separate quantity.
+
+`hybrid_outlook.py` now uses the saved Strength/HYROX target, future commitments,
+availability, recovery and exact exercise preferences to build a four-week
+preview. It gives lower-body strength the primary role, adds a purposeful
+secondary plyometric stimulus only when the saved familiarity supports it, and
+uses station support plus one occasional controlled conditioning exposure for an
+active HYROX goal. Completed dates and fixed commitments are accounted for as
+facts; they are not converted into invented doses. The preview is stored in the
+existing outlook revision and shown in Training, but does not create calendar
+requests, alter production prompts, or enter accepted planner inputs. See
+[the workout architecture notes](workout_planning_architecture.md).
 
 ## Repository constraints
 
