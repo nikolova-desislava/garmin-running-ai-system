@@ -41,8 +41,8 @@ def test_unknown_zero_and_four_week_period_are_distinct():
     assert TrainingProfile(available_weekdays=()).available_weekdays == ()
     report = MileageReport(average_km_per_week=0, period_end="2026-09-30")
     assert report.average_km_per_week == 0
-    assert report.period_start == date(2026, 9, 3)
-    assert (report.period_end - report.period_start).days + 1 == 28
+    assert report.period_start == date(2026, 9, 10)
+    assert (report.period_end - report.period_start).days + 1 == 21
     assert report.source == "self_reported"
 
 

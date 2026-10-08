@@ -116,7 +116,23 @@ def test_calendar_completion_is_one_click_without_a_plan_change(ui_engine, feedb
     assert widget(app.button, "Mark completed")
 
 
-def test_type_changes_are_immediate_and_empty_optional_details_are_saved(ui_engine):
+def test_new_past_calendar_entry_is_saved_as_completed(ui_engine, feedback_clock, monkeypatch):
+    class FixedToday(date):
+        @classmethod
+        def today(cls):
+            return date(2026, 9, 22)
+    monkeypatch.setattr("garmin_training.ui.calendar_editor.date", FixedToday)
+    monkeypatch.setattr("garmin_training.calendar_completion.date", FixedToday)
+    app = start_app(select_accepted=False)
+    click_day(app, "2026-09-21")
+    widget(app.button, "Save workout").click().run()
+    assert any("Added as completed" in item.value for item in app.success)
+    with Session(ui_engine) as session:
+        row = session.scalars(select(CalendarWorkoutRequest)).one()
+        assert row.completed_on == date(2026, 9, 21)
+
+
+def test_type_changes_are_immediate_and_empty_optional_details_are_saved(ui_engine, feedback_clock):
     app = start_app(select_accepted=False)
     click_day(app, "2026-09-24")
     assert widget(app.number_input, "Distance in km (optional)").value is None

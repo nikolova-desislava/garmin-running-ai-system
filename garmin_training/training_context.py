@@ -63,7 +63,7 @@ def build_training_context(session: Session, week_start: date, *, as_of: date,
     else:
         if profile.profile.mileage is None:
             missing.append("Average weekly running distance is not known.")
-        elif profile.profile.mileage.period_end < as_of - timedelta(days=28):
+        elif profile.profile.mileage.period_end < as_of - timedelta(days=21):
             missing.append("Self-reported running distance is more than four weeks old; review before using it.")
         if profile.profile.gym_access is None:
             missing.append("Equipment access is not known.")

@@ -326,7 +326,7 @@ def _candidate_dates(
     preferred = {value: index for index, value in enumerate(preferred_weekdays or ())}
     available = [
         day for day in days
-        if day > as_of
+        if day >= as_of
         and day not in occupied
         and day not in removed
         and day not in week_input.day_policy.unavailable_dates
@@ -341,7 +341,7 @@ def _candidate_dates(
     if len(selected) < count:
         fallback = [
             day for day in days
-            if day > as_of
+            if day >= as_of
             and day not in occupied
             and day not in removed
             and day not in week_input.day_policy.unavailable_dates

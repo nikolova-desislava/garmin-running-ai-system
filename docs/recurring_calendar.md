@@ -1,15 +1,15 @@
 # Recurring classes on the calendar
 
-Recurring commitments in **Profile → Training profile and context** now
-create ordinary dated calendar requests. Save a class with its name, weekday,
-activity, optional duration and first/last eligible dates. Saving applies it to the
+Recurring commitments in **Profile → Edit baseline and commitments** now create
+ordinary dated calendar requests. Save an external activity as a named `Other`
+commitment with its weekday, intensity, optional duration and first/last eligible dates. Saving applies it to the
 selected current/future week; opening another current/future Training week or
 starting plan generation applies that week's occurrences before loading inputs.
 
-The class counts toward its existing activity-category target. A Friday dance
-class accounts for one dance day; it does not raise your weekly target or create
-an additional AI-scheduled dance day when the target is already satisfied. Existing
-conflict validation reports incompatible targets before a paid generation call.
+The commitment counts toward the existing Other/external workload context. A
+Friday class does not invent a dance category or create an additional AI-scheduled
+dance day. Existing conflict validation reports incompatible targets before a
+paid generation call.
 The class name survives calendar rendering and AI proposal assembly.
 
 ## Series changes and exceptions

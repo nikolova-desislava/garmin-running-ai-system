@@ -12,8 +12,9 @@ from uuid import UUID
 from garmin_training.calendar_requests import CalendarWorkoutRequest, StoredCalendarWorkoutRequest
 
 
-COLORS = {"run": "#247461", "strength": "#7655a0", "dance": "#bd6340", "other": "#536d83",
-          "recovery": "#61796a"}
+COLORS = {"run": "#247461", "strength": "#7655a0", "hyrox": "#b6537a",
+          "dance": "#536d83", "other": "#536d83", "mixed": "#536d83",
+          "recovery": "#687078", "rest": "#687078"}
 
 
 def activity_label(value):

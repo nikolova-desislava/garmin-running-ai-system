@@ -58,6 +58,7 @@ class WeekOverride(WeeklyRhythm):
 
 class PlanConfiguration(Contract):
     start_date: date
+    start_on: date | None = None
     weeks: Literal[4] = 4
     primary_goal: str = "running.performance"
     secondary_goal: str | None = None
@@ -69,16 +70,27 @@ class PlanConfiguration(Contract):
     def monday(cls, value):
         return CalendarWorkoutRequest.require_monday(CalendarWorkoutRequest.require_calendar_date(value))
 
+    @field_validator("start_on", mode="before")
+    @classmethod
+    def optional_date(cls, value):
+        return None if value is None else CalendarWorkoutRequest.require_calendar_date(value)
+
     @model_validator(mode="after")
     def validate_configuration(self):
         if self.primary_goal not in GOALS or self.secondary_goal is not None and self.secondary_goal not in GOALS:
             raise ValueError("Choose one of the supported plan goals")
         if self.secondary_goal == self.primary_goal:
             raise ValueError("Primary and secondary goals must differ")
+        if self.start_on is not None and not self.start_date <= self.start_on <= self.start_date + timedelta(days=6):
+            raise ValueError("The first actionable date must be inside the first plan week")
         dates = [item.week_start for item in self.overrides]
         if len(dates) != len(set(dates)) or any(not self.start_date <= day <= self.end_date for day in dates):
             raise ValueError("Week overrides must be unique and inside the plan")
         return self
+
+    @property
+    def actionable_from(self):
+        return self.start_on or self.start_date
 
     @property
     def end_date(self):
@@ -205,29 +217,44 @@ def build_plan_preview(session, config: PlanConfiguration, *, cutoff=None, chang
                 if kind in fixed_dates:
                     fixed_dates[kind].add(item.scheduled_date)
         values = {}
-        future_free = sum(start + timedelta(days=i) > cutoff and
+        eligible_from = max(cutoff, config.actionable_from) if start == config.start_date else cutoff
+        future_free = sum(start + timedelta(days=i) >= eligible_from and
                           start + timedelta(days=i) not in fixed_dates["recovery"] for i in range(7))
         for kind in ("run", "strength"):
             explicit = getattr(rhythm, f"{kind}_days")
             factual = len({p.performed_date for p in week.performed if p.category == kind})
             recommended = max(len(fixed_dates[kind]), min(2, future_free + factual))
-            values[f"{kind}_days"] = explicit if explicit is not None else recommended
+            requested = explicit if explicit is not None else recommended
+            values[f"{kind}_days"] = max(requested, len(fixed_dates[kind]))
+            if requested < len(fixed_dates[kind]):
+                notes.append(
+                    f"Week of {start}: preserved {len(fixed_dates[kind])} factual/fixed {kind} days "
+                    f"even though the selected target was {requested}."
+                )
         # Auto can shrink to fit the remaining dates; exact choices never do.
         # Run and gym builders currently prefer separate dates. Existing fixed
         # pairings are preserved and consume only their original dates.
         fixed_training = {item.scheduled_date for item in commitments
                           if item.activity_type in {"run", "strength", "hyrox", "recovery", "rest"}}
-        open_days = sum(start + timedelta(days=i) > cutoff and
+        open_days = sum(start + timedelta(days=i) >= eligible_from and
                         start + timedelta(days=i) not in fixed_training for i in range(7))
         deficits = {kind: max(0, values[f"{kind}_days"] - len(fixed_dates[kind]))
                     for kind in ("run", "strength")}
         while sum(deficits.values()) > open_days:
-            reducible = [kind for kind in deficits if getattr(rhythm, f"{kind}_days") is None and deficits[kind] > 0]
+            partial_first_week = start == config.start_date and config.actionable_from > start
+            reducible = [kind for kind in deficits if deficits[kind] > 0 and (
+                getattr(rhythm, f"{kind}_days") is None or partial_first_week
+            )]
             if not reducible:
                 break
             kind = max(reducible, key=lambda k: (deficits[k], k == "strength"))
             deficits[kind] -= 1
             values[f"{kind}_days"] -= 1
+            if partial_first_week and getattr(rhythm, f"{kind}_days") is not None:
+                notes.append(
+                    f"Week of {start}: reduced the first partial week's {kind} total to "
+                    f"{values[f'{kind}_days']} because the plan starts on {config.actionable_from}."
+                )
         for kind in ("run", "strength"):
             if getattr(rhythm, f"{kind}_days") is None:
                 notes.append(f"Week of {start}: Auto recommends {values[f'{kind}_days']} {kind} days.")
@@ -247,8 +274,12 @@ def build_plan_preview(session, config: PlanConfiguration, *, cutoff=None, chang
         else:
             builder_targets.append(target)
     weeks = tuple(week.model_copy(update={"targets": target}) for week, target in zip(raw_weeks, builder_targets))
+    manual_removed = set(_manual_removed(session, config.start_date, config.end_date))
+    for offset in range((config.actionable_from - config.start_date).days):
+        day = config.start_date + timedelta(days=offset)
+        manual_removed.update({(day, "run"), (day, "strength")})
     value = OutlookBuildInput(state=state, horizon=horizon, weeks=weeks,
-                              manual_removed=_manual_removed(session, config.start_date, config.end_date))
+                              manual_removed=tuple(sorted(manual_removed)))
     trajectory = build_running_trajectory(value, progression_anchor=anchor)
     hybrid = build_hybrid_outlook(state, horizon, weeks, trajectory, manual_removed=value.manual_removed)
     outlook = TrainingOutlookRevision(reference=OutlookRevisionReference(), horizon=horizon,
@@ -330,18 +361,20 @@ def accept_plan_preview(session, preview: PlanPreview, *, as_of=None) -> tuple[U
         return tuple(versions)
 
 
-def saved_plan_configuration(session, on_date: date) -> PlanConfiguration | None:
+def saved_plan_configuration(session, on_date: date, *, latest_fallback: bool = False) -> PlanConfiguration | None:
     """Find the shared configuration through current accepted weekly versions."""
     versions = session.scalars(select(PlanVersion).join(TrainingPlan).where(
         PlanVersion.status == "accepted", TrainingPlan.start_date <= on_date + timedelta(days=27),
         TrainingPlan.end_date >= on_date - timedelta(days=27)).order_by(PlanVersion.created_at.desc(), PlanVersion.version_number.desc()))
+    fallback = None
     for version in versions:
         config = version.planner_metadata.get("guided_plan", {}).get("configuration")
         if config:
             value = PlanConfiguration.model_validate(config)
+            fallback = fallback or value
             if value.start_date <= on_date <= value.end_date:
                 return value
-    return None
+    return fallback if latest_fallback else None
 
 
 def remove_fixed_commitment(session, request_id: UUID, *, as_of: date | None = None):

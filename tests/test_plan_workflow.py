@@ -62,6 +62,27 @@ def test_auto_preview_is_read_only_and_accepts_all_weeks_once(session):
         assert saved_plan_configuration(session, view.week_start) == config
 
 
+def test_partial_start_date_preserves_calendar_weeks_and_blocks_earlier_generated_work(session):
+    start_on = START + timedelta(days=2)
+    preview = build_plan_preview(session, PlanConfiguration(start_date=START, start_on=start_on))
+    assert preview.configuration.actionable_from == start_on
+    assert preview.configuration.end_date == START + timedelta(days=27)
+    first_dates = [date.fromisoformat(item["date"]) for item in preview.plans[0]["sessions"]]
+    assert all(day >= start_on for day in first_dates)
+
+
+def test_current_day_run_commitment_is_composed_without_a_backend_error(session):
+    start = week_start_for(date.today())
+    request = create_workout_request(session, {
+        "week_start": start, "request_date": date.today(),
+        "workout": {"activity_type": "run", "subtype": "easy", "distance_km": 6},
+    })
+    preview = build_plan_preview(session, PlanConfiguration(start_date=start, start_on=date.today()))
+    linked = [item for item in preview.plans[0]["sessions"]
+              if item.get("calendar_request_id") == str(request.id)]
+    assert len(linked) == 1
+
+
 def test_other_commitment_is_preserved_and_no_dance_is_invented(session):
     request = create_workout_request(session, dict(week_start=START, request_date=START,
         workout=dict(activity_type='other', description='Dance class', intensity='hard', duration_min=60)))
@@ -144,7 +165,7 @@ def test_auto_reduces_for_a_short_current_week_without_changing_exact_counts(ses
     cutoff = start + timedelta(days=5)
     preview = build_plan_preview(session, PlanConfiguration(start_date=start), cutoff=cutoff)
     first = preview.resolved_targets[0]
-    assert first.run_days + first.strength_days <= 1
+    assert first.run_days + first.strength_days <= 2
     assert preview.configuration.rhythm.run_days is None
     assert preview.resolved_targets[1].run_days == 2
     with pytest.raises(ValueError):

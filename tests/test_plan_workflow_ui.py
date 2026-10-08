@@ -86,6 +86,9 @@ def test_guided_workspace_shows_progress_and_compact_review(ui_engine):
     widget(app.button, 'Create plan').click().run()
     assert any('Starting point' in item.value and 'Weekly schedule' in item.value for item in app.markdown)
     assert not any(item.label == 'Recent average running km/week (optional)' for item in app.number_input)
+    start_picker = widget(app.date_input, 'Plan starts on')
+    start_picker.set_value(start + timedelta(days=2)).run()
+    assert app.session_state['plan_start_on'] == start + timedelta(days=2)
     assert widget(app.button, 'Edit profile')
     widget(app.button, 'Continue to weekly schedule').click().run()
     widget(app.button, 'Continue to commitments').click().run()
@@ -111,7 +114,7 @@ def test_starting_point_links_to_single_profile_editor_and_resumes(ui_engine):
     widget(app.button, 'Create plan').click().run()
     widget(app.button, 'Edit profile').click().run()
     assert app.session_state['workspace_section'] == 'Profile'
-    assert widget(app.button, 'Edit training profile')
+    assert widget(app.button, 'Edit baseline and commitments')
     assert app.session_state['plan_step'] == 0
     widget(app.segmented_control, 'Workspace').set_value('Plan').run()
     assert widget(app.button, 'Continue to weekly schedule')

@@ -15,7 +15,9 @@ URL = "http://127.0.0.1:8765"
 
 
 def grid(page):
-    return page.frame_locator('iframe[title="streamlit_calendar.calendar"]')
+    # Streamlit can leave a zero-height iframe mounted briefly during a rerun;
+    # the last calendar iframe is the visible component.
+    return page.locator('iframe[title="streamlit_calendar.calendar"]').last.content_frame
 
 
 def open_calendar(page):

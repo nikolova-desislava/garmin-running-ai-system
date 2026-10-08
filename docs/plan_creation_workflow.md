@@ -8,9 +8,11 @@ versioned calendar lifecycle. It introduces no model call or migration.
 
 Plan → **Create plan**:
 
-1. Confirm a read-only saved-profile summary. Profile is the single editing
-   home for benchmarks, equipment, preferences and limitations.
-2. Choose a supported primary goal, optional secondary goal, start week, and
+1. Confirm a read-only saved-profile summary and choose the exact first
+   actionable date. The first calendar week may therefore be partial; earlier
+   completed history remains factual context. Profile is the single editing home
+   for the running baseline and recurring commitments.
+2. Choose a supported primary goal, optional secondary goal, and
    one run/strength rhythm for all four weeks. Auto remains null in the plan
    configuration; its initial recommendation is two days per category, bounded
    by commitments and remaining dates. Exact numbers (including zero) are never
@@ -105,8 +107,9 @@ The top-level navigation is Training, Plan, Insights and Profile. The unused
 Assistant entry is hidden until it has real plan/actual tools to orchestrate.
 Training owns the selected-week calendar and shows only a compact active-plan
 summary with View plan and Adjust week actions. Profile is the only place that
-edits saved baseline, goals, equipment, preferences, limitations and recurring
-series.
+edits the saved running baseline and recurring external commitments. Goals and
+weekly targets remain in their existing Training controls; compatibility fields
+remain readable but are not requested by the compact baseline editor.
 
 Plan owns creation, four-week inspection and week adjustment. Its focused steps
 are Starting point, Weekly schedule, Commitments and Review. A progress indicator
@@ -114,9 +117,10 @@ and persistent summary keep the selected goal, dates and shared rhythm visible.
 Starting point is read-only and links to Profile for changes.
 
 Commitments render as dated cards with explicit fixed/recurring labels and
-removal actions. The review presents four compact week summaries and a week
-selector. Only the selected week's workout details render, avoiding a long
-vertical plan while all four detailed weeks remain accessible before acceptance.
+removal actions. The review presents a compact four-week, seven-day schedule grid
+with coloured workout cards. The selected week's details remain available below
+it for pace, interval structure, exercises and repetitions without turning the
+overview into a long vertical list.
 When any run distance is missing, the summary says distance unknown rather than
 displaying zero. Workout cards distinguish generated prescriptions from saved
 commitments and show run format, duration, intensity, exercises, sets and

@@ -58,6 +58,7 @@ def start_app(*, select_accepted=True, section='Training'):
     app = AppTest.from_file(APP_PATH, default_timeout=20)
     app.session_state["training_week"] = date(2026, 9, 21)
     app.session_state["workspace_section"] = section
+    app.session_state["workspace_nav"] = section
     app.run()
     assert not app.exception
     if select_accepted:
@@ -289,7 +290,7 @@ def test_four_week_running_outlook_is_created_and_visible_without_an_llm_call(ui
         assert row is not None and row.start_date == start and row.status == "current"
 
 
-def test_calendar_request_editor_saves_and_validator_reads_the_week(ui_engine):
+def test_calendar_request_editor_saves_and_validator_reads_the_week(ui_engine, feedback_clock):
     app = start_app(select_accepted=False)
     click_day(app, "2026-09-24")
     widget(app.number_input, "Distance in km (optional)").set_value(6.0)
@@ -309,17 +310,11 @@ def test_calendar_request_editor_saves_and_validator_reads_the_week(ui_engine):
     assert progress.loc[progress.Activity == "Run", "Accounted days"].iloc[0] == 1
 
 
-def test_goal_editor_adds_unknown_focus_goal_without_plan_side_effects(ui_engine):
+def test_profile_keeps_goal_editor_out_of_the_baseline_workflow(ui_engine):
     app = start_setup_app()
-    widget(app.text_input, "Goal title").input("Explore a future sport")
-    widget(app.text_input, "Focus key").input("future.sport_outcome")
-    widget(app.button, "Add goal").click().run()
     assert not app.exception
-    assert any("Goal added" in item.value for item in app.success)
+    assert not any(item.label == "Goal title" for item in app.text_input)
+    assert not any(item.label == "Add goal" for item in app.button)
     with Session(ui_engine) as session:
-        goal = session.query(TrainingGoal).one()
-        assert goal.title == "Explore a future sport"
-        assert goal.focus_key == "future.sport_outcome"
-        assert goal.priority == 1 and goal.revision == 1
         assert session.scalar(select(func.count()).select_from(PlanVersion)) == 1
         assert session.scalar(select(func.count()).select_from(RevisionRequest)) == 0

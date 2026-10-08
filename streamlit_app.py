@@ -19,7 +19,7 @@ st.session_state.setdefault("workspace_nav", st.session_state.workspace_section)
 
 
 def select_workspace():
-    st.session_state.workspace_section = st.session_state.workspace_nav
+    st.session_state.workspace_section = st.session_state.get("workspace_nav", "Training")
 
 
 section = st.segmented_control(

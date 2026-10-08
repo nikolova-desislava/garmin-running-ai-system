@@ -48,7 +48,8 @@ def run():
                 page.get_by_role("combobox", name="Workout style (optional)", exact=True).press("Enter")
                 page.get_by_role("button", name="Save workout", exact=True).click()
                 title = "Upper Body Strength"
-                expect(grid(page).get_by_text(title, exact=True)).to_be_visible()
+                completed_title = "Completed · " + title
+                expect(grid(page).get_by_text(completed_title, exact=True)).to_be_visible()
                 grid(page).get_by_text("Easy Run · 6 km", exact=True).click()
                 page.get_by_role("spinbutton", name="Distance in km (optional)").fill("7")
                 page.get_by_role("button", name="Save workout", exact=True).click()
@@ -112,6 +113,11 @@ def run():
                 expect(page.get_by_role("heading", name="Workout details", exact=True)).to_be_visible()
                 expect(page.get_by_role("button", name="Close details", exact=True)).to_have_count(0)
                 # Delete a request; the next timezone starts from reset test data.
+                grid(page).get_by_text(completed_title, exact=True).click()
+                expect(page.get_by_role("heading", name="Completed workout", exact=True)).to_be_visible()
+                page.get_by_role("button", name="Undo completion", exact=True).click()
+                expect(page.get_by_role("heading", name="Edit workout", exact=True)).to_be_visible()
+                expect(grid(page).get_by_text(title, exact=True)).to_be_visible()
                 grid(page).get_by_text(title, exact=True).click()
                 expect(page.get_by_role("heading", name="Edit workout", exact=True)).to_be_visible()
                 page.get_by_role("button", name="Mark completed", exact=True).click()

@@ -184,7 +184,7 @@ def test_projection_keeps_declarations_actuals_and_commitments_separate(engine):
     mileage = next(item for item in state.declared_baseline
                    if item.metric == "average_run_distance_per_week")
     assert mileage.value == 0  # explicit self-report, distinct from missing history
-    assert mileage.period.start_date == date(2026, 9, 6)
+    assert mileage.period.start_date == date(2026, 9, 13)
     assert state.capability_observations[0].kind == "estimated_benchmark"
     assert state.goals[0].target.value == 3000  # a goal, not current capability
 

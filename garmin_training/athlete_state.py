@@ -469,7 +469,7 @@ def _profile_projection(saved: SavedTrainingProfile | None, cutoff: date):
                                                    end_date=profile.mileage.period_end,
                                                    boundary="local_calendar_date"), source=source,
         ))
-        if profile.mileage.period_end < cutoff - timedelta(days=28):
+        if profile.mileage.period_end < cutoff - timedelta(days=21):
             missing.append(MissingDataIndicator(
                 code="running_mileage_stale", scope="profile", status="stale",
                 message="Self-reported running distance is more than four weeks old.",
@@ -535,7 +535,7 @@ def _accepted_commitments(session: Session, window: DateWindow, cutoff: date,
     rows = session.scalars(
         select(PlannedSession).join(PlanVersion).where(
             PlanVersion.status == "accepted",
-            PlannedSession.scheduled_date.between(max(window.start_date, cutoff + timedelta(days=1)),
+            PlannedSession.scheduled_date.between(max(window.start_date, cutoff),
                                                    window.end_date),
         ).options(joinedload(PlannedSession.plan_version))
     ).all()
@@ -557,7 +557,7 @@ def _accepted_commitments(session: Session, window: DateWindow, cutoff: date,
 def _future_commitments(session: Session, saved: SavedTrainingProfile | None, window: DateWindow,
                         cutoff: date, linked_request_ids: set[UUID], performed_roots: set[UUID]):
     request_rows = session.scalars(select(CalendarRequestRow).where(
-        CalendarRequestRow.request_date.between(max(window.start_date, cutoff + timedelta(days=1)),
+        CalendarRequestRow.request_date.between(max(window.start_date, cutoff),
                                                 window.end_date)
     )).all()
     requests = {row.id: row for row in request_rows if row.completed_on is None and row.id not in linked_request_ids}
@@ -596,7 +596,7 @@ def _future_commitments(session: Session, saved: SavedTrainingProfile | None, wi
         occurrence_by_key = {(row.template_id, row.week_start): row for row in occurrence_rows}
         profile_source = _profile_source(saved)
         for template in saved.profile.commitments:
-            day = max(window.start_date, cutoff + timedelta(days=1), template.starts_on)
+            day = max(window.start_date, cutoff, template.starts_on)
             while day <= window.end_date:
                 if day.weekday() != template.weekday:
                     day += timedelta(days=1)

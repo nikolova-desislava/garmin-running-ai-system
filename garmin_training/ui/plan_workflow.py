@@ -6,6 +6,8 @@ from uuid import uuid4
 import streamlit as st
 
 from garmin_training.calendar_request_service import create_workout_request, list_workout_requests
+from garmin_training.calendar_completion import complete_workout_request, request_completion_dates
+from garmin_training.calendar_component import COLORS
 from garmin_training.goals import list_goals
 from garmin_training.plan_workflow import (
     GOALS, PlanConfiguration, PlanPreview, WeeklyRhythm, WeekOverride,
@@ -20,7 +22,7 @@ from garmin_training.training_outlook import TrainingOutlookRevision
 from garmin_training.training_profile import TrainingProfile, get_training_profile
 from garmin_training.training_workspace import load_training_week
 from garmin_training.ui.state import navigate, open_workspace, refresh
-from garmin_training.ui.training_profile import DAYS, GYMS
+from garmin_training.ui.training_profile import DAYS
 from garmin_training.weekly_targets import week_start_for
 
 
@@ -41,6 +43,8 @@ def _styles():
         .gt-step.active {opacity:1;color:white;border-color:transparent;background:linear-gradient(120deg,#655fd6,#3b83c4);box-shadow:0 7px 20px rgba(71,90,190,.2)}
         .gt-pill {display:inline-block;padding:.22rem .55rem;margin:.1rem .25rem .1rem 0;border-radius:999px;font-size:.76rem;font-weight:650;background:rgba(101,95,214,.12);color:#6863c5;}
         .gt-pill.fixed {background:rgba(210,139,52,.13);color:#a36518}.gt-pill.done{background:rgba(40,150,104,.13);color:#26865e}
+        .gt-session-chip {padding:.38rem .45rem;border-radius:8px;margin:.25rem 0;font-size:.74rem;line-height:1.2;border-left:4px solid;}
+        .gt-grid-day {font-size:.72rem;opacity:.65;text-transform:uppercase;letter-spacing:.04em;margin-bottom:.25rem}
         @media (max-width:700px){.gt-stepper{grid-template-columns:repeat(2,1fr)}}
         </style>
         """,
@@ -54,7 +58,7 @@ def _advance(step):
 
 
 def _close():
-    for key in ("plan_step", "plan_preview", "plan_config", "plan_setup_source"):
+    for key in ("plan_step", "plan_preview", "plan_config", "plan_setup_source", "plan_start_on"):
         st.session_state.pop(key, None)
     st.rerun()
 
@@ -82,6 +86,7 @@ def _configuration_summary(config):
     secondary = f" + {GOALS[config.secondary_goal]}" if config.secondary_goal else ""
     st.markdown(
         f'<span class="gt-pill">{escape(GOALS[config.primary_goal] + secondary)}</span>'
+        f'<span class="gt-pill">starts {config.actionable_from:%d %b}</span>'
         f'<span class="gt-pill">{config.start_date:%d %b}–{config.end_date:%d %b %Y}</span>'
         f'<span class="gt-pill">{_rhythm_text(config.rhythm.run_days)} runs</span>'
         f'<span class="gt-pill">{_rhythm_text(config.rhythm.strength_days)} strength / HYROX</span>',
@@ -111,24 +116,35 @@ def _setup(factory, selected_week):
     profile = saved.profile if saved else TrainingProfile()
     st.subheader("Confirm your starting point")
     st.caption("This is a read-only summary. Profile is the single place for editing saved personal context.")
-    mileage_col, frequency_col, gym_col = st.columns(3)
+    saved_config = st.session_state.get("plan_config")
+    config = PlanConfiguration.model_validate(saved_config) if saved_config else None
+    initial_start = st.session_state.get(
+        "plan_start_on",
+        max(date.today(), config.actionable_from) if config else max(date.today(), selected_week),
+    )
+    start_on = st.date_input(
+        "Plan starts on", value=initial_start, min_value=date.today(), format="YYYY-MM-DD",
+        help="The first week may be partial. Completed training earlier in that week remains factual history.",
+    )
+    st.session_state.plan_start_on = start_on
+    mileage_col, longest_col, benchmark_col = st.columns(3)
     mileage_col.metric(
         "Recent running",
         f"{profile.mileage.average_km_per_week:g} km/week" if profile.mileage else "Unknown",
     )
-    frequency_col.metric(
-        "Recent frequency",
-        f"{profile.recent_run_frequency.runs_per_week} runs/week" if profile.recent_run_frequency else "Unknown",
+    longest_col.metric(
+        "Longest recent run",
+        f"{profile.longest_run.distance_km:g} km" if profile.longest_run else "Unknown",
     )
-    gym_col.metric("Equipment", GYMS[profile.gym_access])
+    benchmark_col.metric(
+        "Running PR", profile.running_benchmark.distance.upper() if profile.running_benchmark else "Unknown",
+    )
     with st.container(border=True):
         if profile.running_benchmark:
             benchmark = profile.running_benchmark
             st.markdown(f"**Saved benchmark:** {benchmark.distance} · {benchmark.as_of} · {benchmark.kind.title()}")
         else:
             st.markdown("**Saved benchmark:** Unknown")
-        active_limitations = [item.description for item in profile.limitations if item.cleared_on is None]
-        st.write("**Current limitations:** " + ("; ".join(active_limitations) if active_limitations else "None reported"))
         st.caption(f"{len(profile.commitments)} recurring commitment(s) saved. Unknown values remain unknown, never zero.")
     edit, _, onward = st.columns([1.2, 4, 1.8])
     edit.button(
@@ -143,15 +159,15 @@ def _rhythm(factory, selected_week):
     saved_config = st.session_state.get("plan_config")
     with factory() as session:
         active_goals = [g for g in list_goals(session) if g.status == "active" and g.focus_key in GOALS]
+    selected_start = st.session_state.get("plan_start_on", max(date.today(), selected_week))
     config = PlanConfiguration.model_validate(saved_config) if saved_config else PlanConfiguration(
-        start_date=max(selected_week, week_start_for(date.today())),
+        start_date=week_start_for(selected_start), start_on=selected_start,
         primary_goal=active_goals[0].focus_key if active_goals else "running.performance",
     )
     st.subheader("Set one rhythm for the whole plan")
     st.caption("Individual weeks can be adjusted later without rebuilding the other three.")
     with st.form("plan_rhythm"):
-        start_col, goal_col, secondary_col = st.columns(3)
-        start = start_col.date_input("Start week", value=config.start_date)
+        goal_col, secondary_col = st.columns(2)
         goal = goal_col.selectbox(
             "Primary goal", list(GOALS), index=list(GOALS).index(config.primary_goal), format_func=GOALS.get,
         )
@@ -173,7 +189,8 @@ def _rhythm(factory, selected_week):
         submitted = st.form_submit_button("Continue to commitments", type="primary")
     if submitted:
         config = PlanConfiguration(
-            start_date=week_start_for(start), primary_goal=goal, secondary_goal=secondary,
+            start_date=week_start_for(selected_start), start_on=selected_start,
+            primary_goal=goal, secondary_goal=secondary,
             rhythm=WeeklyRhythm(**counts),
         )
         st.session_state.plan_config = config.model_dump(mode="json")
@@ -207,10 +224,35 @@ def _commitments(factory):
             request for index in range(4)
             for request in list_workout_requests(session, config.start_date + timedelta(days=7 * index))
         ]
+        completion_dates = request_completion_dates(session, [item.id for item in requests], as_of=date.today())
         occurrence_refs = recurring_occurrences(session, [item.id for item in requests])
+
+    unresolved = [item for item in requests if item.request_date < date.today() and item.id not in completion_dates]
+    requests = [item for item in requests
+                if item.request_date >= date.today()
+                and item.id not in completion_dates
+                and item.request_date >= config.actionable_from]
 
     st.subheader("Plan around real-life commitments")
     st.caption("Only activities you save here are included. The planner never invents classes or dance sessions.")
+    if unresolved:
+        st.markdown("#### This week so far")
+        st.warning("Confirm older calendar entries before building the plan. They will never be assumed completed.")
+        for request in unresolved:
+            with st.container(border=True):
+                details, completed, remove = st.columns([4, 1.2, 1], vertical_alignment="center")
+                details.markdown(
+                    f"**{request.workout.activity_type.replace('_', ' ').title()} · "
+                    f"{request.request_date:%a, %d %b}**"
+                )
+                if completed.button("Completed", key=f"reconcile_complete_{request.id}", width="stretch"):
+                    with factory.begin() as session:
+                        complete_workout_request(session, request.id, expected=request.model_dump(mode="json"))
+                    st.rerun()
+                if remove.button("Remove", key=f"reconcile_remove_{request.id}", width="stretch"):
+                    with factory.begin() as session:
+                        remove_fixed_commitment(session, request.id, as_of=date.today())
+                    st.rerun()
     series = list(saved.profile.commitments) if saved else []
     if series:
         st.markdown("#### Recurring commitments")
@@ -312,7 +354,7 @@ def _commitments(factory):
     st.caption("Removing an accepted commitment creates a new calendar version. Completed work remains protected.")
     left, right = st.columns([4, 1.4], vertical_alignment="center")
     left.caption("The preview will coordinate generated workouts around the commitments shown above.")
-    if right.button("Build plan preview", type="primary", width="stretch"):
+    if right.button("Build plan preview", type="primary", width="stretch", disabled=bool(unresolved)):
         _preview(factory, config)
 
 
@@ -351,14 +393,51 @@ def _week_label(index, plan):
     )
 
 
-def _render_week_cards(plans):
-    for index, (column, plan) in enumerate(zip(st.columns(4), plans)):
-        runs = sum(item["type"] == "run" for item in plan["sessions"])
-        strength = sum(item["type"] in {"strength", "hyrox"} for item in plan["sessions"])
-        with column.container(border=True):
-            st.markdown(f"**Week {index + 1}** · {date.fromisoformat(plan['week_start']):%d %b}")
-            st.caption(_distance_label(plan))
-            st.caption(f"{runs} runs · {strength} strength")
+def _session_category(item):
+    workout = item.get("workout") or {}
+    return workout.get("activity_type") or item.get("type") or "other"
+
+
+def _session_chip(item):
+    category = _session_category(item)
+    color = COLORS.get(category, COLORS["other"])
+    workout = item.get("workout") or {}
+    amount = None
+    if workout.get("distance_km") is not None:
+        amount = f"{workout['distance_km']:g} km"
+    elif item.get("duration_min") is not None:
+        amount = f"{item['duration_min']:g} min"
+    label = escape(item.get("session") or category.title())
+    if amount:
+        label += f"<br><span style='opacity:.68'>{escape(amount)}</span>"
+    return (
+        f"<div class='gt-session-chip' style='border-color:{color};background:{color}18'>"
+        f"{label}</div>"
+    )
+
+
+def _render_plan_grid(plans):
+    st.markdown("#### Four-week schedule")
+    for index, plan in enumerate(plans):
+        start = date.fromisoformat(plan["week_start"])
+        columns = st.columns([1.15, *([1] * 7)])
+        with columns[0].container(border=True):
+            st.markdown(f"**Week {index + 1}**")
+            st.caption(f"{start:%d %b} · {_distance_label(plan)}")
+        sessions_by_day = {start + timedelta(days=offset): [] for offset in range(7)}
+        for item in plan["sessions"]:
+            day = date.fromisoformat(item["date"])
+            if day in sessions_by_day:
+                sessions_by_day[day].append(item)
+        for offset, column in enumerate(columns[1:]):
+            day = start + timedelta(days=offset)
+            with column.container(border=True):
+                st.markdown(f"<div class='gt-grid-day'>{day:%a %d}</div>", unsafe_allow_html=True)
+                if sessions_by_day[day]:
+                    for item in sessions_by_day[day]:
+                        st.markdown(_session_chip(item), unsafe_allow_html=True)
+                else:
+                    st.caption("—")
 
 
 def _render_session_card(item, outcome=None):
@@ -421,7 +500,7 @@ def _review(factory):
     if edit_commitments.button("Edit commitments", width="stretch"):
         _advance(2)
 
-    _render_week_cards(preview.plans)
+    _render_plan_grid(preview.plans)
     selected = st.radio(
         "Plan week", range(4), horizontal=True, label_visibility="collapsed",
         format_func=lambda index: f"Week {index + 1}", key="plan_preview_week",
@@ -500,9 +579,10 @@ def _accepted_plan_overview(factory, config, selected_week):
     if create.button("Create a new plan", width="stretch"):
         st.session_state.plan_step = 0
         st.session_state.pop("plan_config", None)
+        st.session_state.pop("plan_start_on", None)
         st.rerun()
 
-    _render_week_cards(plans)
+    _render_plan_grid(plans)
     selected = st.radio(
         "Plan week", starts, horizontal=True, index=starts.index(chosen_default),
         format_func=lambda start: f"Week {starts.index(start) + 1}", key="accepted_plan_week",
@@ -558,22 +638,25 @@ def render_training_plan_summary(factory, view):
 def render_plan_workflow(factory, selected_week):
     _styles()
     with factory() as session:
+        # The Plan workspace creates/reviews the plan covering the selected
+        # week. Do not pull an unrelated older window into the wizard; the
+        # calendar summary may use the compatibility fallback separately.
         config = saved_plan_configuration(session, selected_week)
 
     if "plan_step" not in st.session_state:
         if config:
             _accepted_plan_overview(factory, config, selected_week)
-        else:
-            st.markdown(
-                '<div class="gt-plan-hero"><div class="gt-plan-kicker">Four-week outlook</div>'
-                '<h3>Build a plan around your real schedule</h3>'
-                '<p>Confirm your saved starting point, choose one weekly rhythm, add commitments, then review every workout before it reaches the calendar.</p></div>',
-                unsafe_allow_html=True,
-            )
-        label = "Create a new plan" if config else "Create plan"
-        if st.button(label, type="primary"):
+            return
+        st.markdown(
+            '<div class="gt-plan-hero"><div class="gt-plan-kicker">Four-week outlook</div>'
+            '<h3>Build a plan around your real schedule</h3>'
+            '<p>Confirm your saved starting point, choose one weekly rhythm, add commitments, then review every workout before it reaches the calendar.</p></div>',
+            unsafe_allow_html=True,
+        )
+        if st.button("Create plan", type="primary"):
             st.session_state.pop("plan_config", None)
             st.session_state.pop("plan_setup_source", None)
+            st.session_state.pop("plan_start_on", None)
             _advance(0)
         return
 

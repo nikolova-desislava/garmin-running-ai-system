@@ -73,6 +73,7 @@ if st.sidebar.button("Reset synthetic test data"):
     for key in list(st.session_state):
         if key.startswith(("training_", "profile_", "plan_", "workspace_")) or key == "synthetic_fail_move":
             del st.session_state[key]
+    st.session_state.workspace_nav = "Training"
     st.rerun()
 st.sidebar.caption(f"Test reset: {st.session_state.get('synthetic_reset_count', 0)}")
 st.sidebar.checkbox("Simulate failed request move", key="synthetic_fail_move")

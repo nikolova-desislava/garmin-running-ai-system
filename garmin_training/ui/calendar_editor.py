@@ -6,7 +6,9 @@ from uuid import UUID
 import streamlit as st
 from streamlit_calendar import calendar
 
-from garmin_training.calendar_component import activity_label, subtype_label, calendar_action, calendar_event, calendar_options
+from garmin_training.calendar_component import (
+    COLORS, activity_label, subtype_label, calendar_action, calendar_event, calendar_options,
+)
 from garmin_training.calendar_completion import complete_workout_request, undo_request_completion
 from garmin_training.calendar_request_service import (
     create_workout_request, delete_workout_request, get_workout_request,
@@ -35,7 +37,6 @@ def week_events(view, visible):
             if item.id in view.completions:
                 event["title"] = "Completed · " + event["title"]
                 event["editable"] = False
-                event["color"] = "#47765c"
             events.append(event)
     for label, version in (("Accepted", view.accepted), ("Draft", view.draft)):
         if version is None or label not in visible:
@@ -48,10 +49,12 @@ def week_events(view, visible):
             title = f"Proposal · {item.name}" if label == "Draft" else item.name
             if outcome:
                 title += f" · {status[outcome.status]}"
+            activity = (item.workout or {}).get("activity_type") or item.session_type
             events.append({"id": str(item.id), "title": title, "start": item.scheduled_date.isoformat(),
                            "allDay": True, "editable": label == 'Accepted' and not (outcome and outcome.status in {'completed', 'modified'}),
                            "durationEditable": False,
-                           "color": "#476782" if label == "Accepted" else "#95703b"})
+                           "color": COLORS.get(activity, COLORS["other"]),
+                           "classNames": ["proposal"] if label == "Draft" else ["accepted"]})
     return events
 
 
@@ -92,11 +95,21 @@ def apply_calendar_action(action, view, session_factory):
 
 
 def render_calendar(view, session_factory, visible):
+    st.markdown(
+        "<div style='display:flex;gap:.8rem;flex-wrap:wrap;font-size:.78rem;margin:.1rem 0 .5rem'>"
+        + "".join(
+            f"<span><b style='display:inline-block;width:.7rem;height:.7rem;border-radius:3px;"
+            f"background:{COLORS[kind]};margin-right:.3rem'></b>{label}</span>"
+            for kind, label in (("run", "Run"), ("strength", "Strength"), ("hyrox", "HYROX"),
+                                ("other", "Other"), ("recovery", "Recovery"))
+        ) + "</div>", unsafe_allow_html=True,
+    )
     payload = calendar(
         events=week_events(view, visible), options=calendar_options(view.week_start),
         callbacks=["eventClick"] if 'Draft' in visible else ["dateClick", "eventClick", "eventChange"],
         key=f"training_calendar_{view.week_start}_{st.session_state.training_calendar_revision}",
         custom_css=".fc-event { padding: 6px 4px; border-radius: 5px; cursor: pointer; } "
+                   ".fc-event.proposal { opacity: .72; border-style: dashed; } "
                    ".fc-event-title { white-space: normal; } .fc-daygrid-day { cursor: pointer; }",
     )
     if payload:
@@ -200,13 +213,19 @@ def render_request_editor(view, session_factory, editor):
                     update_workout_request(session, existing.id, workout)
                     move_workout_request(session, existing.id, destination)
                 else:
-                    create_workout_request(session, {"week_start": week_start_for(destination),
-                                                       "request_date": destination, "workout": workout})
+                    created = create_workout_request(session, {"week_start": week_start_for(destination),
+                                                                "request_date": destination, "workout": workout})
+                    if destination < date.today():
+                        complete_workout_request(session, created.id, expected=created.model_dump(mode="json"))
         except Exception as error:
             st.error(f"Could not save workout: {error}")
         else:
             navigate(destination)
-            refresh(f"Saved workout for {destination.isoformat()}.")
+            refresh(
+                f"Saved workout for {destination.isoformat()}."
+                + (" Added as completed because the date is in the past."
+                   if not existing and destination < date.today() else "")
+            )
     if existing and st.button("Delete workout", key=f"delete_{existing.id}"):
         try:
             with session_factory.begin() as session:

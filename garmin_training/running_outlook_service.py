@@ -778,7 +778,7 @@ def _select_date(
     candidates = []
     for offset in range(7):
         day = week_start + timedelta(days=offset)
-        if day <= cutoff or day in recovery or day in unavailable or day in removed:
+        if day < cutoff or day in recovery or day in unavailable or day in removed:
             continue
         if day in run_dates or day in selected:
             continue
@@ -1021,11 +1021,7 @@ def build_running_trajectory(
         completed_days = {
             item.performed_date for item in week_input.performed if item.category == "run"
         }
-        if len(completed_days) > target_days:
-            raise ValueError(
-                f"The week of {week.start_date} already has more completed run days than its target. "
-                "Update the target before creating an outlook."
-            )
+        target_days = max(target_days, len(completed_days))
         planned_days = target_days - len(completed_days)
         commitments = tuple(item for item in state.future_commitments
                             if week.start_date <= item.scheduled_date <= week.end_date)

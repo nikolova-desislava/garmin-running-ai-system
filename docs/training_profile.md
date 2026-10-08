@@ -1,6 +1,6 @@
 # Saved training profile and planner integration
 
-Open **Profile → Training profile and context → Edit training profile**.
+Open **Profile → Edit baseline and commitments**.
 Saving setup does not call an LLM or change weekly targets/accepted workouts.
 Recurring classes now populate the calendar and update future untouched requests;
 see [recurring calendar behavior](recurring_calendar.md). Generation, whole-draft revision and selected-session
@@ -8,16 +8,22 @@ revision now consume the saved self-reported profile. The preview uses the same
 personal-context builder. Saving changes makes older proposals require regeneration;
 accepted workouts and their historical snapshots stay unchanged.
 
+The primary editor is intentionally small: mileage for the last three weeks,
+longest run in the last four weeks, one running PR, and named recurring
+commitments. External commitments are saved under the common **Other** category
+with an easy/moderate/high intensity. Older saved profile fields remain readable
+for planner compatibility but are not part of this main workflow.
+
 ## Planner integration (2026-10-02)
 
 - The existing PostgreSQL JSON record remains the only editable profile store.
   New optional fields load as unknown in old profiles; no database migration,
   record backfill or imported history is required.
-- Added usual recent runs/week and period end, longest recent run and date, and
-  one optional 5K/10K/half-marathon/marathon benchmark with elapsed time, actual
-  result versus current estimate, and date. These are self-reported starting
-  points, not goals or verified capacity. Numerical training-pace conversion and
-  progression policies are not enabled. The UI offers explicit clearing controls.
+- The compact editor asks for average weekly mileage over the last three weeks,
+  the longest run in the last four weeks, one actual running PR, and recurring
+  external commitments. These are self-reported starting points, not goals or
+  verified capacity. Numerical training-pace conversion and progression policies
+  remain separate from the profile.
 - `planning_profile.py` creates a frozen personal-context projection: saved answers,
   revision, dated findings, known exercise/equipment checks and legacy fallback.
   Generation reads this small profile alongside existing calendar/feedback inputs;
@@ -39,38 +45,20 @@ accepted workouts and their historical snapshots stay unchanged.
 ### Preserving legacy preferences
 
 The old Markdown/YAML sources are **not automatically retired or deleted**.
-Until reviewed, their complete text remains labelled fallback in the frozen
-personal context; saved answers override conflicts. Current goals, fixed inputs,
-weekly counts and Rest/Recovery definitions override legacy scheduling guidance.
-
-Use **Review legacy preferences before switching sources** in the profile editor.
-Preserve useful values in the structured fields or **Additional preferences and
-constraints**. Conditional treadmill preferences, spacing and preferred session
-composition can remain explicit notes rather than being guessed into new rules.
-Only selecting **Use saved profile only — I have preserved the relevant legacy
-preferences** and saving disables that fallback. Unchecking it restores fallback.
-Merely saving a profile does not assert that legacy information has been migrated.
-No personal values were seeded or migrated during implementation.
+They remain available to the existing planning-context compatibility layer until
+the user explicitly migrates or removes them. The compact baseline editor does
+not expose legacy preference text.
 
 ## Included
 
-- Average weekly running distance in km/week, for 28 inclusive dates ending on
-  the chosen date. The default period ends yesterday. Zero means no running;
-  blank or “Not sure / clear saved running estimate” means unknown. The saved
-  estimate is explicitly self-reported, never device-measured. Old reports retain
-  their original period; editing another field does not make them current.
-- HYROX-equipped gym, standard gym, home/limited equipment, or unspecified.
-  Optional unavailable-equipment exceptions; no inferred working weights.
-- Optional experience, preferred/disliked/excluded movements, dance styles/demands,
-  usual available weekdays and preferred session length. Unknown availability
-  differs from explicitly selecting no days. Availability is a preference here,
-  not a new calendar constraint.
-- Weekly fixed commitment templates: name, weekday, typed activity, optional
-  duration where supported, first/last eligible dates. Save one new template at a
-  time; reopen to add another, edit, or remove. Templates produce linked dated
-  calendar requests when saving or opening current/future weeks. They never imply completion.
-- Dated limitations with explicit clearance; review dates do not automatically
-  remove them. Cleared limitations retain identity and dates.
+- Average weekly running distance in km/week for 21 inclusive dates ending on the
+  chosen date. Zero means no running; blank means unknown. The saved estimate is
+  explicitly self-reported, never device-measured.
+- Longest recent run with a date inside the last four weeks.
+- One actual 5K/10K/half-marathon/marathon PR with elapsed time and date.
+- Recurring fixed commitments stored as named `Other` activities with weekday,
+  intensity, optional duration and first/last eligible dates. They never imply
+  completion.
 - A read-only context preview gathering existing goals, targets, calendar inputs
   and recent recorded feedback. It now also shows the source-qualified
   `AthleteStateSnapshot`, four-week horizon and running-policy preview,
@@ -93,8 +81,9 @@ above. No personal defaults are committed.
   creation/update fails rather than overwriting someone else's edit.
 - `training_context.py`: read-only projection using existing services; no processing
   pipelines, model files, raw exports, database writes, or LLM calls.
-- `ui/training_profile.py`: optional editor with a captured revision, explicit
-  reload/cancel, and a context preview independent of chat.
+- `ui/training_profile.py`: compact baseline cards and a captured-revision editor;
+  saved legacy fields remain readable for compatibility but are not requested by
+  the primary workflow.
 - Migration `2d8e6f10a943` adds only `training_profile`, with a single-user identity,
   revision, validated JSON content and timestamps. No records are seeded. Downgrade
   refuses a populated profile table to avoid silent loss of setup data.
@@ -139,7 +128,7 @@ synthetic server was stopped after verification.
 Browser checks: start the synthetic fixture with
 `.venv/bin/streamlit run tests/fixtures/training_workspace_app.py --server.port 8766`,
 then run `.venv/bin/python scripts/check_training_profile.py`. This checks profile
-baseline/benchmark/review save, reload and clearing in Berlin, Los Angeles and Tokyo.
+baseline/PR/commitment save and reload in Berlin, Los Angeles and Tokyo.
 It requires the Chromium version installed by `.venv/bin/python -m playwright install chromium`.
 
 The second command uses a separately named disposable local PostgreSQL database

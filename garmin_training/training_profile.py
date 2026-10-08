@@ -26,7 +26,7 @@ class ProfileContract(BaseModel):
 
 
 class MileageReport(ProfileContract):
-    """A declaration for exactly 28 inclusive dates, never a measured baseline."""
+    """A declaration for exactly 21 inclusive dates, never a measured baseline."""
 
     average_km_per_week: Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
     period_end: date
@@ -39,7 +39,7 @@ class MileageReport(ProfileContract):
 
     @property
     def period_start(self):
-        return self.period_end - timedelta(days=27)
+        return self.period_end - timedelta(days=20)
 
 
 class Familiarity(ProfileContract):
