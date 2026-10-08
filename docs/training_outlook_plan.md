@@ -24,6 +24,11 @@ below for the new guided flow; the standalone legacy outlook remains available.
 See [guided plan creation](plan_creation_workflow.md) for ownership, acceptance,
 week overrides and compatibility limits.
 
+The guided UI now presents this as a four-step workspace with compact workout
+cards, explicit known/unknown distance labels, direct one-off removal, recurring
+occurrence skips and series removal. Commitment deletion reuses versioned
+accepted-plan editing when necessary; completed history remains protected.
+
 ## Objective and existing foundation
 
 Build a portfolio-quality, evaluated adaptive planner for general improvement

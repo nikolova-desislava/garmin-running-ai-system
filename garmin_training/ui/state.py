@@ -16,17 +16,19 @@ def open_editor(kind=None, *, identity=None, day=None, snapshot=None):
     st.session_state.training_editor = None if kind is None else {
         "kind": kind, "id": identity, "day": day, "snapshot": snapshot,
     }
-    st.session_state.training_editor_revision += 1
+    # A browser reset can fire a queued widget callback before the next script
+    # run has restored defaults. Keep navigation safe in that narrow window.
+    st.session_state.training_editor_revision = st.session_state.get("training_editor_revision", 0) + 1
 
 
 def refresh(notice=None):
     if notice:
         st.session_state.training_notice = notice
-    st.session_state.training_calendar_revision += 1
+    st.session_state.training_calendar_revision = st.session_state.get("training_calendar_revision", 0) + 1
     st.rerun()
 
 
 def navigate(day):
     st.session_state.training_week = week_start_for(day)
     open_editor()
-    st.session_state.training_calendar_revision += 1
+    st.session_state.training_calendar_revision = st.session_state.get("training_calendar_revision", 0) + 1

@@ -16,15 +16,17 @@ Training → **Create plan**:
    by commitments and remaining dates. Exact numbers (including zero) are never
    silently reduced.
 3. Review existing commitments and add named Other activities with Easy,
-   Moderate or High intensity and optional duration. A commitment can repeat
-   weekly until the plan ends. Only explicitly saved commitments materialize.
+   Moderate or High intensity and optional duration. One-off commitments can be
+   removed directly, a recurring date can be skipped without recreation, and a
+   recurring series can be removed. Accepted removals use the existing versioned
+   calendar lifecycle; completed work remains protected.
 4. Review detailed workouts for all four weeks, including running stages,
    distances, paces when supported, and strength/HYROX exercises and reps.
 5. Accept once. All four weeks appear as ordinary accepted workouts in the
    existing calendar. Future prescriptions remain editable; acceptance is not
    evidence that a workout was completed.
 
-**Change this week** previews a run/strength count override. Acceptance changes
+**Adjust this week** previews a run/strength count override. Acceptance changes
 only that week's version and target projection; other weeks keep their accepted
 versions. Fixed/manual work, past prescriptions and completed/modified work are
 retained. Infeasible exact counts produce a conflict rather than deleting protected
@@ -85,11 +87,30 @@ Synthetic service and Streamlit tests cover Auto and zero, four-week calendar
 acceptance, named commitments, stale and tampered previews, rollback after a
 later-week failure, week overrides, manual protections, completion classification
 and preserved earlier history. Existing workflow regressions are also run.
-The complete suite passed 867 tests. The disposable PostgreSQL run passed 335
-integration and migration checks and removed its temporary database. No
-application workout records or paid calls are used in verification.
+The complete suite passed 874 tests. The disposable PostgreSQL run passed 340
+integration and migration checks and removed its temporary database. A real
+Chromium check against the synthetic fixture passed setup, rhythm, commitment
+creation and the detailed four-week review; its server was stopped afterward.
+No application workout records or paid calls are used in verification.
 
 Eight/twelve-week horizons and goal-specific race strategies remain future work.
 This release intentionally uses the current four-week workout policies. Auto is
 a simple capacity recommendation, not a learned optimizer or fitness assessment.
 Advanced legacy weekly planning remains available for compatibility.
+
+## Interface
+
+The main workflow is a focused four-step workspace: Training setup, Weekly
+rhythm, Commitments and Review. A progress indicator and persistent summary keep
+the selected goal, dates and shared rhythm visible. The setup page exposes only
+the plan essentials while retaining the full profile editor in an expander.
+
+Commitments render as dated cards with explicit fixed/recurring labels and
+removal actions. The review renders compact weekly headers with resolved counts,
+progression stage and known weekly distance. When any run distance is missing,
+the header says distance unknown rather than displaying zero. Workout cards
+distinguish generated prescriptions from saved commitments and show run format,
+duration, intensity, exercises, sets and repetitions when known.
+
+The accepted-plan view is reduced to a compact summary with an Adjust this week
+action. Standalone weekly controls remain under Advanced weekly planning.

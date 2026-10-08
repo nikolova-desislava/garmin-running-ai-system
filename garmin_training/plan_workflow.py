@@ -16,7 +16,7 @@ from sqlalchemy import select
 
 from garmin_training.athlete_state import build_athlete_state_snapshot
 from garmin_training.calendar_requests import CalendarWorkoutRequest
-from garmin_training.db.models import PlanVersion, TrainingPlan
+from garmin_training.db.models import PlanVersion, PlannedSession, TrainingPlan
 from garmin_training.hybrid_outlook import build_hybrid_outlook
 from garmin_training.plan_rendering import render_plan_markdown
 from garmin_training.planning import validate_plan_json_content
@@ -341,4 +341,35 @@ def saved_plan_configuration(session, on_date: date) -> PlanConfiguration | None
             value = PlanConfiguration.model_validate(config)
             if value.start_date <= on_date <= value.end_date:
                 return value
+    return None
+
+
+def remove_fixed_commitment(session, request_id: UUID, *, as_of: date | None = None):
+    """Remove a dated commitment, versioning an accepted workout when linked.
+
+    Recurring occurrences are marked as explicit exceptions by the existing
+    calendar deletion service, so reopening the week does not recreate them.
+    Completed or changed workouts remain protected by the existing lifecycle.
+    """
+    linked = list(session.scalars(
+        select(PlannedSession)
+        .join(PlanVersion)
+        .where(
+            PlannedSession.calendar_request_id == request_id,
+            PlanVersion.status == "accepted",
+        )
+    ))
+    if len(linked) > 1:
+        raise ValueError(
+            "This commitment belongs to overlapping accepted plans. Remove it from its calendar card."
+        )
+    if linked:
+        from garmin_training.manual_planning import change_accepted_workout
+
+        return change_accepted_workout(
+            session, linked[0].id, delete=True, as_of=as_of
+        )
+    from garmin_training.calendar_request_service import delete_workout_request
+
+    delete_workout_request(session, request_id)
     return None

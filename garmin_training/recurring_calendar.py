@@ -4,7 +4,9 @@ Callers own transactions. No completion inference, fuzzy linking, target changes
 accepted-plan rewrites or LLM calls. Individual edits/deletions are durable exceptions.
 """
 
+from dataclasses import dataclass
 from datetime import date, timedelta
+from uuid import UUID
 
 from sqlalchemy import select, update
 
@@ -26,9 +28,32 @@ def mark_occurrence_exception(session, request_id, *, deleted=False):
     session.execute(update(Occurrence).where(Occurrence.request_id == request_id).values(**values))
 
 
+@dataclass(frozen=True)
+class RecurringOccurrenceReference:
+    template_id: UUID
+    name: str
+
+
+def recurring_occurrences(session, request_ids):
+    """Return explicit series ownership for materialized calendar requests."""
+    if not request_ids:
+        return {}
+    return {
+        row.request_id: RecurringOccurrenceReference(
+            template_id=row.template_id,
+            name=row.template["name"],
+        )
+        for row in session.scalars(
+            select(Occurrence).where(Occurrence.request_id.in_(request_ids))
+        )
+    }
+
+
 def recurring_names(session, request_ids):
-    return {row.request_id: row.template['name'] for row in session.scalars(
-        select(Occurrence).where(Occurrence.request_id.in_(request_ids)))} if request_ids else {}
+    return {
+        request_id: reference.name
+        for request_id, reference in recurring_occurrences(session, request_ids).items()
+    }
 
 
 def sync_recurring_week(session, week_start, *, as_of=None):

@@ -10,12 +10,15 @@ from sqlalchemy.orm import Session
 
 from garmin_training.db.base import Base
 from garmin_training.db.models import PlanVersion, PlannedSession, WeeklyTrainingTargets
-from garmin_training.calendar_request_service import create_workout_request
+from garmin_training.calendar_request_service import (
+    create_workout_request, get_workout_request, list_workout_requests,
+)
 from garmin_training.calendar_completion import complete_workout_request
 from garmin_training.plan_workflow import (
     PlanConfiguration, WeeklyRhythm, WeekOverride, build_plan_preview,
-    accept_plan_preview, saved_plan_configuration,
+    accept_plan_preview, remove_fixed_commitment, saved_plan_configuration,
 )
+from garmin_training.recurring_calendar import sync_recurring_week
 from garmin_training.planning_lifecycle import plan_version_to_json
 from garmin_training.training_profile import save_training_profile
 from garmin_training.training_workspace import load_training_week
@@ -235,3 +238,54 @@ def test_fixed_strength_quantities_survive_every_week_handoff(session):
     assert item['intensity'] == 'easy'
     assert item['workout']['subtype'] == 'upper_body'
     accept_plan_preview(session, preview)
+
+
+def test_remove_unaccepted_commitment_removes_it_from_next_preview(session):
+    request = create_workout_request(session, dict(
+        week_start=START, request_date=START,
+        workout=dict(activity_type="other", description="Climbing", intensity="moderate"),
+    ))
+    session.commit()
+    remove_fixed_commitment(session, request.id)
+    session.commit()
+    assert get_workout_request(session, request.id) is None
+    preview = build_plan_preview(session, PlanConfiguration(start_date=START))
+    assert all(
+        item.get("calendar_request_id") != str(request.id)
+        for plan in preview.plans for item in plan["sessions"]
+    )
+
+
+def test_remove_accepted_commitment_creates_version_and_keeps_history(session):
+    request = create_workout_request(session, dict(
+        week_start=START, request_date=START,
+        workout=dict(activity_type="other", description="Dance class", intensity="hard"),
+    ))
+    session.commit()
+    accepted = accept_plan_preview(session, build_plan_preview(session, PlanConfiguration(start_date=START)))
+    session.commit()
+    original = session.get(PlanVersion, accepted[0])
+    linked = next(item for item in original.sessions if item.calendar_request_id == request.id)
+    replacement = remove_fixed_commitment(session, request.id)
+    session.commit()
+    assert replacement.status == "accepted"
+    assert original.status == "superseded"
+    assert any(item.id == linked.id for item in original.sessions)
+    assert all(item.calendar_request_id != request.id for item in replacement.sessions)
+    assert get_workout_request(session, request.id) is None
+
+
+def test_skipped_recurring_occurrence_is_not_recreated(session):
+    save_training_profile(session, {
+        "legacy_preferences_reviewed": True,
+        "commitments": [{
+            "name": "Friday class", "weekday": 4, "starts_on": START,
+            "workout": {"activity_type": "other", "description": "Friday class", "intensity": "moderate"},
+        }],
+    }, expected_revision=1)
+    sync_recurring_week(session, START, as_of=date.today())
+    request = list_workout_requests(session, START)[0]
+    remove_fixed_commitment(session, request.id)
+    sync_recurring_week(session, START, as_of=date.today())
+    session.commit()
+    assert list_workout_requests(session, START) == []
