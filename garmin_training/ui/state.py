@@ -7,9 +7,24 @@ from garmin_training.weekly_targets import week_start_for
 
 def initialize():
     defaults = {"training_week": week_start_for(date.today()), "training_calendar_revision": 0,
-                "training_editor_revision": 0, "training_editor": None}
+                "training_editor_revision": 0, "training_editor": None,
+                "workspace_section": "Training"}
     for key, value in defaults.items():
         st.session_state.setdefault(key, value)
+
+
+def open_workspace(section, *, adjust_week=None, open_profile=False, start_plan=False):
+    """Switch top-level workspace from a widget callback."""
+    st.session_state.workspace_target = section
+    if adjust_week is not None:
+        st.session_state.plan_adjust_week = adjust_week
+    if open_profile:
+        st.session_state.profile_panel_open = True
+    if start_plan:
+        st.session_state.plan_step = 0
+        st.session_state.pop("plan_preview", None)
+        st.session_state.pop("plan_config", None)
+        st.session_state.pop("plan_setup_source", None)
 
 
 def open_editor(kind=None, *, identity=None, day=None, snapshot=None):

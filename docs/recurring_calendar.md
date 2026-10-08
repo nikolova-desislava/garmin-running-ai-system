@@ -1,6 +1,6 @@
 # Recurring classes on the calendar
 
-Recurring commitments in **Training setup → Training profile and context** now
+Recurring commitments in **Profile → Training profile and context** now
 create ordinary dated calendar requests. Save a class with its name, weekday,
 activity, optional duration and first/last eligible dates. Saving applies it to the
 selected current/future week; opening another current/future Training week or

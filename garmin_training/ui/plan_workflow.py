@@ -1,5 +1,5 @@
 """Focused guided setup, commitment management, review, and acceptance."""
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from html import escape
 from uuid import uuid4
 
@@ -12,16 +12,19 @@ from garmin_training.plan_workflow import (
     accept_plan_preview, build_plan_preview, remove_fixed_commitment,
     saved_plan_configuration,
 )
+from garmin_training.planning_lifecycle import plan_version_to_json
 from garmin_training.recurring_calendar import (
     recurring_occurrences, save_profile_and_sync_calendar, sync_recurring_week,
 )
-from garmin_training.training_profile import TrainingProfile, get_training_profile, save_training_profile
-from garmin_training.ui.state import navigate, refresh
-from garmin_training.ui.training_profile import DAYS, GYMS, render_training_profile
+from garmin_training.training_outlook import TrainingOutlookRevision
+from garmin_training.training_profile import TrainingProfile, get_training_profile
+from garmin_training.training_workspace import load_training_week
+from garmin_training.ui.state import navigate, open_workspace, refresh
+from garmin_training.ui.training_profile import DAYS, GYMS
 from garmin_training.weekly_targets import week_start_for
 
 
-STEPS = ("Training setup", "Weekly rhythm", "Commitments", "Review")
+STEPS = ("Starting point", "Weekly schedule", "Commitments", "Review")
 
 
 def _styles():
@@ -105,59 +108,34 @@ def _preview(factory, config, *, changed_week=None):
 def _setup(factory, selected_week):
     with factory() as session:
         saved = get_training_profile(session)
-    frozen = st.session_state.setdefault("plan_setup_source", {
-        "revision": saved.revision if saved else 0,
-        "profile": (saved.profile if saved else TrainingProfile()).model_dump(mode="json"),
-    })
-    profile = TrainingProfile.model_validate(frozen["profile"])
-    if frozen["revision"] != (saved.revision if saved else 0):
-        st.warning("Your saved profile changed. Reload the summary before continuing.")
-        if st.button("Reload setup summary"):
-            st.session_state.pop("plan_setup_source", None)
-            st.rerun()
-
+    profile = saved.profile if saved else TrainingProfile()
     st.subheader("Confirm your starting point")
-    st.caption("Only the essentials are shown here. Your saved preferences, benchmark and limitations are reused.")
-    with st.form("plan_short_setup"):
-        mileage_col, frequency_col, gym_col = st.columns(3)
-        mileage = mileage_col.number_input(
-            "Recent average running km/week (optional)", min_value=0.0,
-            value=profile.mileage.average_km_per_week if profile.mileage else None,
-        )
-        frequency = frequency_col.number_input(
-            "Recent runs/week (optional)", min_value=0, max_value=7,
-            value=profile.recent_run_frequency.runs_per_week if profile.recent_run_frequency else None,
-        )
-        gym = gym_col.selectbox(
-            "Equipment access", list(GYMS), index=list(GYMS).index(profile.gym_access), format_func=GYMS.get,
-        )
+    st.caption("This is a read-only summary. Profile is the single place for editing saved personal context.")
+    mileage_col, frequency_col, gym_col = st.columns(3)
+    mileage_col.metric(
+        "Recent running",
+        f"{profile.mileage.average_km_per_week:g} km/week" if profile.mileage else "Unknown",
+    )
+    frequency_col.metric(
+        "Recent frequency",
+        f"{profile.recent_run_frequency.runs_per_week} runs/week" if profile.recent_run_frequency else "Unknown",
+    )
+    gym_col.metric("Equipment", GYMS[profile.gym_access])
+    with st.container(border=True):
         if profile.running_benchmark:
-            st.markdown(
-                f'<span class="gt-pill done">Saved benchmark · {escape(profile.running_benchmark.distance)} · '
-                f'{profile.running_benchmark.as_of}</span>', unsafe_allow_html=True,
-            )
+            benchmark = profile.running_benchmark
+            st.markdown(f"**Saved benchmark:** {benchmark.distance} · {benchmark.as_of} · {benchmark.kind.title()}")
+        else:
+            st.markdown("**Saved benchmark:** Unknown")
         active_limitations = [item.description for item in profile.limitations if item.cleared_on is None]
-        if active_limitations:
-            st.caption("Current limitations: " + "; ".join(active_limitations))
-        st.caption("Blank running values mean unknown. They are never interpreted as zero.")
-        submitted = st.form_submit_button("Continue to weekly rhythm", type="primary")
-    with st.expander("Full profile, benchmark, preferences and limitations"):
-        render_training_profile(factory, selected_week)
-    if submitted:
-        content = profile.model_dump(mode="json")
-        for field, value, quantity in (
-            ("mileage", mileage, "average_km_per_week"),
-            ("recent_run_frequency", frequency, "runs_per_week"),
-        ):
-            old = content[field]
-            if value is None:
-                content[field] = None
-            elif old is None or old[quantity] != value:
-                content[field] = {quantity: value, "period_end": (date.today() - timedelta(days=1)).isoformat()}
-        content["gym_access"] = gym
-        with factory.begin() as session:
-            save_training_profile(session, content, expected_revision=frozen["revision"])
-        st.session_state.pop("plan_setup_source", None)
+        st.write("**Current limitations:** " + ("; ".join(active_limitations) if active_limitations else "None reported"))
+        st.caption(f"{len(profile.commitments)} recurring commitment(s) saved. Unknown values remain unknown, never zero.")
+    edit, _, onward = st.columns([1.2, 4, 1.8])
+    edit.button(
+        "Edit profile", width="stretch", on_click=open_workspace,
+        args=("Profile",), kwargs={"open_profile": True},
+    )
+    if onward.button("Continue to weekly schedule", type="primary", width="stretch"):
         _advance(1)
 
 
@@ -350,6 +328,84 @@ def _exercise_text(item):
     return f"**{item.get('name', 'Exercise')}**" + (f" — {suffix}" if suffix else "")
 
 
+def _distance_label(plan):
+    distances = [
+        (item.get("workout") or {}).get("distance_km")
+        for item in plan["sessions"]
+        if (item.get("workout") or {}).get("activity_type") == "run"
+    ]
+    known = [value for value in distances if value is not None]
+    if distances and len(known) == len(distances):
+        return f"{sum(known):g} km"
+    if known:
+        return f"{sum(known):g} known km + unknown"
+    return "distance unknown"
+
+
+def _week_label(index, plan):
+    runs = sum(item["type"] == "run" for item in plan["sessions"])
+    strength = sum(item["type"] in {"strength", "hyrox"} for item in plan["sessions"])
+    return (
+        f"Week {index + 1} · {date.fromisoformat(plan['week_start']):%d %b} · "
+        f"{_distance_label(plan)} · {runs} runs · {strength} strength"
+    )
+
+
+def _render_week_cards(plans):
+    for index, (column, plan) in enumerate(zip(st.columns(4), plans)):
+        runs = sum(item["type"] == "run" for item in plan["sessions"])
+        strength = sum(item["type"] in {"strength", "hyrox"} for item in plan["sessions"])
+        with column.container(border=True):
+            st.markdown(f"**Week {index + 1}** · {date.fromisoformat(plan['week_start']):%d %b}")
+            st.caption(_distance_label(plan))
+            st.caption(f"{runs} runs · {strength} strength")
+
+
+def _render_session_card(item, outcome=None):
+    with st.container(border=True):
+        heading, badge = st.columns([5, 1], vertical_alignment="center")
+        heading.markdown(f"**{date.fromisoformat(item['date']):%a, %d %b} · {item['session']}**")
+        fixed_item = bool(item.get("calendar_request_id"))
+        status = getattr(outcome, "status", None)
+        label = {
+            "completed": "COMPLETED", "modified": "CHANGED",
+            "skipped": "SKIPPED", "moved": "MOVED",
+        }.get(status, "FIXED" if fixed_item else "PLANNED")
+        style = "done" if status in {"completed", "modified"} else "fixed" if fixed_item else ""
+        badge.markdown(f'<span class="gt-pill {style}">{label}</span>', unsafe_allow_html=True)
+        workout = item.get("workout") or {}
+        facts = []
+        if workout.get("distance_km") is not None:
+            facts.append(f"{workout['distance_km']:g} km")
+        if item.get("duration_min") is not None:
+            facts.append(f"{item['duration_min']:g} min")
+        if item.get("intensity") and item["intensity"] != "not_reported":
+            facts.append(_intensity_text(item["intensity"]))
+        if facts:
+            st.caption(" · ".join(facts))
+        if item.get("run_format"):
+            st.write(item["run_format"])
+        for exercise in item.get("exercises", []):
+            st.markdown(_exercise_text(exercise))
+        if fixed_item:
+            st.caption("Saved commitment — generated training was arranged around it.")
+
+
+def _render_week_details(index, plan, *, stage=None, outcomes=()):
+    st.subheader(_week_label(index, plan))
+    fixed = sum(bool(item.get("calendar_request_id")) for item in plan["sessions"])
+    tags = (
+        (f'<span class="gt-pill">{escape(stage.replace("_", " ").title())}</span>' if stage else "")
+        + f'<span class="gt-pill">{len(plan["sessions"])} total sessions</span>'
+        + (f'<span class="gt-pill fixed">{fixed} fixed</span>' if fixed else "")
+    )
+    st.markdown(tags, unsafe_allow_html=True)
+    if not plan["sessions"]:
+        st.info("No workouts are scheduled in this week.")
+    for position, item in enumerate(plan["sessions"]):
+        _render_session_card(item, outcomes[position] if position < len(outcomes) else None)
+
+
 def _review(factory):
     preview = PlanPreview.model_validate(st.session_state.plan_preview)
     st.subheader("Review the complete four-week plan")
@@ -358,64 +414,20 @@ def _review(factory):
         st.caption("Auto counts were resolved separately for each week from completed work, commitments and remaining capacity.")
 
     edit_setup, edit_schedule, edit_commitments, _ = st.columns([1, 1, 1.15, 3])
-    if edit_setup.button("Edit setup", width="stretch"):
+    if edit_setup.button("Starting point", width="stretch"):
         _advance(0)
     if edit_schedule.button("Edit schedule", width="stretch"):
         _advance(1)
     if edit_commitments.button("Edit commitments", width="stretch"):
         _advance(2)
 
-    for index, (plan, target) in enumerate(zip(preview.plans, preview.resolved_targets)):
-        running = preview.outlook.running_trajectory.weeks[index]
-        distances = [
-            (item.get("workout") or {}).get("distance_km")
-            for item in plan["sessions"]
-            if (item.get("workout") or {}).get("activity_type") == "run"
-        ]
-        known_distances = [value for value in distances if value is not None]
-        if distances and len(known_distances) == len(distances):
-            distance_label = f"{sum(known_distances):g} km"
-        elif known_distances:
-            distance_label = f"{sum(known_distances):g} known km + unknown"
-        else:
-            distance_label = "distance unknown"
-        fixed = sum(bool(item.get("calendar_request_id")) for item in plan["sessions"])
-        title = (
-            f"Week {index + 1} · {date.fromisoformat(plan['week_start']):%d %b} · "
-            f"{distance_label} · {target.run_days} runs · {target.strength_days} strength"
-        )
-        with st.expander(title, expanded=index == 0):
-            st.markdown(
-                f'<span class="gt-pill">{escape(running.progression_stage.replace("_", " ").title())}</span>'
-                f'<span class="gt-pill">{len(plan["sessions"])} total sessions</span>'
-                + (f'<span class="gt-pill fixed">{fixed} fixed</span>' if fixed else ""),
-                unsafe_allow_html=True,
-            )
-            for item in plan["sessions"]:
-                with st.container(border=True):
-                    heading, badge = st.columns([5, 1], vertical_alignment="center")
-                    heading.markdown(f"**{date.fromisoformat(item['date']):%a, %d %b} · {item['session']}**")
-                    fixed_item = bool(item.get("calendar_request_id"))
-                    badge.markdown(
-                        f'<span class="gt-pill {"fixed" if fixed_item else ""}">'
-                        f'{"FIXED" if fixed_item else "PLANNED"}</span>', unsafe_allow_html=True,
-                    )
-                    workout = item.get("workout") or {}
-                    facts = []
-                    if workout.get("distance_km") is not None:
-                        facts.append(f"{workout['distance_km']:g} km")
-                    if item.get("duration_min") is not None:
-                        facts.append(f"{item['duration_min']:g} min")
-                    if item.get("intensity") and item["intensity"] != "not_reported":
-                        facts.append(_intensity_text(item["intensity"]))
-                    if facts:
-                        st.caption(" · ".join(facts))
-                    if item.get("run_format"):
-                        st.write(item["run_format"])
-                    for exercise in item.get("exercises", []):
-                        st.markdown(_exercise_text(exercise))
-                    if fixed_item:
-                        st.caption("Saved commitment — generated training was arranged around it.")
+    _render_week_cards(preview.plans)
+    selected = st.radio(
+        "Plan week", range(4), horizontal=True, label_visibility="collapsed",
+        format_func=lambda index: f"Week {index + 1}", key="plan_preview_week",
+    )
+    stage = preview.outlook.running_trajectory.weeks[selected].progression_stage
+    _render_week_details(selected, preview.plans[selected], stage=stage)
 
     st.info("Accepting adds all four detailed weeks to the existing calendar. It does not mark any workout as completed.")
     back, rebuild, accept = st.columns([1.4, 1.4, 2.2])
@@ -436,38 +448,111 @@ def _review(factory):
         )
 
 
-def _accepted_plan_header(factory, config, selected_week):
+def _adjust_week(factory, config, selected_week):
     with st.container(border=True):
-        summary, action = st.columns([5, 1.3], vertical_alignment="center")
-        summary.markdown(f"**{GOALS[config.primary_goal]}**")
+        st.subheader(f"Adjust week of {selected_week:%d %b}")
+        st.caption("Completed and fixed work will be preserved. Other weeks will not change.")
+        with st.form(f"plan_override_{selected_week}"):
+            run_col, strength_col = st.columns(2)
+            values = {}
+            for column, field, label in (
+                (run_col, "run_days", "Runs this week"),
+                (strength_col, "strength_days", "Strength / HYROX this week"),
+            ):
+                value = getattr(config.rhythm_for(selected_week), field)
+                options = ["Auto", *range(8)]
+                chosen = column.selectbox(label, options, index=options.index(value if value is not None else "Auto"))
+                values[field] = None if chosen == "Auto" else chosen
+            change = st.form_submit_button("Preview week changes", type="primary")
+        if st.button("Cancel adjustment"):
+            st.session_state.pop("plan_adjust_week", None)
+            st.rerun()
+        if change:
+            updated = config.model_copy(update={
+                "overrides": (
+                    *[item for item in config.overrides if item.week_start != selected_week],
+                    WeekOverride(week_start=selected_week, **values),
+                )
+            })
+            _preview(factory, updated, changed_week=selected_week)
+
+
+def _accepted_plan_overview(factory, config, selected_week):
+    starts = [config.start_date + timedelta(days=7 * index) for index in range(4)]
+    chosen_default = st.session_state.get("plan_view_week", selected_week)
+    if chosen_default not in starts:
+        chosen_default = config.start_date
+    with factory() as session:
+        views = [load_training_week(session, start, as_of=date.today()) for start in starts]
+    plans = [plan_version_to_json(view.accepted) if view.accepted else {
+        "week_start": view.week_start.isoformat(), "sessions": [],
+    } for view in views]
+
+    title, badge = st.columns([5, 1], vertical_alignment="center")
+    title.subheader(GOALS[config.primary_goal])
+    title.caption(f"{config.start_date:%d %b}–{config.end_date:%d %b %Y} · accepted four-week plan")
+    badge.markdown('<span class="gt-pill done">ACTIVE PLAN</span>', unsafe_allow_html=True)
+    back, adjust, create = st.columns([1.2, 1.4, 1.4])
+    back.button("Back to calendar", width="stretch", on_click=open_workspace, args=("Training",))
+    if adjust.button("Adjust selected week", width="stretch"):
+        st.session_state.plan_adjust_week = chosen_default
+        st.rerun()
+    if create.button("Create a new plan", width="stretch"):
+        st.session_state.plan_step = 0
+        st.session_state.pop("plan_config", None)
+        st.rerun()
+
+    _render_week_cards(plans)
+    selected = st.radio(
+        "Plan week", starts, horizontal=True, index=starts.index(chosen_default),
+        format_func=lambda start: f"Week {starts.index(start) + 1}", key="accepted_plan_week",
+    )
+    st.session_state.plan_view_week = selected
+    index = starts.index(selected)
+    if st.session_state.get("plan_adjust_week") in starts:
+        _adjust_week(factory, config, st.session_state.plan_adjust_week)
+    stage = None
+    accepted = views[index].accepted
+    if accepted:
+        raw = accepted.planner_metadata.get("guided_plan", {}).get("outlook")
+        if raw:
+            outlook = TrainingOutlookRevision.model_validate(raw)
+            stage = outlook.running_trajectory.weeks[index].progression_stage
+    sessions = sorted(
+        accepted.sessions,
+        key=lambda item: (item.scheduled_date, item.scheduled_time or time.min),
+    ) if accepted else []
+    outcomes = tuple(views[index].outcomes.get(item.id) for item in sessions)
+    _render_week_details(index, plans[index], stage=stage, outcomes=outcomes)
+
+
+def render_training_plan_summary(factory, view):
+    """Compact calendar companion; full plan content belongs in Plan."""
+    _styles()
+    with factory() as session:
+        config = saved_plan_configuration(session, view.week_start)
+    with st.container(border=True):
+        summary, actions = st.columns([4, 2], vertical_alignment="center")
+        if config is None:
+            summary.markdown("**No four-week plan for this week**")
+            summary.caption("Create one in Plan; individual calendar workouts remain available here.")
+            actions.button(
+                "Create plan", type="primary", width="stretch", on_click=open_workspace,
+                args=("Plan",), kwargs={"start_plan": True},
+            )
+            return
+        week_number = ((view.week_start - config.start_date).days // 7) + 1
+        summary.markdown(f"**{GOALS[config.primary_goal]} · Week {week_number} of 4**")
         summary.caption(
-            f"Four-week plan · {config.start_date:%d %b}–{config.end_date:%d %b %Y} · "
-            f"{_rhythm_text(config.rhythm.run_days)} runs · "
-            f"{_rhythm_text(config.rhythm.strength_days)} strength / HYROX"
+            f"{view.targets.run_days} runs · {view.targets.strength_days} strength / HYROX"
+            f" · {config.start_date:%d %b}–{config.end_date:%d %b}"
         )
-        action.markdown('<span class="gt-pill done">ACTIVE PLAN</span>', unsafe_allow_html=True)
-        with st.expander("Adjust this week"):
-            st.caption("Preview a change to this week only. Completed and fixed work will be preserved.")
-            with st.form(f"plan_override_{selected_week}"):
-                run_col, strength_col = st.columns(2)
-                values = {}
-                for column, field, label in (
-                    (run_col, "run_days", "Runs this week"),
-                    (strength_col, "strength_days", "Strength / HYROX this week"),
-                ):
-                    value = getattr(config.rhythm_for(selected_week), field)
-                    options = ["Auto", *range(8)]
-                    chosen = column.selectbox(label, options, index=options.index(value if value is not None else "Auto"))
-                    values[field] = None if chosen == "Auto" else chosen
-                change = st.form_submit_button("Preview week changes", type="primary")
-            if change:
-                updated = config.model_copy(update={
-                    "overrides": (
-                        *[item for item in config.overrides if item.week_start != selected_week],
-                        WeekOverride(week_start=selected_week, **values),
-                    )
-                })
-                _preview(factory, updated, changed_week=selected_week)
+        view_button, adjust_button = actions.columns(2)
+        view_button.button("View plan", width="stretch", on_click=open_workspace, args=("Plan",))
+        adjust_button.button(
+            "Adjust week", width="stretch", on_click=open_workspace,
+            args=("Plan",), kwargs={"adjust_week": view.week_start},
+        )
 
 
 def render_plan_workflow(factory, selected_week):
@@ -477,12 +562,12 @@ def render_plan_workflow(factory, selected_week):
 
     if "plan_step" not in st.session_state:
         if config:
-            _accepted_plan_header(factory, config, selected_week)
+            _accepted_plan_overview(factory, config, selected_week)
         else:
             st.markdown(
                 '<div class="gt-plan-hero"><div class="gt-plan-kicker">Four-week outlook</div>'
                 '<h3>Build a plan around your real schedule</h3>'
-                '<p>Confirm your baseline, choose one weekly rhythm, add commitments, then review every workout before it reaches the calendar.</p></div>',
+                '<p>Confirm your saved starting point, choose one weekly rhythm, add commitments, then review every workout before it reaches the calendar.</p></div>',
                 unsafe_allow_html=True,
             )
         label = "Create a new plan" if config else "Create plan"

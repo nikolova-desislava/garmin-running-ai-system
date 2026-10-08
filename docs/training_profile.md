@@ -1,6 +1,6 @@
 # Saved training profile and planner integration
 
-Open **Training setup → Training profile and context → Edit training profile**.
+Open **Profile → Training profile and context → Edit training profile**.
 Saving setup does not call an LLM or change weekly targets/accepted workouts.
 Recurring classes now populate the calendar and update future untouched requests;
 see [recurring calendar behavior](recurring_calendar.md). Generation, whole-draft revision and selected-session

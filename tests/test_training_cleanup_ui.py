@@ -16,13 +16,11 @@ def test_setup_is_separate_and_switching_tabs_keeps_week_and_records(ui_engine):
     app = start_app(select_accepted=False)
     assert not any(item.label in {'Goal title', 'Focus key'} for item in app.text_input)
     assert not any(item.label == 'Edit training profile' for item in app.button)
-    app.session_state['workspace_section'] = 'Training setup'
-    app.run()
+    widget(app.segmented_control, 'Workspace').set_value('Profile').run()
     assert widget(app.button, 'Edit training profile')
     assert widget(app.button, 'Add goal')
     assert not any(item.label == 'Generate week proposal' for item in app.button)
-    app.session_state['workspace_section'] = 'Training'
-    app.run()
+    widget(app.segmented_control, 'Workspace').set_value('Training').run()
     assert app.session_state['training_week'] == date(2026, 9, 21)
     assert not app.exception and snapshot(ui_engine) == before
 

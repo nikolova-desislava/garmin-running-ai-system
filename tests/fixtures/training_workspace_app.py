@@ -71,7 +71,7 @@ if st.sidebar.button("Reset synthetic test data"):
     synthetic_database.clear()
     st.session_state.synthetic_reset_count = st.session_state.get('synthetic_reset_count', 0) + 1
     for key in list(st.session_state):
-        if key.startswith(("training_", "profile_")) or key in {"synthetic_fail_move", "workspace_section"}:
+        if key.startswith(("training_", "profile_", "plan_", "workspace_")) or key == "synthetic_fail_move":
             del st.session_state[key]
     st.rerun()
 st.sidebar.caption(f"Test reset: {st.session_state.get('synthetic_reset_count', 0)}")

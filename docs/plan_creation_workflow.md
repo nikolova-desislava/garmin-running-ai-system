@@ -6,10 +6,10 @@ versioned calendar lifecycle. It introduces no model call or migration.
 
 ## User flow
 
-Training → **Create plan**:
+Plan → **Create plan**:
 
-1. Confirm a short saved-profile summary. Full profile editing, benchmarks,
-   preferences and limitations remain available in an expander.
+1. Confirm a read-only saved-profile summary. Profile is the single editing
+   home for benchmarks, equipment, preferences and limitations.
 2. Choose a supported primary goal, optional secondary goal, start week, and
    one run/strength rhythm for all four weeks. Auto remains null in the plan
    configuration; its initial recommendation is two days per category, bounded
@@ -87,10 +87,11 @@ Synthetic service and Streamlit tests cover Auto and zero, four-week calendar
 acceptance, named commitments, stale and tampered previews, rollback after a
 later-week failure, week overrides, manual protections, completion classification
 and preserved earlier history. Existing workflow regressions are also run.
-The complete suite passed 874 tests. The disposable PostgreSQL run passed 340
+The complete suite passed 875 tests. The disposable PostgreSQL run passed 340
 integration and migration checks and removed its temporary database. A real
 Chromium check against the synthetic fixture passed setup, rhythm, commitment
-creation and the detailed four-week review; its server was stopped afterward.
+creation, selected-week review, four-week acceptance and return to the compact
+Training summary; its server was stopped afterward.
 No application workout records or paid calls are used in verification.
 
 Eight/twelve-week horizons and goal-specific race strategies remain future work.
@@ -98,19 +99,29 @@ This release intentionally uses the current four-week workout policies. Auto is
 a simple capacity recommendation, not a learned optimizer or fitness assessment.
 Advanced legacy weekly planning remains available for compatibility.
 
-## Interface
+## Interface and navigation
 
-The main workflow is a focused four-step workspace: Training setup, Weekly
-rhythm, Commitments and Review. A progress indicator and persistent summary keep
-the selected goal, dates and shared rhythm visible. The setup page exposes only
-the plan essentials while retaining the full profile editor in an expander.
+The top-level navigation is Training, Plan, Insights and Profile. The unused
+Assistant entry is hidden until it has real plan/actual tools to orchestrate.
+Training owns the selected-week calendar and shows only a compact active-plan
+summary with View plan and Adjust week actions. Profile is the only place that
+edits saved baseline, goals, equipment, preferences, limitations and recurring
+series.
+
+Plan owns creation, four-week inspection and week adjustment. Its focused steps
+are Starting point, Weekly schedule, Commitments and Review. A progress indicator
+and persistent summary keep the selected goal, dates and shared rhythm visible.
+Starting point is read-only and links to Profile for changes.
 
 Commitments render as dated cards with explicit fixed/recurring labels and
-removal actions. The review renders compact weekly headers with resolved counts,
-progression stage and known weekly distance. When any run distance is missing,
-the header says distance unknown rather than displaying zero. Workout cards
-distinguish generated prescriptions from saved commitments and show run format,
-duration, intensity, exercises, sets and repetitions when known.
+removal actions. The review presents four compact week summaries and a week
+selector. Only the selected week's workout details render, avoiding a long
+vertical plan while all four detailed weeks remain accessible before acceptance.
+When any run distance is missing, the summary says distance unknown rather than
+displaying zero. Workout cards distinguish generated prescriptions from saved
+commitments and show run format, duration, intensity, exercises, sets and
+repetitions when known.
 
-The accepted-plan view is reduced to a compact summary with an Adjust this week
-action. Standalone weekly controls remain under Advanced weekly planning.
+The accepted-plan view uses the same selected-week presentation. Standalone
+weekly controls, accepted-plan export/reset and legacy details remain collapsed
+under Advanced weekly planning on Training.

@@ -103,7 +103,8 @@ def test_legacy_rolling_plan_selection_rendering_and_visible_scoped_reset(ui_eng
     assert not app.exception and not app.error
     assert any('2026-09-19 to 2026-09-25' in m.value for m in app.markdown)
     assert widget(app.button, 'Reset generated week').disabled
-    assert not any(b.label == 'Reset generated week' for exp in app.expander for b in exp.button)
+    advanced = next(exp for exp in app.expander if exp.label == 'Advanced weekly planning')
+    assert any(b.label == 'Reset generated week' for b in advanced.button)
     widget(app.checkbox, 'I confirm resetting the generated workouts for this selected week').check().run()
     widget(app.button, 'Reset generated week').click().run()
     assert not app.exception and not app.error

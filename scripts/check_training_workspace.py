@@ -31,7 +31,9 @@ def run():
             try:
                 page.goto("http://127.0.0.1:8766")
                 page.get_by_role("button", name="Reset synthetic test data", exact=True).click()
-                expect(page.get_by_role("tab")).to_have_count(4)
+                expect(page.get_by_text("Test reset: 1", exact=True)).to_be_visible()
+                expect(page.get_by_role("radiogroup")).to_have_count(1)
+                expect(page.get_by_role("radio")).to_have_count(4)
                 expect(grid(page).locator(".fc-daygrid-day")).to_have_count(7)
                 expect(grid(page).locator('.fc-daygrid-day[data-date="2026-09-24"] .fc-event')).to_have_count(2)
                 # Add by date, switch activity without submitting, save null details.
@@ -68,14 +70,13 @@ def run():
                 expect(grid(page).locator(".fc-event")).to_have_count(0)
                 page.get_by_role("button", name="Previous week", exact=True).click()
                 expect(grid(page).get_by_text(run_title, exact=True)).to_be_visible()
-                for tab in ("Training setup", "Insights", "Assistant"):
+                headings = {"Plan": "Plan", "Profile": "Profile", "Insights": "Performance Report"}
+                for tab in ("Plan", "Profile", "Insights"):
                     expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
-                    page.get_by_role("tab", name=tab, exact=True).click()
-                    expect(page.get_by_role("tab", name=tab, exact=True)).to_have_attribute("aria-selected", "true")
+                    page.get_by_role("radio", name=tab, exact=True).check(force=True)
+                    expect(page.get_by_role("heading", name=headings[tab], exact=True)).to_be_visible()
                     expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
-                    if tab == "Assistant":
-                        expect(page.get_by_text("Training week in focus: 2026-09-21 to 2026-09-27.", exact=True)).to_be_visible()
-                    page.get_by_role("tab", name="Training", exact=True).click()
+                    page.get_by_role("radio", name="Training", exact=True).check(force=True)
                     expect(grid(page).get_by_text(run_title, exact=True)).to_be_visible()
                     expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
                 # Reload keeps saved requests, even though the browser session resets.
@@ -104,6 +105,7 @@ def run():
                 expect(page.locator("p:visible").filter(has_text="Total distance: 4 km")).to_be_visible()
                 page.get_by_role("button", name="Delete workout", exact=True).click()
                 expect(grid(page).get_by_text("Short run", exact=True)).to_have_count(0)
+                page.get_by_text("Advanced weekly planning", exact=True).click()
                 expect(page.get_by_role("heading", name="Current plan · v4", exact=True)).to_be_visible()
                 grid(page).get_by_text(run_title, exact=True).click()
                 page.get_by_role("button", name="Close details", exact=True).click()

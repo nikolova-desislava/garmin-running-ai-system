@@ -17,7 +17,7 @@ streamlit run streamlit_app.py
 
 Open http://localhost:8501. Run `alembic upgrade head` after updating the code to apply pending database migrations.
 
-The app has three sections: **Training**, **Insights**, and **Assistant**. Training is the default workspace, with one selected Monday–Sunday week shared by the visual calendar, weekly targets, and progress. Insights contains reports; Assistant includes the selected week's saved inputs and validation when answering a question.
+The app has four workspaces: **Training**, **Plan**, **Insights**, and **Profile**. Training is the default calendar for one selected Monday–Sunday week. Plan owns guided four-week creation, review and adjustment; only one week's details display at a time. Insights contains reports, and Profile is the single editor for saved goals, baseline, equipment, preferences, limitations and recurring commitments. The unfinished Assistant UI is hidden until it has useful plan/actual tools to orchestrate.
 
 In **Training**, click an empty calendar date to add a workout; optional details may stay blank. Your workouts save immediately and appear together on one calendar, without Requested/Accepted controls. Click a card to **Edit workout**, **Delete workout**, or **Mark completed**. Only AI proposals need Accept/Discard; **Preview AI proposal** shows their proposed cards. Explicitly linked inputs and current plan sessions appear as one card; unrelated older records are never merged by guesswork.
 

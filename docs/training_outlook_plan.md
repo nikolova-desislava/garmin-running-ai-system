@@ -28,6 +28,10 @@ The guided UI now presents this as a four-step workspace with compact workout
 cards, explicit known/unknown distance labels, direct one-off removal, recurring
 occurrence skips and series removal. Commitment deletion reuses versioned
 accepted-plan editing when necessary; completed history remains protected.
+Plan creation and four-week inspection live in the dedicated Plan workspace.
+Training keeps a compact active-plan summary above the calendar, while Profile
+is the single editor for saved athlete context. The unused Assistant navigation
+entry is hidden. Only one selected week's detailed workouts render at a time.
 
 ## Objective and existing foundation
 
@@ -429,9 +433,10 @@ approved policy boundary:
   fingerprint in `training_outlook_revisions`. Refreshing unchanged inputs is
   idempotent; changed or rolled inputs create a parent-linked revision while keeping
   old content. A partial unique index permits only one current single-user outlook.
-- Training displays all four detailed weeks above the calendar. Week 1 is actionable;
-  Weeks 2–4 are provisional. Creating or refreshing the outlook makes no model call
-  and accepts no workouts.
+- The dedicated Plan workspace exposes all four detailed weeks through compact
+  summaries and a selected-week view. Training keeps only a compact plan summary
+  above the calendar. Creating or refreshing the outlook makes no model call and
+  accepts no workouts.
 - Weekly planner snapshot v4 stores the exact outlook revision and actionable session
   identities. Python copies those run prescriptions unchanged into the weekly draft;
   the existing model composes only remaining category demand. The existing draft,

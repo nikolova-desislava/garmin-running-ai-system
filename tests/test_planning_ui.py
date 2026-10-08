@@ -70,7 +70,7 @@ def start_app(*, select_accepted=True, section='Training'):
 
 
 def start_setup_app(*, select_accepted=False):
-    return start_app(select_accepted=select_accepted, section='Training setup')
+    return start_app(select_accepted=select_accepted, section='Profile')
 
 
 def click_card(app, identity):
