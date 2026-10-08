@@ -749,7 +749,7 @@ def _role_for_commitment(item: FutureCommitment) -> str:
 
 def _demanding(item: FutureCommitment) -> bool:
     return item.activity_type in {"hyrox"} or item.prescribed.subtype == "hyrox" or (
-        item.activity_type in {"strength", "dance"} and item.prescribed.intensity == "hard"
+        item.activity_type in {"strength", "dance", "other", "mixed"} and item.prescribed.intensity == "hard"
     )
 
 
@@ -1418,7 +1418,7 @@ def _hybrid_exercises(intention) -> list[dict]:
     return exercises
 
 
-def actionable_hybrid_plan_sessions(revision: TrainingOutlookRevision) -> list[dict]:
+def actionable_hybrid_plan_sessions(revision: TrainingOutlookRevision, *, week_index: int = 0) -> list[dict]:
     hybrid = revision.hybrid_outlook
     if hybrid is None:
         return []
@@ -1431,7 +1431,7 @@ def actionable_hybrid_plan_sessions(revision: TrainingOutlookRevision) -> list[d
         "hyrox_conditioning": ("hyrox", "hyrox_strength_endurance", "hard", "high"),
     }
     result = []
-    for intention in hybrid.weeks[0].sessions:
+    for intention in hybrid.weeks[week_index].sessions:
         commitment = next(
             (commitments.get(identity) for identity in intention.source_commitment_ids
              if commitments.get(identity) is not None),
@@ -1440,6 +1440,9 @@ def actionable_hybrid_plan_sessions(revision: TrainingOutlookRevision) -> list[d
         if commitment is not None and commitment.status == "accepted":
             continue
         subtype, template_id, intensity, lower_body_load = template_by_family[intention.family]
+        duration = commitment.prescribed.duration_min if commitment else None
+        if commitment:
+            intensity = commitment.prescribed.intensity or intensity
         calendar_id = None
         if commitment is not None and commitment.commitment_id.startswith("calendar_request:"):
             calendar_id = commitment.commitment_id.split(":", 1)[1]
@@ -1447,7 +1450,7 @@ def actionable_hybrid_plan_sessions(revision: TrainingOutlookRevision) -> list[d
             "activity_type": "strength",
             "subtype": subtype,
             "intensity": intensity,
-            "duration_min": None,
+            "duration_min": duration,
         }
         result.append({
             "day": intention.scheduled_date.strftime("%A"),
@@ -1457,7 +1460,7 @@ def actionable_hybrid_plan_sessions(revision: TrainingOutlookRevision) -> list[d
             "template_id": template_id,
             "type": "hyrox" if subtype == "hyrox" else "strength",
             "intensity": intensity,
-            "duration_min": None,
+            "duration_min": duration,
             "lower_body_load": lower_body_load,
             "exercises": _hybrid_exercises(intention),
             "run_format": None,
@@ -1471,13 +1474,13 @@ def actionable_hybrid_plan_sessions(revision: TrainingOutlookRevision) -> list[d
     return result
 
 
-def actionable_plan_sessions(revision: TrainingOutlookRevision) -> list[dict]:
+def actionable_plan_sessions(revision: TrainingOutlookRevision, *, week_index: int = 0) -> list[dict]:
     trajectory = revision.running_trajectory
     if trajectory is None:
         return []
     commitments = {item.commitment_id: item for item in revision.source_state.future_commitments}
     result = []
-    for intention in trajectory.weeks[0].sessions:
+    for intention in trajectory.weeks[week_index].sessions:
         structure = intention.structure
         dose = structure.dose_summary()
         commitment = next((commitments.get(identity) for identity in intention.source_commitment_ids

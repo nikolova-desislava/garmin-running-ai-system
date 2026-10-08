@@ -150,7 +150,9 @@ def render_request_editor(view, session_factory, editor):
     st.subheader("Edit workout" if existing else "Add workout")
     day = existing.request_date if existing else editor["day"]
     st.caption(f"Selected date: {day.isoformat()}")
-    kinds = ["run", "strength", "dance", "other", "recovery"]
+    kinds = ["run", "strength", "other", "recovery"]
+    if fields.get("activity_type") == "dance":
+        kinds.append("dance")  # Preserve the category of historical records.
     # Outside the form: choosing a type immediately replaces the relevant fields.
     kind = st.selectbox("Workout type", kinds, index=kinds.index(fields.get("activity_type", "run")),
                         format_func=activity_label, key=f"{prefix}_type")
@@ -181,10 +183,12 @@ def render_request_editor(view, session_factory, editor):
         if kind == "other":
             workout["description"] = st.text_input("Short description", value=fields.get("description", ""), max_chars=200)
         if kind != "recovery":
-            intensities = [None, "very_easy", "easy", "moderate", "hard", "variable"]
+            intensities = [None, "easy", "moderate", "hard"] if kind == "other" else [None, "very_easy", "easy", "moderate", "hard", "variable"]
+            if fields.get("intensity") not in intensities:
+                intensities.append(fields["intensity"])
             workout["intensity"] = st.selectbox(
                 "Intensity (optional)", intensities, index=intensities.index(fields.get("intensity")),
-                format_func=lambda value: value.replace("_", " ").title() if value else "Unspecified")
+                format_func=lambda value: "High" if kind == "other" and value == "hard" else value.replace("_", " ").title() if value else "Unspecified")
         save = st.form_submit_button("Save workout", type="primary")
     if save:
         try:

@@ -14,6 +14,16 @@ delivery order and conflicting scope/names in [the earlier focused plan](user_fi
 policy/composition audits remain supporting research; their numerical examples
 are not automatically approved runtime rules.
 
+## Guided workflow update (2026-10-07)
+
+The approved workflow now connects a short setup, plan-wide Auto/exact rhythm,
+explicit Other activity commitments, detailed four-week preview and atomic
+acceptance into the calendar. It reuses the existing running and hybrid policies.
+This supersedes the Week 1-only handoff described in the historical stage notes
+below for the new guided flow; the standalone legacy outlook remains available.
+See [guided plan creation](plan_creation_workflow.md) for ownership, acceptance,
+week overrides and compatibility limits.
+
 ## Objective and existing foundation
 
 Build a portfolio-quality, evaluated adaptive planner for general improvement

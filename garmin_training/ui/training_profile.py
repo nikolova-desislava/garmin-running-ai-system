@@ -23,7 +23,7 @@ EQUIPMENT = {"sled": "Sled", "ski_erg": "SkiErg", "rower": "Rower", "wall_ball":
              "sandbag": "Sandbag", "free_weights": "Free weights", "machines": "Strength machines"}
 DEMANDS = {"jumping": "Jumping", "lower_leg": "Lower-leg demand", "grip_upper_body": "Grip / upper body"}
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-ACTIVITIES = {"dance": "Dance", "strength": "Strength", "run": "Run", "other": "Other", "recovery": "Rest/Recovery"}
+ACTIVITIES = {"other": "Other activities (including dance)", "strength": "Strength", "run": "Run", "recovery": "Rest/Recovery", "dance": "Dance (saved category)"}
 
 
 def _lines(value):
@@ -59,14 +59,21 @@ def _commitment_fields(item, prefix):
     name = st.text_input("Commitment name", value=item.name if item else "", key=f"{key}_name")
     weekday = st.selectbox("Every", range(7), index=item.weekday if item else 0,
                            format_func=lambda day: DAYS[day], key=f"{key}_weekday")
-    activity = st.selectbox("Activity", list(ACTIVITIES),
-        index=list(ACTIVITIES).index(item.workout.activity_type) if item else 0,
+    activities = list(ACTIVITIES) if item and item.workout.activity_type == "dance" else [key for key in ACTIVITIES if key != "dance"]
+    activity = st.selectbox("Activity", activities,
+        index=activities.index(item.workout.activity_type) if item else 0,
         format_func=ACTIVITIES.get, key=f"{key}_activity")
     duration = st.number_input("Duration in minutes (dance, strength or other only)",
         min_value=1.0, value=getattr(item.workout, "duration_min", None) if item else None,
         key=f"{key}_duration")
     starts = st.date_input("First eligible date", value=item.starts_on if item else date.today(), key=f"{key}_start")
     ends = st.date_input("Last eligible date (optional)", value=item.ends_on if item else None, key=f"{key}_end")
+    intensities = [None, "easy", "moderate", "hard"]
+    old_intensity = getattr(item.workout, "intensity", None) if item else None
+    if old_intensity not in intensities:
+        intensities.append(old_intensity)
+    intensity = st.selectbox("Commitment intensity", intensities, index=intensities.index(old_intensity),
+        format_func=lambda value: "High" if value == "hard" else value.title() if value else "Unspecified", key=f"{key}_intensity")
     if remove or (item is None and not name.strip()):
         return None
     workout = item.workout.model_dump() if item and item.workout.activity_type == activity else {"activity_type": activity}
@@ -74,6 +81,8 @@ def _commitment_fields(item, prefix):
         workout["duration_min"] = duration
     if activity == "other":
         workout["description"] = name
+    if activity != "recovery":
+        workout["intensity"] = intensity
     return {"id": item.id if item else uuid4(), "name": name, "weekday": weekday,
             "workout": workout, "starts_on": starts, "ends_on": ends}
 

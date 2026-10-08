@@ -173,7 +173,8 @@ def test_recurring_profile_save_shows_class_and_delete_skips_occurrence(ui_engin
     assert not app.error and not app.exception
     with Session(ui_engine) as session:
         requests = list_workout_requests(session, date(2026, 9, 21))
-        request = next(r for r in requests if r.workout.activity_type == 'dance')
+        request = next(r for r in requests if r.workout.activity_type == 'other')
+        assert request.workout.description == 'Friday class'
         assert request.request_date == date(2026, 9, 25)
         view = load_training_week(session, date(2026, 9, 21), as_of=date(2026, 9, 21))
         assert any('Friday class' in event['title'] for event in week_events(view, ['Requested']))

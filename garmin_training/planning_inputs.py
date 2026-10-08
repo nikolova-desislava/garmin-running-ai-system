@@ -69,7 +69,8 @@ def validate_workout_details(item):
         raise ValueError("Use the Other description as the session name")
 
 
-def load_input_snapshot(session, start: date, end: date, *, as_of: date | None = None):
+def load_input_snapshot(session, start: date, end: date, *, as_of: date | None = None,
+                        include_outlook: bool = True):
     """Read inputs and accepted identities before an LLM call, without writes."""
     from garmin_training.db.models import TrainingPlan
     from garmin_training.planning_lifecycle import accepted_version, plan_version_to_json
@@ -98,6 +99,8 @@ def load_input_snapshot(session, start: date, end: date, *, as_of: date | None =
     plan = session.scalar(select(TrainingPlan).where(
         TrainingPlan.start_date == start, TrainingPlan.end_date == end))
     current = accepted_version(plan) if plan else None
+    if current and current.planner_metadata.get("guided_plan"):
+        include_outlook = False
     accepted = []
     if current:
         payload = plan_version_to_json(current)
@@ -108,10 +111,16 @@ def load_input_snapshot(session, start: date, end: date, *, as_of: date | None =
                              "outcome": outcome.status if outcome else None})
     accepted.sort(key=lambda record: record["prescription"]["source_session_id"])
     goals = [goal.model_dump(mode="json") for goal in list_goals(session, include_archived=False)]
+    plan_context = {}
+    if current and current.planner_metadata.get("guided_plan"):
+        from garmin_training.plan_workflow import PlanConfiguration, configuration_goals
+        config = PlanConfiguration.model_validate(current.planner_metadata["guided_plan"]["configuration"])
+        plan_context = {"saved_goals": goals, "plan_configuration": config.model_dump(mode="json")}
+        goals = [goal.model_dump(mode="json") for goal in configuration_goals(config)]
     from garmin_training.running_outlook_service import (
         actionable_outlook_snapshot,
     )
-    outlook = actionable_outlook_snapshot(session, start, as_of=as_of)
+    outlook = actionable_outlook_snapshot(session, start, as_of=as_of) if include_outlook else None
     return {"schema_version": 4, "counting_policy": "weekly-day-counts-v1", "start": start.isoformat(), "end": end.isoformat(),
             "scheduling_policy": POLICY_VERSION,
             "as_of": as_of.isoformat(), "weeks": weeks,
@@ -119,7 +128,8 @@ def load_input_snapshot(session, start: date, end: date, *, as_of: date | None =
             "base_version_id": str(current.id) if current else None, "accepted_sessions": accepted,
             "manual_removed": current.planner_metadata.get("manual_removed", []) if current else [],
             "goals": goals, "planning_profile": load_planning_profile(session, as_of=as_of),
-            "running_outlook": outlook}
+            "running_outlook": outlook, **plan_context,
+            **({"workflow": "guided_plan"} if not include_outlook else {})}
 
 
 def snapshot_week_input(snapshot, week):
@@ -184,7 +194,13 @@ def ensure_snapshot_current(session, snapshot):
         raise ValueError("This draft was generated on an earlier day. Generate a fresh proposal.")
     current = load_input_snapshot(session, date.fromisoformat(snapshot["start"]),
                                   date.fromisoformat(snapshot["end"]),
-                                  as_of=date.fromisoformat(snapshot["as_of"]))
+                                  as_of=date.fromisoformat(snapshot["as_of"]),
+                                  include_outlook=snapshot.get("workflow") != "guided_plan")
+    if snapshot.get("workflow") == "guided_plan":
+        # The guided workflow freezes all four weeks before acceptance. Its
+        # sessions belong to that preview, independently of the legacy current
+        # Week 1 outlook. All mutable source fields are still compared below.
+        current["running_outlook"] = snapshot.get("running_outlook")
     if snapshot.get("schema_version", 1) < 2 and current["goals"]:
         raise ValueError("This draft predates structured goals. Generate a fresh proposal before accepting.")
     if snapshot.get("schema_version", 1) < 3 or "planning_profile" not in snapshot:

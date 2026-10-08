@@ -199,6 +199,10 @@ def create_plan_draft(
         session.flush()
 
     previous = accepted_version(plan)
+    if previous and previous.planner_metadata.get("guided_plan") and not (planner_metadata or {}).get("guided_plan"):
+        # Manual edits and ordinary weekly revisions retain their parent plan's
+        # configuration, so the guided workflow remains available afterward.
+        planner_metadata = {**(planner_metadata or {}), "guided_plan": previous.planner_metadata["guided_plan"]}
     previous_sessions = list(previous.sessions) if previous else []
     used_predecessors = set()
     outlook_links = []

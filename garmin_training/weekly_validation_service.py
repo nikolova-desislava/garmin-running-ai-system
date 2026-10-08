@@ -55,6 +55,8 @@ def load_week_validation_input(
             category = (outcome_categories or {}).get(outcome.id)
             if category is None:
                 category = classifications.get(planned.session_type, "unknown") if outcome.status == "completed" else "unknown"
+                if outcome.status == "completed" and (planned.workout or {}).get("activity_type") == "other":
+                    category = "other"
             performed.append(PerformedWorkout(outcome_id=outcome.id,
                                               performed_date=outcome.actual_date or planned.scheduled_date,
                                               category=category))

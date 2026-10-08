@@ -8,7 +8,7 @@ from garmin_training.ui.training_profile import render_training_profile
 
 def render_setup():
     st.header("Training setup")
-    st.caption("Update your goals and background here. Weekly targets and workouts stay in Training.")
+    st.caption("Your saved background and recurring commitments are reused by Create plan in Training.")
     if message := st.session_state.pop('training_notice', None):
         st.success(message)
     factory = db.create_session_factory(db.create_db_engine())
