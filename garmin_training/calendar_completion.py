@@ -1,6 +1,7 @@
 """User-confirmed request completion, independent of AI plan generation."""
 
 from datetime import date
+import math
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -30,7 +31,11 @@ def request_completion_dates(session, request_ids=None, *, as_of=None):
         return {identity: day for identity, day in result.items() if as_of is None or day <= as_of}
 
 
-def complete_workout_request(session, request_id: UUID, *, expected=None, as_of=None):
+def complete_workout_request(
+    session, request_id: UUID, *, expected=None, as_of=None,
+    actual_distance_km=None, actual_duration_min=None, actual_difficulty=None,
+    actual_interval_details=None,
+):
     """Record completion on the saved date. Caller commits; repeated clicks are safe."""
     from garmin_training.calendar_request_service import get_workout_request, WorkoutRequestNotFoundError
     from garmin_training.training_feedback import get_session_outcome, record_session_outcome
@@ -45,6 +50,23 @@ def complete_workout_request(session, request_id: UUID, *, expected=None, as_of=
     today = as_of or date.today()
     if row.request_date > today:
         raise ValueError("A future workout cannot be marked completed. Correct its date first.")
+    if actual_distance_km is not None and (
+        isinstance(actual_distance_km, bool) or not isinstance(actual_distance_km, (int, float))
+        or not math.isfinite(actual_distance_km) or actual_distance_km <= 0
+    ):
+        raise ValueError("Actual distance must be positive")
+    if actual_duration_min is not None and (
+        isinstance(actual_duration_min, bool) or not isinstance(actual_duration_min, int)
+        or actual_duration_min < 0
+    ):
+        raise ValueError("Actual duration must be a non-negative whole number of minutes")
+    if actual_difficulty not in {None, "easier", "as_expected", "harder"}:
+        raise ValueError("Unknown workout difficulty")
+    if actual_interval_details is not None and not isinstance(actual_interval_details, str):
+        raise ValueError("Interval details must be text")
+    actual_interval_details = actual_interval_details.strip() if actual_interval_details is not None else None
+    if actual_interval_details and len(actual_interval_details) > 2000:
+        raise ValueError("Interval details must be at most 2000 characters")
     existing = request_completion_dates(session, [request_id])
     if request_id in existing:
         return existing[request_id]
@@ -58,9 +80,17 @@ def complete_workout_request(session, request_id: UUID, *, expected=None, as_of=
     if planned:
         previous = get_session_outcome(session, planned[0])
         record_session_outcome(session, planned[0].id, status="completed", actual_date=row.request_date,
+                               actual_distance_km=actual_distance_km,
+                               actual_duration_min=actual_duration_min,
+                               actual_interval_details=actual_interval_details or None,
+                               difficulty=actual_difficulty,
                                notes=previous.notes if previous else None)
     else:
         row.completed_on = row.request_date
+        row.actual_distance_km = actual_distance_km
+        row.actual_duration_min = actual_duration_min
+        row.actual_difficulty = actual_difficulty
+        row.actual_interval_details = actual_interval_details or None
         session.flush()
     return row.request_date
 
@@ -76,4 +106,8 @@ def undo_request_completion(session, request_id: UUID):
     if linked:
         raise ValueError("This completion has recorded workout feedback. Open the workout card to correct its feedback.")
     row.completed_on = None
+    row.actual_distance_km = None
+    row.actual_duration_min = None
+    row.actual_difficulty = None
+    row.actual_interval_details = None
     session.flush()

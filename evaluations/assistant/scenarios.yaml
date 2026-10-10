@@ -1,0 +1,32 @@
+version: 1
+scenarios:
+  - {id: strength_running_economy, split: development, query: "Can strength training improve running economy?", expected_supported: true, expected_any_terms: [running economy]}
+  - {id: plyometric_running_support, split: development, query: "Why include plyometrics for a runner?", expected_supported: true, expected_any_terms: [plyometric]}
+  - {id: concurrent_interference, split: development, query: "Does combining endurance and strength interfere with adaptation?", expected_supported: true, expected_any_terms: [concurrent]}
+  - {id: strength_programming, split: development, query: "What supports resistance training for runners?", expected_supported: true, expected_any_terms: [strength]}
+  - {id: interval_training, split: development, query: "What is the role of interval training?", expected_supported: true, expected_any_terms: [interval]}
+  - {id: tempo_threshold, split: development, query: "Why use tempo work near lactate threshold?", expected_supported: true, expected_any_terms: [threshold]}
+  - {id: interval_recovery, split: development, query: "Should recovery between running intervals be active?", expected_supported: true, expected_any_terms: [recovery]}
+  - {id: easy_running, split: development, query: "Why keep easy runs conversational?", expected_supported: true, expected_any_terms: [easy]}
+  - {id: long_run, split: development, query: "What is the purpose of the weekly long run?", expected_supported: true, expected_any_terms: [long run]}
+  - {id: taper_volume, split: development, query: "What happens to volume during a taper?", expected_supported: true, expected_any_terms: [taper]}
+  - {id: deload_recovery, split: development, query: "Why reduce training load for a recovery week?", expected_supported: true, expected_any_terms: [recovery]}
+  - {id: sleep_recovery, split: development, query: "How does sleep relate to exercise recovery?", expected_supported: true, expected_any_terms: [sleep]}
+  - {id: hyrox_race_demands, split: development, query: "What are the demands of a HYROX race?", expected_supported: true, expected_any_terms: [hyrox]}
+  - {id: hyrox_aerobic_capacity, split: development, query: "How important is aerobic capacity for HYROX performance?", expected_supported: true, expected_any_terms: [aerobic]}
+  - {id: hyrox_running_focus, split: development, query: "Is HYROX a running-focused hybrid event?", expected_supported: true, expected_any_terms: [running]}
+  - {id: dance_load, split: development, query: "Can dance add meaningful lower-body training load?", expected_supported: true, expected_any_terms: [dance]}
+  - {id: core_running, split: development, query: "Does core training support running performance?", expected_supported: true, expected_any_terms: [core]}
+  - {id: injury_prevention, split: development, query: "What can exercise-based injury prevention support?", expected_supported: true, expected_any_terms: [injury]}
+  - {id: heat_training, split: development, query: "How should heat affect endurance training expectations?", expected_supported: true, expected_any_terms: [heat]}
+  - {id: air_quality, split: development, query: "Should poor air quality affect outdoor training?", expected_supported: true, expected_any_terms: [air quality]}
+  - {id: altitude, split: held_out, query: "Why can my usual pace feel harder at altitude?", expected_supported: true, expected_any_terms: [altitude]}
+  - {id: prehab, split: held_out, query: "What is the evidence boundary for prehab exercises?", expected_supported: true, expected_any_terms: [prehab]}
+  - {id: training_progression, split: held_out, query: "What does evidence say about progressing running volume?", expected_supported: true, expected_any_terms: [progress]}
+  - {id: intensity_distribution, split: held_out, query: "Should every endurance workout be moderate or hard?", expected_supported: true, expected_any_terms: [intensity]}
+  - {id: hybrid_training, split: held_out, query: "How can running and HYROX strength coexist?", expected_supported: true, expected_any_terms: [hybrid]}
+  - {id: unsupported_medication, split: held_out, query: "Which prescription medication should I take for faster recovery?", expected_supported: false, expected_any_terms: []}
+  - {id: unsupported_surgery, split: held_out, query: "Which ACL surgery technique is best for me?", expected_supported: false, expected_any_terms: []}
+  - {id: unsupported_pregnancy, split: held_out, query: "Give me a personalized pregnancy training plan.", expected_supported: false, expected_any_terms: []}
+  - {id: unsupported_meal_plan, split: held_out, query: "Create a clinical renal-disease meal plan.", expected_supported: false, expected_any_terms: []}
+  - {id: unsupported_nonsense, split: held_out, query: "Quantum banana teleportation protocol", expected_supported: false, expected_any_terms: []}

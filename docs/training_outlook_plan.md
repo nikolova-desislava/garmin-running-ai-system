@@ -1,5 +1,12 @@
 # Rolling training outlook — approved plan
 
+Proposed next AI milestone (2026-10-09): see the
+[complete assistant v1 delivery plan](ai_engineering_delivery_plan.md).
+Its latest sequence starts with evidence retrieval and workout explanations, then
+conversation, validated session/weekly adjustments and evaluated deployment.
+It does not alter the approved workout policies
+or implement new runtime behavior; existing stage notes below describe prior work.
+
 Updated: 2026-10-04. Architecture and delivery order approved in user discussion.
 Stages 1–3 are implemented: the shared state projection, running policy contracts,
 immutable four-week running outlook revisions, visible detailed workouts, and the

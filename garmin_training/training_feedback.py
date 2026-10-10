@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, timezone
+import math
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -18,6 +19,7 @@ from garmin_training.db.models import (
 OUTCOME_STATUSES = {"completed", "modified", "skipped", "moved"}
 PERCEIVED_INTENSITIES = {"very_easy", "easy", "moderate", "hard", "variable"}
 WORKOUT_FEELINGS = {"strong": "Felt strong", "neutral": "Neutral", "weak": "Felt weak"}
+WORKOUT_DIFFICULTIES = {"easier": "Easier than expected", "as_expected": "As expected", "harder": "Harder than expected"}
 RECOVERY_FEELINGS = {"great": "Great", "neutral": "Neutral", "low": "Low"}
 RECOVERY_REASONS = {"poor_sleep": "Poor sleep", "low_energy": "Low energy", "soreness": "Soreness",
                     "injury": "Pain / injury concern", "other": "Other"}
@@ -74,6 +76,9 @@ def record_session_outcome(
     actual_date: date | None = None,
     moved_to_date: date | None = None,
     actual_duration_min: int | None = None,
+    actual_distance_km: float | None = None,
+    actual_interval_details: str | None = None,
+    difficulty: str | None = None,
     perceived_intensity: str | None = None,
     perceived_exertion: float | None = None,
     feeling: str | None = None,
@@ -88,10 +93,26 @@ def record_session_outcome(
         raise ValueError(f"Unknown outcome status: {status}")
     if perceived_intensity is not None and perceived_intensity not in PERCEIVED_INTENSITIES:
         raise ValueError(f"Unknown perceived intensity: {perceived_intensity}")
-    if actual_duration_min is not None and actual_duration_min < 0:
-        raise ValueError("Actual duration cannot be negative")
+    if actual_duration_min is not None and (
+        isinstance(actual_duration_min, bool) or not isinstance(actual_duration_min, int)
+        or actual_duration_min < 0
+    ):
+        raise ValueError("Actual duration must be a non-negative whole number of minutes")
     if perceived_exertion is not None and not 1 <= perceived_exertion <= 10:
         raise ValueError("Perceived exertion must be between 1 and 10")
+    if actual_distance_km is not None and (
+        isinstance(actual_distance_km, bool) or not isinstance(actual_distance_km, (int, float))
+        or not math.isfinite(actual_distance_km) or actual_distance_km <= 0
+    ):
+        raise ValueError("Actual distance must be positive")
+    if difficulty is not None and difficulty not in WORKOUT_DIFFICULTIES:
+        raise ValueError("Unknown workout difficulty")
+    if actual_interval_details is not None:
+        if not isinstance(actual_interval_details, str):
+            raise ValueError("Interval details must be text")
+        actual_interval_details = actual_interval_details.strip() or None
+        if actual_interval_details and len(actual_interval_details) > 2000:
+            raise ValueError("Interval details must be at most 2000 characters")
     if feeling is not None and feeling not in WORKOUT_FEELINGS:
         raise ValueError(f"Unknown workout feeling: {feeling}")
     if weak_reasons is not None and (
@@ -127,7 +148,8 @@ def record_session_outcome(
                                 as_of=date.today(), move_reason=change_reason, move_note=notes)
         return get_session_outcome(session, planned_session)
     if status == "skipped":
-        actual_date = actual_duration_min = perceived_intensity = perceived_exertion = None
+        actual_date = actual_duration_min = actual_distance_km = perceived_intensity = perceived_exertion = None
+        actual_interval_details = difficulty = None
         feeling, weak_reasons = None, []
     else:
         actual_date = actual_date or planned_session.scheduled_date
@@ -136,6 +158,9 @@ def record_session_outcome(
     outcome.status = status
     outcome.actual_date = actual_date
     outcome.actual_duration_min = actual_duration_min
+    outcome.actual_distance_km = actual_distance_km
+    outcome.actual_interval_details = actual_interval_details
+    outcome.difficulty = difficulty
     outcome.perceived_intensity = perceived_intensity
     outcome.perceived_exertion = perceived_exertion
     outcome.feeling = feeling
@@ -283,6 +308,10 @@ def format_recent_feedback_context(session: Session, *, days: int = 14, as_of: d
         details = [outcome.status]
         if outcome.actual_duration_min is not None:
             details.append(f"{outcome.actual_duration_min} min")
+        if outcome.actual_distance_km is not None:
+            details.append(f"{outcome.actual_distance_km:g} km actual")
+        if outcome.difficulty is not None:
+            details.append(f"difficulty {WORKOUT_DIFFICULTIES[outcome.difficulty]}")
         if outcome.perceived_exertion is not None:
             details.append(f"RPE {outcome.perceived_exertion:g}/10")
         if outcome.feeling is not None:
@@ -294,6 +323,8 @@ def format_recent_feedback_context(session: Session, *, days: int = 14, as_of: d
             lines.append(f"  - change reason: {outcome.change_reason}")
         if outcome.replacement_description:
             lines.append(f"  - replacement: {outcome.replacement_description}")
+        if outcome.actual_interval_details:
+            lines.append(f"  - actual interval details: {outcome.actual_interval_details}")
         if outcome.notes:
             lines.append(f"  - notes: {outcome.notes}")
 
@@ -306,8 +337,19 @@ def format_recent_feedback_context(session: Session, *, days: int = 14, as_of: d
     ).order_by(CalendarWorkoutRequest.completed_on, CalendarWorkoutRequest.id))
     for item in direct:
         if item.id not in linked:
-            lines.append(f"- {item.completed_on.isoformat()}: {item.activity_type} — user-confirmed completed. "
-                         "Actual distance, duration and effort were not supplied.")
+            actuals = []
+            if item.actual_duration_min is not None:
+                actuals.append(f"{item.actual_duration_min} min")
+            if item.actual_distance_km is not None:
+                actuals.append(f"{item.actual_distance_km:g} km actual")
+            if item.actual_difficulty is not None:
+                actuals.append(f"difficulty {WORKOUT_DIFFICULTIES[item.actual_difficulty]}")
+            suffix = ", ".join(actuals) if actuals else "Actual distance, duration and effort were not supplied."
+            lines.append(
+                f"- {item.completed_on.isoformat()}: {item.activity_type} — user-confirmed completed. {suffix}"
+            )
+            if item.actual_interval_details:
+                lines.append(f"  - actual interval details: {item.actual_interval_details}")
 
     lines.append("\n## Recovery Check-ins")
     if not checkins:

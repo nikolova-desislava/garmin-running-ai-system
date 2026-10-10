@@ -17,7 +17,7 @@ streamlit run streamlit_app.py
 
 Open http://localhost:8501. Run `alembic upgrade head` after updating the code to apply pending database migrations.
 
-The app has four workspaces: **Training**, **Plan**, **Insights**, and **Profile**. Training is the default calendar for one selected Monday–Sunday week. Plan owns guided four-week creation, review and adjustment; only one week's details display at a time. Insights contains reports, and Profile is the compact editor for the running baseline and recurring external commitments. Goals and weekly targets remain in their existing Training controls. The unfinished Assistant UI is hidden until it has useful plan/actual tools to orchestrate.
+The app has four workspaces: **Training**, **Plan**, **Insights**, and **Profile**. Training is the default calendar for one selected Monday–Sunday week. Plan owns guided four-week creation, review and adjustment; only one week's details display at a time. A contextual workout assistant sits beside workouts in Training and beside the selected week in Plan. Insights contains reports, and Profile is the compact editor for the running baseline and recurring external commitments. Goals and weekly targets remain in their existing Training controls.
 
 In **Training**, click an empty calendar date to add a workout; optional details may stay blank. A workout added to a past date is automatically recorded as completed. Workouts use stable colours by type and appear together on one calendar, without Requested/Accepted controls. Click a card to **Edit workout**, **Delete workout**, or **Mark completed**. Only AI proposals need Accept/Discard; **Preview AI proposal** shows their proposed cards. Explicitly linked inputs and current plan sessions appear as one card; unrelated older records are never merged by guesswork.
 
@@ -25,7 +25,9 @@ Choose **Rest/Recovery** in the same date-click editor to reserve a rest day. It
 
 Strength offers optional **Upper Body / Lower Body / Full Body / HYROX** choices both when adding entries and when editing current plan workouts. Changing a plan workout's style preserves its exercises for you to review/edit; it does not regenerate exercises automatically. Conflicts show the remaining category counts, relevant dates, and suggested actions. Fixed dates/details and exact weekly targets remain under your control.
 
-**Mark completed** records that you did the workout on its saved date, without inventing measured distance, duration or effort. Completed calendar inputs count toward weekly progress and stop being future planning obligations. **Undo completion** corrects an accidental input completion before editing/deleting it. Workouts already in a plan use their existing feedback records; **Completed**, **Changed**, **Skipped**, optional feelings/reasons and date corrections remain available. Saving feedback never generates a revision.
+**Mark completed** records that you did the workout on its saved date. Optional actual duration, distance, interval details and easier/as-expected/harder feedback are stored only when entered; prescribed quantities are never copied into actuals. Completed calendar inputs count toward weekly progress and stop being future planning obligations. **Undo completion** corrects an accidental input completion before editing/deleting it. Workouts already in a plan use their existing feedback records; **Completed**, **Changed**, **Skipped**, optional feelings/reasons and date corrections remain available. Saving feedback never generates a revision.
+
+Open **Workout assistant** beside a calendar workout or in the Plan review. Ask about exercise combinations, evidence, progression or paces while keeping the prescription visible. Previews support explanations only; accepted workouts support validated adjustment proposals. Opening the panel makes no model call. The LangGraph workflow reads typed records and explicitly linked original planning decisions, retrieves local evidence, and produces structured answers. Substitutions, limited-time/ordinary-fatigue variants, and remaining-week swaps remain pending until accepted. See [the assistant architecture and evaluation guide](docs/planning_assistant.md).
 
 **Move workout** is a separate action that creates and accepts a schedule version. The separate recovery check-in is optional and collapsed by default. Feelings are stored independently of RPE and performance metrics; existing recorded metrics are retained when editing feedback. Garmin activity linking and pace derivation are not yet part of this flow.
 
@@ -41,7 +43,7 @@ If generation reports a past workout without recorded completion, open its card 
 
 The visual calendar uses the tested `streamlit-calendar==1.4.0` and `streamlit==1.64.0` versions pinned in `requirements.txt`. UI modules live under `garmin_training/ui/`; `training_workspace.py` loads the shared read-only weekly view. For browser checks, run `streamlit run tests/fixtures/training_workspace_app.py --server.port 8766 --server.address 127.0.0.1`, then `python scripts/check_training_workspace.py` with the optional Playwright/Chromium dependencies installed. This harness uses only synthetic temporary SQLite data and rejects LLM calls.
 
-`planning_inputs.py` captures and checks proposal inputs; `manual_planning.py` versions explicit edits; `calendar_completion.py` records completion independently of AI generation. Migration `d7a3b19f042e` adds immutable request identities and typed workout details to prescriptions and preserves fractional durations. Migration `e8b4c20d153f` adds nullable completion dates to calendar inputs, leaving old records uncompleted. `python scripts/check_calendar_planning_database.py` tests these operations and migrations in a disposable local PostgreSQL database, removed afterward. Automated checks use synthetic data and fake model responses; user-led live planning verification remains separate.
+`planning_inputs.py` captures and checks proposal inputs; `manual_planning.py` versions explicit edits; `calendar_completion.py` records completion independently of AI generation. Migration `c71e5a9d2b40` adds optional manual actuals plus durable assistant threads, runs and pending proposals. `python scripts/check_calendar_planning_database.py` tests calendar/planning operations and migrations in a disposable local PostgreSQL database. `python scripts/evaluate_assistant.py --output-dir <new-directory>` compares the three local retrieval methods on 30 frozen cases without model or database calls. Automated checks use synthetic data and fake model responses; live-model quality review remains separate.
 
 ## Current Pipeline
 
@@ -117,6 +119,8 @@ The `garmin_training/` package contains callable logic that scripts, notebooks, 
 
 - `garmin_training.agent.ask_agent(question, mode)`
   - Builds the right context for performance, planning, evidence, or general questions and calls the OpenAI API.
+- `garmin_training.planning_assistant.run_assistant_turn(...)`
+  - Runs the bounded evidence/context graph, persists an inspectable run, and optionally creates a validated pending proposal.
 - `garmin_training.planning.generate_training_plan(planning_window="next_7_days")`
   - Reads weekly input markdown, personal context, planning rules, evidence notes, and the latest report to draft a date-ranged training plan.
 - `garmin_training.planning.revise_training_plan(feedback)`

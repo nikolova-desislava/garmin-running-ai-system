@@ -175,6 +175,8 @@ class ActualMetrics(AthleteStateContract):
     duration_min: FiniteNonNegative | None = None
     distance_km: FiniteNonNegative | None = None
     pace_min_per_km: FiniteNonNegative | None = None
+    interval_details: str | None = None
+    difficulty: Literal["easier", "as_expected", "harder"] | None = None
     perceived_intensity: str | None = None
     perceived_exertion: Annotated[float, Field(strict=True, ge=1, le=10, allow_inf_nan=False)] | None = None
     feeling: Literal["strong", "neutral", "weak"] | None = None
@@ -392,6 +394,11 @@ def _outcome_exposures(session: Session, window: DateWindow):
         performed_on = outcome.actual_date or planned.scheduled_date
         actual = ActualMetrics(
             duration_min=outcome.actual_duration_min,
+            distance_km=outcome.actual_distance_km,
+            pace_min_per_km=(outcome.actual_duration_min / outcome.actual_distance_km
+                             if outcome.actual_duration_min is not None and outcome.actual_distance_km else None),
+            interval_details=outcome.actual_interval_details,
+            difficulty=outcome.difficulty,
             perceived_intensity=outcome.perceived_intensity,
             perceived_exertion=outcome.perceived_exertion,
             feeling=outcome.feeling,
@@ -429,7 +436,14 @@ def _direct_exposures(session: Session, window: DateWindow, linked_request_ids: 
     for row in rows:
         if row.id in linked_request_ids:
             continue
-        actual = ActualMetrics()
+        actual = ActualMetrics(
+            duration_min=row.actual_duration_min,
+            distance_km=row.actual_distance_km,
+            pace_min_per_km=(row.actual_duration_min / row.actual_distance_km
+                             if row.actual_duration_min is not None and row.actual_distance_km else None),
+            interval_details=row.actual_interval_details,
+            difficulty=row.actual_difficulty,
+        )
         result.append(SessionExposure(
             performance_id=f"calendar_request:{row.id}", performed_on=row.completed_on,
             date_basis="direct_calendar_confirmation", completion_kind="direct_confirmation",

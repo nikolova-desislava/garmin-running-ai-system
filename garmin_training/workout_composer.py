@@ -89,6 +89,7 @@ class WorkoutComposition(WorkoutComposerContract):
     exercise_definitions: tuple[ExerciseDefinition, ...] = ()
     policy_review: WorkoutPolicyReview
     selection_reasons: tuple[NonEmptyText, ...] = ()
+    slot_assignments: dict[str, tuple[str, ...]] = Field(default_factory=dict)
     selection_findings: tuple[ValidationFinding, ...] = ()
     unknowns: tuple[NonEmptyText, ...] = ()
 
@@ -96,6 +97,9 @@ class WorkoutComposition(WorkoutComposerContract):
     def validate_exercise_lineage(self) -> "WorkoutComposition":
         if tuple(exercise.exercise_key for exercise in self.exercise_definitions) != self.candidate.exercise_keys:
             raise ValueError("Exercise definitions must match candidate exercise keys in order")
+        assigned = [key for keys in self.slot_assignments.values() for key in keys]
+        if assigned and (len(assigned) != len(set(assigned)) or set(assigned) != set(self.candidate.exercise_keys)):
+            raise ValueError("Saved slot assignments must cover the selected exercises exactly once")
         return self
 
 
@@ -188,11 +192,12 @@ def _select_exercises(
     blueprint: WorkoutBlueprintDefinition,
     archetype_key: str,
     catalog: Mapping[str, ExerciseDefinition],
-) -> tuple[tuple[str, ...], tuple[ExerciseDefinition, ...], tuple[str, ...], tuple[str, ...]]:
+) -> tuple[tuple[str, ...], tuple[ExerciseDefinition, ...], tuple[str, ...], tuple[str, ...], dict[str, tuple[str, ...]]]:
     selected_keys: list[str] = []
     selected_definitions: list[ExerciseDefinition] = []
     reasons: list[str] = []
     unknowns: list[str] = []
+    assignments: dict[str, tuple[str, ...]] = {}
     excluded = set(request.excluded_exercise_keys)
     preferred = {key: index for index, key in enumerate(request.preferred_exercise_keys)}
     archetype_priority = {
@@ -270,6 +275,7 @@ def _select_exercises(
                 reasons.append(f"slot {slot.slot_key}: no compatible optional exercise")
             continue
         desired = slot.max_exercises if slot.required or need_more else 1
+        assignments[slot.slot_key] = tuple(chosen.exercise_key for chosen in choices[:desired])
         for chosen in choices[:desired]:
             selected_keys.append(chosen.exercise_key)
             selected_definitions.append(chosen)
@@ -281,7 +287,7 @@ def _select_exercises(
             f"selected {len(selected_keys)}"
         )
 
-    return tuple(selected_keys), tuple(selected_definitions), tuple(reasons), tuple(unknowns)
+    return tuple(selected_keys), tuple(selected_definitions), tuple(reasons), tuple(unknowns), assignments
 
 
 def compose_workout(
@@ -321,7 +327,7 @@ def compose_workout(
             "Unknown rotation slot(s) for blueprint "
             f"{blueprint.blueprint_key!r}: {', '.join(sorted(unknown_rotation_slots))}"
         )
-    selected_keys, selected_definitions, selection_reasons, selection_unknowns = _select_exercises(
+    selected_keys, selected_definitions, selection_reasons, selection_unknowns, assignments = _select_exercises(
         request, blueprint, archetype.archetype_key, catalog
     )
     source_refs = [f"composer:{WORKOUT_COMPOSER_VERSION}"]
@@ -385,6 +391,7 @@ def compose_workout(
         exercise_definitions=selected_definitions,
         policy_review=review,
         selection_reasons=selection_reasons,
+        slot_assignments=assignments,
         selection_findings=tuple(
             finding for finding in review.findings if finding.code in {
                 "required_slot_unfilled", "unknown_exercise", "modifier_archetype_mismatch",

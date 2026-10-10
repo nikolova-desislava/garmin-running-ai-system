@@ -4,6 +4,7 @@ Start the fixture on loopback port 8766 before running this script. Screenshots
 are ignored artifacts; no application database or model call is used.
 """
 from pathlib import Path
+import os
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -24,7 +25,7 @@ def run():
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         try:
-            page.goto("http://127.0.0.1:8766")
+            page.goto(os.getenv("TRAINING_WORKSPACE_URL", "http://127.0.0.1:8766"))
             page.get_by_role("button", name="Reset synthetic test data", exact=True).click()
             expect(page.get_by_text("Test reset: 1", exact=True)).to_be_visible()
             page.get_by_role("button", name="Create plan", exact=True).click()
@@ -44,13 +45,20 @@ def run():
             expect(page.get_by_text("Accept plan and add to calendar", exact=True)).to_be_visible()
             expect(page.get_by_text("PLANNED", exact=True).first).to_be_visible()
             expect(page.get_by_text("distance unknown", exact=False).first).to_be_visible()
+            page.get_by_text("Workout assistant · Explain, ask or adjust", exact=True).click()
+            page.get_by_role("button", name="Explain progression", exact=True).click()
+            expect(page.get_by_text("Synthetic assistant explanation for this week. Context: preview.", exact=True)).to_be_visible()
+            page.get_by_text("Workout assistant · Explain, ask or adjust", exact=True).click()
             page.evaluate("window.scrollTo(0, 0)")
             page.screenshot(path=str(OUTPUT / "review.png"), full_page=True)
             page.get_by_role("button", name="Accept plan and add to calendar", exact=True).click()
             expect(page.get_by_text("ACTIVE PLAN", exact=True)).to_be_visible()
+            expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
+            expect(page.get_by_role("radio", name="Week 1", exact=True)).to_have_count(1)
             expect(page.get_by_role("radio", name="Week 1", exact=True)).to_be_visible()
             expect(page.get_by_role("radio", name="Week 4", exact=True)).to_be_visible()
-            page.get_by_role("radio", name="Week 4", exact=True).check(force=True)
+            page.get_by_role("radiogroup", name="Plan week").get_by_role("radio", name="Week 4", exact=True).check(force=True)
+            expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
             expect(page.get_by_role("heading", name="Week 4", exact=False)).to_be_visible()
             page.evaluate("window.scrollTo(0, 0)")
             page.screenshot(path=str(OUTPUT / "accepted_plan.png"), full_page=True)

@@ -62,6 +62,42 @@ def test_direct_completion_is_idempotent_and_counts_without_plan_or_invented_met
         assert "Actual distance, duration and effort were not supplied" in format_recent_feedback_context(session, as_of=TODAY)
 
 
+def test_direct_run_completion_stores_only_explicit_actual_details(engine):
+    with Session(engine) as session:
+        request = create_workout_request(session, {
+            "week_start": MONDAY, "request_date": MONDAY,
+            "workout": {"activity_type": "run", "distance_km": 6.0},
+        })
+        complete_workout_request(
+            session, request.id, actual_distance_km=5.7, actual_duration_min=31,
+            actual_difficulty="harder", actual_interval_details="3 x 800 m; walking recovery",
+        )
+        row = session.get(CalendarWorkoutRequest, request.id)
+        assert row.actual_distance_km == 5.7
+        assert row.actual_duration_min == 31
+        assert row.actual_difficulty == "harder"
+        assert row.actual_interval_details == "3 x 800 m; walking recovery"
+        assert row.distance_km == 6.0  # prescribed amount remains separate
+        undo_request_completion(session, request.id)
+        assert row.actual_distance_km is row.actual_duration_min is row.actual_difficulty is None
+        assert row.actual_interval_details is None
+
+
+@pytest.mark.parametrize("fields, message", [
+    ({"actual_distance_km": 0}, "distance"),
+    ({"actual_duration_min": -1}, "duration"),
+    ({"actual_difficulty": "terrible"}, "difficulty"),
+])
+def test_direct_completion_rejects_invalid_actual_details(engine, fields, message):
+    with Session(engine) as session:
+        request = create_workout_request(session, {
+            "week_start": MONDAY, "request_date": MONDAY, "workout": {"activity_type": "run"},
+        })
+        with pytest.raises(ValueError, match=message):
+            complete_workout_request(session, request.id, **fields)
+        assert session.get(CalendarWorkoutRequest, request.id).completed_on is None
+
+
 @pytest.mark.parametrize("mutation", ["edit", "move", "delete"])
 def test_completed_requests_are_protected_until_explicit_undo(engine, mutation):
     with Session(engine) as session:

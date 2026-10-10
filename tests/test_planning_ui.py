@@ -249,7 +249,12 @@ def test_weekly_target_editor_rejects_conflict_without_saving(ui_engine):
         assert get_weekly_targets(session, date(2026, 9, 21)).run_days is None
 
 
-def test_four_week_running_outlook_is_created_and_visible_without_an_llm_call(ui_engine):
+def test_four_week_running_outlook_is_created_and_visible_without_an_llm_call(ui_engine, monkeypatch):
+    class OutlookDate(date):
+        @classmethod
+        def today(cls):
+            return date(2026, 10, 4)
+    monkeypatch.setattr('garmin_training.ui.running_outlook.date', OutlookDate)
     start = date(2026, 10, 5)
     with Session(ui_engine) as session:
         save_training_profile(session, {

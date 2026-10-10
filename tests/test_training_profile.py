@@ -215,6 +215,9 @@ def test_empty_migration_downgrade_preserves_existing_tables(database):
             "training_profile",
             "recurring_calendar_occurrences",
             "training_outlook_revisions",
+            "assistant_threads",
+            "assistant_runs",
+            "assistant_proposals",
         }
     }
 
@@ -222,6 +225,13 @@ def test_empty_migration_downgrade_preserves_existing_tables(database):
 def profile_migration_snapshot(engine):
     # Compare every field that existed before the profile migration. The later
     # recovery migration's added fields have their own preservation tests.
+    later_columns = {
+        'recovery_checkins': {'feeling', 'reasons'},
+        'session_outcomes': {'actual_distance_km', 'actual_interval_details', 'difficulty'},
+        'calendar_workout_requests': {
+            'actual_distance_km', 'actual_duration_min', 'actual_difficulty', 'actual_interval_details',
+        },
+    }
     return {name: [{key: value for key, value in row._mapping.items()
-                   if name != 'recovery_checkins' or key not in {'feeling', 'reasons'}} for row in rows]
+                   if key not in later_columns.get(name, set())} for row in rows]
             for name, rows in snapshot(engine).items()}

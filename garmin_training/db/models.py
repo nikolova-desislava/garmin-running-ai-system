@@ -131,6 +131,14 @@ class CalendarWorkoutRequest(Base):
         ),
         CheckConstraint("activity_type <> 'recovery' OR intensity IS NULL",
                         name="ck_calendar_request_recovery"),
+        CheckConstraint("actual_distance_km IS NULL OR actual_distance_km > 0",
+                        name="ck_calendar_request_actual_distance"),
+        CheckConstraint("actual_duration_min IS NULL OR actual_duration_min >= 0",
+                        name="ck_calendar_request_actual_duration"),
+        CheckConstraint(
+            "actual_difficulty IS NULL OR actual_difficulty IN ('easier', 'as_expected', 'harder')",
+            name="ck_calendar_request_actual_difficulty",
+        ),
         CheckConstraint(
             "distance_km IS NULL OR "
             "(activity_type = 'run' AND distance_km > 0 AND distance_km <= 1.7976931348623157e308)",
@@ -166,6 +174,10 @@ class CalendarWorkoutRequest(Base):
     duration_min: Mapped[float | None] = mapped_column(Float, nullable=True)
     intensity: Mapped[str | None] = mapped_column(String(20), nullable=True)
     description: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    actual_distance_km: Mapped[float | None] = mapped_column(Float, nullable=True)
+    actual_duration_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    actual_difficulty: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    actual_interval_details: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class RecurringCalendarOccurrence(Base):
@@ -363,6 +375,11 @@ class SessionOutcome(TimestampMixin, Base):
         CheckConstraint("actual_duration_min IS NULL OR actual_duration_min >= 0", name="ck_actual_duration"),
         CheckConstraint("perceived_exertion IS NULL OR perceived_exertion BETWEEN 1 AND 10", name="ck_outcome_rpe"),
         CheckConstraint("feeling IS NULL OR feeling IN ('strong', 'neutral', 'weak')", name="ck_outcome_feeling"),
+        CheckConstraint(
+            "difficulty IS NULL OR difficulty IN ('easier', 'as_expected', 'harder')",
+            name="ck_outcome_difficulty",
+        ),
+        CheckConstraint("actual_distance_km IS NULL OR actual_distance_km > 0", name="ck_outcome_actual_distance"),
         UniqueConstraint("planned_session_id", name="uq_outcome_planned_session"),
     )
 
@@ -373,6 +390,9 @@ class SessionOutcome(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False)
     actual_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     actual_duration_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    actual_distance_km: Mapped[float | None] = mapped_column(Float, nullable=True)
+    actual_interval_details: Mapped[str | None] = mapped_column(Text, nullable=True)
+    difficulty: Mapped[str | None] = mapped_column(String(20), nullable=True)
     perceived_intensity: Mapped[str | None] = mapped_column(String(30), nullable=True)
     perceived_exertion: Mapped[float | None] = mapped_column(Float, nullable=True)
     feeling: Mapped[str | None] = mapped_column(String(10), nullable=True)
@@ -382,6 +402,86 @@ class SessionOutcome(TimestampMixin, Base):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     planned_session: Mapped[PlannedSession] = relationship(back_populates="outcome")
+
+
+class AssistantThread(TimestampMixin, Base):
+    """Durable conversation cursor; domain records remain the training authority."""
+
+    __tablename__ = "assistant_threads"
+    __table_args__ = (
+        CheckConstraint("status IN ('active', 'closed')", name="ck_assistant_thread_status"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    selected_week: Mapped[date] = mapped_column(Date, nullable=False)
+    selected_session_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
+    messages: Mapped[list[dict[str, Any]]] = mapped_column(GOAL_TARGET_TYPE, nullable=False, default=list)
+
+
+class AssistantRun(TimestampMixin, Base):
+    """One inspectable model/tool execution, including failures and measured usage."""
+
+    __tablename__ = "assistant_runs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('running', 'completed', 'failed', 'cancelled', 'awaiting_approval')",
+            name="ck_assistant_run_status",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    thread_id: Mapped[UUID] = mapped_column(
+        ForeignKey("assistant_threads.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="running")
+    request: Mapped[str] = mapped_column(Text, nullable=False)
+    prompt_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    state: Mapped[dict[str, Any]] = mapped_column(GOAL_TARGET_TYPE, nullable=False, default=dict)
+    trace: Mapped[list[dict[str, Any]]] = mapped_column(GOAL_TARGET_TYPE, nullable=False, default=list)
+    usage: Mapped[dict[str, Any]] = mapped_column(GOAL_TARGET_TYPE, nullable=False, default=dict)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class AssistantProposal(TimestampMixin, Base):
+    """Pending assistant suggestion. Only explicit acceptance may change a plan."""
+
+    __tablename__ = "assistant_proposals"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('exercise_substitution', 'session_adjustment', 'week_schedule')",
+            name="ck_assistant_proposal_kind",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'accepted', 'rejected', 'expired')",
+            name="ck_assistant_proposal_status",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    thread_id: Mapped[UUID] = mapped_column(
+        ForeignKey("assistant_threads.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    run_id: Mapped[UUID] = mapped_column(
+        ForeignKey("assistant_runs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    source_version_id: Mapped[UUID] = mapped_column(
+        ForeignKey("plan_versions.id", ondelete="CASCADE"), nullable=False
+    )
+    source_session_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("planned_sessions.id", ondelete="CASCADE"), nullable=True
+    )
+    source_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    candidate_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(GOAL_TARGET_TYPE, nullable=False)
+    rationale: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_refs: Mapped[list[str]] = mapped_column(GOAL_TARGET_TYPE, nullable=False, default=list)
+    accepted_version_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("plan_versions.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class RevisionRequest(TimestampMixin, Base):

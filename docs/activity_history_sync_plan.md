@@ -1,5 +1,10 @@
 # Activity history and ongoing Garmin sync — proposal
 
+Research update 2026-10-09: see [actual activity import and adaptation](activity_import_adaptation_plan.md)
+for the current Strava API assessment, optional completion-picker workflow,
+unplanned-training handling, reporting and proposed delivery sequence. This is
+still a proposal; no connector or new numerical adaptation policy is approved.
+
 Deferred workstream. The approved delivery plan is
 [rolling training outlook](training_outlook_plan.md), starting with the shared
 planning foundation. Profile integration and recurring commitments are already

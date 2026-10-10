@@ -116,7 +116,9 @@ def seed_projection(session: Session):
     ]), rendered_markdown="")
     accept_plan_version(session, past.id)
     record_session_outcome(session, past.sessions[0].id, status="completed",
-                           actual_duration_min=32, perceived_intensity="easy", perceived_exertion=4.0,
+                           actual_duration_min=32, actual_distance_km=5.8,
+                           actual_interval_details="Continuous easy run", difficulty="as_expected",
+                           perceived_intensity="easy", perceived_exertion=4.0,
                            feeling="weak", weak_reasons=["low_energy"])
     record_session_outcome(session, past.sessions[1].id, status="modified",
                            actual_duration_min=40, perceived_exertion=7.0,
@@ -192,10 +194,13 @@ def test_projection_keeps_declarations_actuals_and_commitments_separate(engine):
     completed = next(item for item in state.actual_exposures
                      if item.performance_id.startswith("session_outcome:") and item.completion_kind == "completed")
     assert completed.performed_activity_type == "run"
-    assert completed.actual.duration_min == 32 and completed.actual.perceived_exertion == 4
+    assert completed.actual.duration_min == 32 and completed.actual.distance_km == 5.8
+    assert completed.actual.pace_min_per_km == pytest.approx(32 / 5.8)
+    assert completed.actual.interval_details == "Continuous easy run"
+    assert completed.actual.difficulty == "as_expected" and completed.actual.perceived_exertion == 4
     assert completed.actual.feeling == "weak" and completed.actual.weak_reasons == ("low_energy",)
-    assert completed.actual.distance_km is None and completed.actual.pace_min_per_km is None
-    assert {"distance_km", "pace_min_per_km"} <= set(completed.missing_actual_fields)
+    assert "distance_km" not in completed.missing_actual_fields
+    assert "pace_min_per_km" not in completed.missing_actual_fields
     assert completed.prescribed_context.distance_km == 6
     assert len(completed.lineage_session_ids) == 1  # physical outcome identity is emitted once
 

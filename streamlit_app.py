@@ -11,6 +11,9 @@ from garmin_training.ui.setup import render_setup
 
 st.set_page_config(page_title="RunSage", layout="wide")
 initialize()
+if st.session_state.workspace_section == "Assistant":
+    st.session_state.workspace_section = "Training"
+    st.session_state.workspace_nav = "Training"
 st.title("RunSage")
 if target := st.session_state.pop("workspace_target", None):
     st.session_state.workspace_section = target

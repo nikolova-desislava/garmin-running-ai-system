@@ -71,7 +71,7 @@ if st.sidebar.button("Reset synthetic test data"):
     synthetic_database.clear()
     st.session_state.synthetic_reset_count = st.session_state.get('synthetic_reset_count', 0) + 1
     for key in list(st.session_state):
-        if key.startswith(("training_", "profile_", "plan_", "workspace_")) or key == "synthetic_fail_move":
+        if key.startswith(("training_", "profile_", "plan_", "workspace_", "assistant_")) or key == "synthetic_fail_move":
             del st.session_state[key]
     st.session_state.workspace_nav = "Training"
     st.rerun()
@@ -84,6 +84,26 @@ from garmin_training import agent, db, manual_planning, planning, reports, weekl
 from garmin_training import calendar_completion, planning_inputs, training_feedback
 from garmin_training import planning_profile
 from garmin_training.ui import accepted_editor, calendar_editor, feedback, training, plan_review, training_profile
+from garmin_training import planning_assistant
+from garmin_training.ui import assistant
+from garmin_training.assistant_contracts import AssistantDecision, AssistantAnswer, CandidateSelection
+
+
+class BrowserAssistantModel:
+    model_name = "synthetic-browser-assistant"
+    usage = {}
+
+    def decide(self, question, context, selected, history):
+        return AssistantDecision(action="explain_workout" if selected else "inspect_week")
+
+    def answer(self, question, context, selected, evidence, history, **kwargs):
+        return AssistantAnswer(answer=f"Synthetic assistant explanation for {selected['name'] if selected else 'this week'}. Context: {context.context_kind}.")
+
+    def select(self, *args, **kwargs):
+        return CandidateSelection(action="no_change", rationale="Synthetic browser test only.")
+
+
+planning_assistant.OpenAIAssistantModel = BrowserAssistantModel
 
 db.create_db_engine = lambda: engine
 planning_profile.LEGACY_PROFILE_PATHS = ()
@@ -114,6 +134,7 @@ plan_review.date = CompletionDate
 planning_inputs.date = CompletionDate
 training_feedback.date = CompletionDate
 training_profile.date = CompletionDate
+assistant.date = CompletionDate
 
 
 class FeedbackDateTime(datetime):

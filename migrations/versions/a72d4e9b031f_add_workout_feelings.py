@@ -30,5 +30,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_column("session_outcomes", "weak_reasons")
-    op.drop_column("session_outcomes", "feeling")
+    # Later SQLite batch migrations reflect this column-level check as a table
+    # constraint.  Drop it explicitly in batch mode so a full downgrade remains
+    # portable after those migrations have rebuilt the table.
+    with op.batch_alter_table("session_outcomes") as batch_op:
+        batch_op.drop_constraint("ck_outcome_feeling", type_="check")
+        batch_op.drop_column("weak_reasons")
+        batch_op.drop_column("feeling")

@@ -18,6 +18,8 @@ from garmin_training.ui.feedback import render_session_outcome_form
 from garmin_training.ui.accepted_editor import render_accepted_editor
 from garmin_training.manual_planning import change_accepted_workout
 from garmin_training.ui.state import navigate, open_editor, refresh
+from garmin_training.assistant_context import load_week_context
+from garmin_training.ui.assistant import render_assistant_panel
 from garmin_training.weekly_targets import week_start_for
 
 
@@ -150,7 +152,8 @@ def render_request_editor(view, session_factory, editor):
                 else:
                     refresh("Completion undone.")
             return
-        if st.button("Mark completed", key=f"complete_{existing.id}", disabled=existing.request_date > date.today()):
+        if st.button("Mark completed", disabled=existing.request_date > date.today(),
+                     key=f"complete_simple_{existing.id}"):
             try:
                 with session_factory.begin() as session:
                     complete_workout_request(session, existing.id, expected=editor["snapshot"])
@@ -158,6 +161,32 @@ def render_request_editor(view, session_factory, editor):
                 st.error(f"Could not record completion: {error}")
             else:
                 refresh("Workout marked completed.")
+        with st.popover("Complete with details", disabled=existing.request_date > date.today()):
+            st.caption("Optional actual details stay separate from the prescribed workout.")
+            with st.form(f"complete_request_{existing.id}"):
+                actual_duration = st.number_input("Elapsed duration (minutes, optional)", min_value=0, value=None, step=1)
+                actual_distance = None
+                interval_details = None
+                if existing.workout.activity_type == "run":
+                    actual_distance = st.number_input("Actual distance (km, optional)", min_value=0.01, value=None, step=0.1)
+                    interval_details = st.text_area("Intervals or pace details (optional)", max_chars=2000)
+                difficulty = st.segmented_control(
+                    "Compared with the plan (optional)", ["easier", "as_expected", "harder"],
+                    format_func=lambda value: value.replace("_", " ").title(), default=None,
+                )
+                completed = st.form_submit_button("Save completion with details", type="primary")
+            if completed:
+                try:
+                    with session_factory.begin() as session:
+                        complete_workout_request(
+                            session, existing.id, expected=editor["snapshot"],
+                            actual_duration_min=actual_duration, actual_distance_km=actual_distance,
+                            actual_difficulty=difficulty, actual_interval_details=interval_details,
+                        )
+                except Exception as error:
+                    st.error(f"Could not record completion: {error}")
+                else:
+                    refresh("Workout marked completed.")
     fields = existing.workout.model_dump() if existing else {}
     prefix = f"request_editor_{st.session_state.training_editor_revision}"
     st.subheader("Edit workout" if existing else "Add workout")
@@ -272,6 +301,11 @@ def render_details(view, session_factory):
             if item.fallback:
                 st.caption(f"Fallback: {item.fallback}")
             if editor["kind"] == "accepted":
+                with session_factory() as session:
+                    context, _ = load_week_context(session, view.week_start, as_of=date.today(),
+                                                  accepted_plan_id=version.training_plan_id)
+                render_assistant_panel(session_factory, context, key="training_assistant",
+                                       selected_session_id=item.id, accepted_plan_id=version.training_plan_id)
                 render_accepted_editor(version, item, view.outcomes.get(item.id), session_factory)
                 with st.popover("Record or correct feedback"):
                     render_session_outcome_form(version, session_factory, view.outcomes, item)

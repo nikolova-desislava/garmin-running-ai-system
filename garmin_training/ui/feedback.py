@@ -1,7 +1,7 @@
 from datetime import date
 import streamlit as st
 from garmin_training.training_feedback import (
-    WEAK_REASONS, WORKOUT_FEELINGS, create_recovery_checkin, record_session_outcome,
+    WEAK_REASONS, WORKOUT_DIFFICULTIES, WORKOUT_FEELINGS, create_recovery_checkin, record_session_outcome,
 )
 
 def render_session_outcome_form(current, session_factory, outcomes, planned_session) -> None:
@@ -21,7 +21,7 @@ def render_session_outcome_form(current, session_factory, outcomes, planned_sess
         key=f"outcome_status_{planned_session.id}",
     )
     performed = status in {"completed", "modified"}
-    feeling, weak_reasons = None, []
+    feeling, weak_reasons, difficulty = None, [], None
     if performed:
         feeling = st.segmented_control(
             "How did it feel?", list(WORKOUT_FEELINGS), format_func=WORKOUT_FEELINGS.get,
@@ -35,6 +35,12 @@ def render_session_outcome_form(current, session_factory, outcomes, planned_sess
                 default=(existing.weak_reasons or []) if existing and existing.feeling == "weak" else [],
                 key=f"outcome_weak_reasons_{planned_session.id}",
             )
+        difficulty = st.segmented_control(
+            "Compared with the plan", list(WORKOUT_DIFFICULTIES),
+            format_func=WORKOUT_DIFFICULTIES.get,
+            default=existing.difficulty if existing else None,
+            key=f"outcome_difficulty_{planned_session.id}",
+        )
 
     # Keep the old factual fields when editing feedback; never fill them from the prescription.
     actual_date = existing.actual_date if existing and existing.actual_date else planned_session.scheduled_date
@@ -50,7 +56,10 @@ def render_session_outcome_form(current, session_factory, outcomes, planned_sess
             "Why did you skip it? (optional)", value=change_reason or "",
             key=f"outcome_skip_reason_{planned_session.id}",
         )
-    with st.expander("Optional note and date"):
+    actual_duration = existing.actual_duration_min if existing else None
+    actual_distance = existing.actual_distance_km if existing else None
+    interval_details = existing.actual_interval_details if existing else None
+    with st.expander("Optional actual details"):
         notes = st.text_area(
             "Workout note (optional)", value=(existing.notes or "") if existing else "",
             key=f"outcome_notes_{planned_session.id}",
@@ -59,13 +68,30 @@ def render_session_outcome_form(current, session_factory, outcomes, planned_sess
             actual_date = st.date_input(
                 "Actual date", value=actual_date, key=f"outcome_date_{planned_session.id}",
             )
+            actual_duration = st.number_input(
+                "Elapsed duration (minutes)", min_value=0, value=actual_duration, step=1,
+                key=f"outcome_duration_{planned_session.id}",
+            )
+            if planned_session.session_type == "run":
+                actual_distance = st.number_input(
+                    "Actual distance (km)", min_value=0.01, value=actual_distance, step=0.1,
+                    key=f"outcome_distance_{planned_session.id}",
+                )
+                interval_details = st.text_area(
+                    "Intervals or pace details (optional)", value=interval_details or "", max_chars=2000,
+                    key=f"outcome_intervals_{planned_session.id}",
+                )
+                st.caption("Whole-session elapsed pace is calculated only when both actual distance and elapsed duration are provided.")
     if st.button("Save feedback", type="primary", disabled=status is None, key=f"save_outcome_{planned_session.id}"):
         try:
             with session_factory.begin() as session:
                 record_session_outcome(
                     session, planned_session.id, status=status,
                     actual_date=actual_date if performed else None,
-                    actual_duration_min=existing.actual_duration_min if existing else None,
+                    actual_duration_min=actual_duration if performed else None,
+                    actual_distance_km=actual_distance if performed else None,
+                    actual_interval_details=interval_details if performed else None,
+                    difficulty=difficulty,
                     perceived_intensity=existing.perceived_intensity if existing else None,
                     perceived_exertion=existing.perceived_exertion if existing else None,
                     feeling=feeling, weak_reasons=weak_reasons,
