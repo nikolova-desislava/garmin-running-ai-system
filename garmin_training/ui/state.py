@@ -31,6 +31,9 @@ def open_editor(kind=None, *, identity=None, day=None, snapshot=None):
     st.session_state.training_editor = None if kind is None else {
         "kind": kind, "id": identity, "day": day, "snapshot": snapshot,
     }
+    # Outcome details belong to the selected workout. Clear the reveal state
+    # whenever selection changes or the dialog closes.
+    st.session_state.pop("training_outcome_open", None)
     # A browser reset can fire a queued widget callback before the next script
     # run has restored defaults. Keep navigation safe in that narrow window.
     st.session_state.training_editor_revision = st.session_state.get("training_editor_revision", 0) + 1

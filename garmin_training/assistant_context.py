@@ -17,6 +17,7 @@ from garmin_training.weekly_targets import week_start_for
 from garmin_training.workout_architecture import default_exercise_catalog
 from garmin_training.assistant_rationale import recorded_rationale, outlook_summary, audit_workouts
 from garmin_training.planning_lifecycle import plan_version_to_json
+from garmin_training.planning_claims import week_planning_claims, workout_planning_claims
 
 
 def _normalized(value: str) -> str:
@@ -107,6 +108,7 @@ def load_week_context(
         originals = view.accepted.planner_metadata.get("rationale_original_sessions",
             view.accepted.planner_metadata.get("input_snapshot", {}).get("running_outlook", {}).get("actionable_sessions", []))
         workouts = tuple(item.model_copy(update={"rationale": recorded_rationale(raws[item.session_id], outlook, originals)}) for item in workouts)
+    workouts = tuple(item.model_copy(update={"planning_claims": workout_planning_claims(item)}) for item in workouts)
     state = build_athlete_state_snapshot(
         session, cutoff=as_of, commitment_start=start, commitment_end=start + timedelta(days=27),
     )
@@ -138,6 +140,7 @@ def load_week_context(
         profile_context=state.profile.model_dump(mode="json") if state.profile else {},
         context_id=str(view.accepted.id) if view.accepted else None,
         audit_findings=audit_workouts(workouts),
+        planning_claims=week_planning_claims(workouts),
     )
     selected = next((item for item in workouts if item.session_id == selected_session_id), None)
     return context, selected
@@ -175,6 +178,7 @@ def preview_context(preview, week_index: int) -> WeekView:
         completed=factual_outcome(raw) is not None, outcome=factual_outcome(raw),
         rationale=recorded_rationale(raw, outlook, originals),
     ) for index, raw in enumerate(plan["sessions"]))
+    workouts = tuple(item.model_copy(update={"planning_claims": workout_planning_claims(item)}) for item in workouts)
     fingerprint = sha256(preview.model_dump_json().encode()).hexdigest()
     return WeekView(
         week_start=date.fromisoformat(plan["week_start"]), week_end=date.fromisoformat(plan["week_end"]),
@@ -186,6 +190,7 @@ def preview_context(preview, week_index: int) -> WeekView:
         profile_context=state.profile.model_dump(mode="json") if state.profile else {},
         recovery=tuple(x.model_dump(mode="json") for x in state.recovery_observations),
         missing_data=tuple(x.message for x in state.missing_data), audit_findings=audit_workouts(workouts),
+        planning_claims=week_planning_claims(workouts),
     )
 
 

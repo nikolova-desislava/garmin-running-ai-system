@@ -183,10 +183,10 @@ def test_changed_and_skipped_show_only_relevant_questions(ui_engine):
         assert outcome.replacement_description is None
 
 
-def test_separate_move_action_keeps_version_history(ui_engine, feedback_clock):
+def test_accessible_date_edit_keeps_version_history(ui_engine, feedback_clock):
     app = start_app()
-    widget(app.date_input, "Move to date").set_value(date(2026, 9, 22))
-    widget(app.button, "Move workout").click().run()
+    widget(app.date_input, "Scheduled date").set_value(date(2026, 9, 22))
+    widget(app.button, "Save workout").click().run()
     assert not app.exception
     with Session(ui_engine) as session:
         versions = session.scalars(select(PlanVersion).order_by(PlanVersion.version_number)).all()

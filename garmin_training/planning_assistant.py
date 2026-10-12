@@ -15,12 +15,13 @@ from garmin_training.assistant_adjustments import (
 from garmin_training.assistant_context import load_week_context
 from garmin_training.assistant_contracts import (
     AdjustmentCandidate, AssistantAnswer, AssistantDecision, AssistantTurnResult,
-    CandidateSelection, Citation, WeekView, WorkoutView,
+    CandidateSelection, Citation, ConversationMemory, ConversationFact, WeekView, WorkoutView,
 )
 from garmin_training.assistant_model import AssistantModel, OpenAIAssistantModel, PROMPT_VERSION
 from garmin_training.assistant_observability import assistant_trace
+from garmin_training.assistant_safety import symptom_disposition
 from garmin_training.db.models import AssistantProposal, AssistantRun, AssistantThread
-from garmin_training.evidence_rag import EvidenceHit, retrieve_evidence, load_evidence_corpus, OUT_OF_SCOPE_RE
+from garmin_training.evidence_rag import EvidenceHit, retrieve_evidence, passages_for_source_refs
 
 
 class GraphState(TypedDict, total=False):
@@ -42,6 +43,7 @@ class GraphState(TypedDict, total=False):
     context_override: WeekView | None
     accepted_plan_id: UUID | None
     expected_fingerprint: str | None
+    memory: ConversationMemory
 
 
 def _event(state: GraphState, name: str, **values) -> tuple[dict, ...]:
@@ -56,6 +58,57 @@ def _validate_citations(answer: AssistantAnswer, evidence: tuple[EvidenceHit, ..
     available = {item.passage.passage_id for item in evidence}
     invalid = sorted({citation.passage_id for citation in answer.citations} - available)
     return f"Citations reference unavailable passages: {', '.join(invalid)}" if invalid else None
+
+
+def _validate_answer_shape(answer: AssistantAnswer, action: str) -> str | None:
+    expected = {
+        "explain_workout": {"workout_explanation"},
+        "inspect_week": {"progression_explanation", "plan_audit"},
+        "answer_evidence": {"evidence_answer"},
+        "symptom_guidance": {"workout_adjustment"},
+    }.get(action)
+    if expected and answer.response_type not in expected:
+        return f"Response type must be one of {sorted(expected)} for action {action}."
+    required_section = {
+        "explain_workout": {"reasoning", "plan_facts"},
+        "inspect_week": {"reasoning", "plan_facts"},
+        "answer_evidence": {"evidence"},
+        "symptom_guidance": {"recommendation"},
+    }.get(action)
+    if required_section and not (required_section & {item.kind for item in answer.sections}):
+        return f"Response for {action} requires one of these sections: {sorted(required_section)}."
+    return None
+
+
+def _merge_memory(memory: ConversationMemory, decision: AssistantDecision) -> tuple[ConversationMemory, AssistantDecision]:
+    facts = memory.fact_map()
+    for item in decision.fact_updates:
+        facts[item.key] = item.value
+    incoming_intent = decision.clarification_for if decision.action == "clarify" else decision.action
+    same_intent = memory.intent == incoming_intent
+    rounds = memory.clarification_rounds if same_intent else 0
+    prior_asked = memory.asked_slots if same_intent else ()
+    unresolved = tuple(slot for slot in decision.clarification_slots if slot not in facts)
+    asked = tuple(dict.fromkeys((*prior_asked, *unresolved)))
+    effective = decision
+    if decision.action == "clarify":
+        if not unresolved or rounds >= 1:
+            effective = decision.model_copy(update={
+                "action": decision.clarification_for,
+                "clarification": None,
+                "clarification_for": None,
+                "clarification_slots": (),
+            })
+        else:
+            rounds += 1
+    intent = incoming_intent
+    merged = ConversationMemory(
+        intent=intent,
+        facts=tuple(ConversationFact(key=key, value=value) for key, value in facts.items()),
+        asked_slots=asked,
+        clarification_rounds=rounds,
+    )
+    return merged, effective
 
 
 def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
@@ -80,47 +133,83 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
                 AssistantRun.thread_id == state["thread_id"], AssistantRun.id != state["run_id"],
                 AssistantRun.status.in_(("completed", "awaiting_approval")),
             ).order_by(AssistantRun.created_at.desc()).limit(1))
-            history = state["history"] if not previous or previous.state.get("source_fingerprint") == context.source_fingerprint else ()
+            same_context = not previous or previous.state.get("source_fingerprint") == context.source_fingerprint
+            history = state["history"] if same_context else ()
+            memory = ConversationMemory.model_validate(
+                previous.state.get("conversation_memory", {}) if previous and same_context else {}
+            )
         return {"context": context, "selected": selected,
-                "history": history,
+                "history": history, "memory": memory,
                 "trace": _event(state, "load_context", workouts=len(context.workouts),
                                 selected=bool(selected), fingerprint=context.source_fingerprint[:12])}
 
     def decide(state):
         decision = model.decide(
-            state["question"], state["context"], _selected_payload(state.get("selected")), state["history"])
+            state["question"], state["context"], _selected_payload(state.get("selected")),
+            state["history"], state["memory"])
+        memory, decision = _merge_memory(state["memory"], decision)
         if state["context"].context_kind == "preview" and decision.action.startswith("propose_"):
-            decision = AssistantDecision(action="clarify", clarification="This is an unaccepted preview. Use Edit schedule or Rebuild preview to change it; I can explain its workouts here. Workout adjustments become available after acceptance.")
-        if decision.action in {"explain_workout", "propose_substitution", "propose_session_adjustment"} and not state.get("selected"):
-            decision = AssistantDecision(action="clarify", clarification="Which saved workout should I use?")
-        return {"decision": decision,
+            decision = AssistantDecision(
+                action="boundary",
+                clarification=("This is an unaccepted preview. Use Edit schedule or Rebuild preview to change it; "
+                               "I can explain its workouts here. Workout adjustments become available after acceptance."),
+                fact_updates=decision.fact_updates,
+            )
+        if decision.action == "symptom_guidance":
+            disposition, missing = symptom_disposition(memory)
+            if disposition == "needs_safety_context":
+                decision = AssistantDecision(
+                    action="clarify",
+                    clarification=("Before changing the workout: can you walk normally, and was there any swelling "
+                                   "or sudden injury?"),
+                    clarification_for="symptom_guidance",
+                    clarification_slots=missing,
+                )
+                memory, decision = _merge_memory(memory, decision)
+            else:
+                facts = tuple(item for item in memory.facts if item.key != "symptom_disposition")
+                memory = memory.model_copy(update={
+                    "facts": (*facts, ConversationFact(key="symptom_disposition", value=disposition)),
+                })
+        if decision.action in {"explain_workout", "propose_substitution", "propose_session_adjustment", "symptom_guidance"} and not state.get("selected"):
+            decision = AssistantDecision(
+                action="clarify", clarification="Which saved workout should I use?",
+                clarification_for=decision.action, clarification_slots=("target_workout",),
+            )
+            memory = memory.model_copy(update={
+                "asked_slots": tuple(dict.fromkeys((*memory.asked_slots, "target_workout"))),
+                "clarification_rounds": memory.clarification_rounds + 1,
+            })
+        return {"decision": decision, "memory": memory,
                 "trace": _event(state, "model_route", action=decision.action)}
 
     def route(state):
-        if state["decision"].action == "clarify":
+        if state["decision"].action in {"clarify", "boundary"}:
             return "clarify"
         if state["decision"].action.startswith("propose_"):
             return "retrieve_for_proposal"
         return "retrieve_for_answer"
 
     def clarify(state):
-        answer = AssistantAnswer(answer=state["decision"].clarification or "Please clarify your request.")
+        boundary = state["decision"].action == "boundary"
+        answer = AssistantAnswer(
+            answer=state["decision"].clarification or "Please clarify your request.",
+            response_type="general" if boundary else "clarification",
+            headline="Preview is read-only" if boundary else "One detail needed",
+        )
         return {"answer": answer, "trace": _event(state, "clarification")}
 
     def retrieve(state):
         query = state["decision"].evidence_query or state["question"]
         result = retrieve_evidence(query, limit=6)
-        # Reviewed contextual source links supplement lexical search; they do
-        # not turn general training evidence into proof of an exact dose.
-        linked = []
+        # Explicit saved-policy lineage outranks a fuzzy match. It still does
+        # not turn a broad principle into proof of an exact dose.
         selected = state.get("selected")
-        topics = {"Running progression and exercise rotation are product policies"}
-        if selected and selected.exercises:
-            topics.update({"Strength and hypertrophy support", "Running economy support", "HYROX transfer support"})
-        if not OUT_OF_SCOPE_RE.search(state["question"]):
-            for passage in load_evidence_corpus():
-                if passage.source_path.endswith("workout_rationale_review.md") and passage.section.split(" / ")[-1] in topics:
-                    linked.append(EvidenceHit(passage=passage, score=0, lexical_score=0, character_score=0, matched_terms=()))
+        claims = (*state["context"].planning_claims, *((selected.planning_claims) if selected else ()))
+        refs = tuple(dict.fromkeys(ref for claim in claims for ref in claim.evidence_refs))
+        linked = [EvidenceHit(passage=passage, score=1, lexical_score=1, character_score=1,
+                              matched_terms=("explicit_policy_lineage",))
+                  for passage in passages_for_source_refs(refs)]
         hits = tuple({hit.passage.passage_id: hit for hit in (*linked, *result.hits)}.values())[:8]
         return {"evidence": hits,
                 "trace": _event(state, "retrieve_evidence", hits=len(hits), linked_sources=len(linked),
@@ -129,15 +218,21 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
     def answer(state):
         result = model.answer(
             state["question"], state["context"], _selected_payload(state.get("selected")),
-            state.get("evidence", ()), state["history"],
+            state.get("evidence", ()), state["history"], action=state["decision"].action,
+            memory=state["memory"],
         )
-        issue = _validate_citations(result, state.get("evidence", ()))
+        issue = _validate_citations(result, state.get("evidence", ())) or _validate_answer_shape(
+            result, state["decision"].action,
+        )
         if issue:
             result = model.answer(
                 state["question"], state["context"], _selected_payload(state.get("selected")),
-                state.get("evidence", ()), state["history"], correction=issue,
+                state.get("evidence", ()), state["history"], action=state["decision"].action,
+                memory=state["memory"], correction=issue,
             )
-            issue = _validate_citations(result, state.get("evidence", ()))
+            issue = _validate_citations(result, state.get("evidence", ())) or _validate_answer_shape(
+                result, state["decision"].action,
+            )
             if issue:
                 raise ValueError(issue)
         return {"answer": result,
@@ -303,12 +398,16 @@ def run_assistant_turn(
                          "source_fingerprint": result["context"].source_fingerprint,
                          "context_kind": result["context"].context_kind,
                          "context_id": result["context"].context_id,
+                         "conversation_memory": result["memory"].model_dump(mode="json"),
                          "provider_attempts": list(getattr(resolved_model, "attempts", ()))}
             run.trace = list(trace)
             run.usage = dict(resolved_model.usage)
             thread.messages = [*thread.messages,
                                {"role": "user", "content": question},
                                {"role": "assistant", "content": answer.answer,
+                                "response_type": answer.response_type,
+                                "headline": answer.headline,
+                                "sections": [item.model_dump(mode="json") for item in answer.sections],
                                 "citations": [item.model_dump(mode="json") for item in answer.citations],
                                 "limitations": list(answer.limitations), "follow_up": answer.follow_up,
                                 "proposal_id": str(proposal_id) if proposal_id else None}][-24:]

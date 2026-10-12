@@ -1,6 +1,6 @@
 # Evidence-grounded planning assistant
 
-Updated: 2026-10-10. Status: contextual assistant v2; live-model quality review remains pending.
+Updated: 2026-10-10. Status: contextual assistant v3; live-model quality review remains pending.
 
 The shared assistant panel in Training and Plan discusses the selected week or workout, including an unaccepted plan preview. It reads
 current typed application state, retrieves passages from the reviewed local evidence
@@ -42,21 +42,43 @@ catalogue muscle, goal, combination and qualitative demand tags are reused. The 
 reports overlap, adjacent planned lower-body demand and unknown load/effort without
 changing training policies or claiming measured fatigue.
 
+`planning_claims.py` adds a read-only qualification layer over those saved decisions.
+Claims are labelled as an evidence-supported principle, evidence-informed application,
+application heuristic, user preference, deterministic calculation, constraint or unknown.
+Evidence-qualified claims must have explicit source references, every reference must resolve,
+and each mapping checks topic terms in the linked reviewed passages. Exact exercise choices,
+rotation, repetitions, pace prescriptions and progression arithmetic remain heuristics or
+calculations unless the source supports that exact claim. This layer does not change a workout.
+
 Preview contexts use deterministic preview-only identities. The graph rejects adjustment
 routes for previews. Conversation keys include fingerprint, week and workout. Accepted
 context is re-read before every call; stale UI context is rejected, and old model history
 is cleared when facts change. Guided-plan adjustment acceptance retains rationale metadata
 separately from generation snapshots, which must not be reused as fresh validation inputs.
 
-`evidence_rag.py` chunks only `knowledge/evidence_sources/`, assigns stable passage and
-content hashes, labels the source/access type, and uses word plus character TF-IDF. It
+`evidence_rag.py` chunks reviewed Markdown by heading, assigns stable passage and content
+hashes, labels the source/access type, and uses word plus character TF-IDF. The normal
+question retriever searches the curated `knowledge/evidence_sources/` notes. Two reviewed
+policy audits under `docs/` are indexed only for exact `path#heading` lineage resolution so
+their duplicate audit prose cannot reduce ordinary retrieval precision. It
 returns an explicit unsupported result when evidence is too weak or a medical/clinical
 request is outside the corpus. Personal records never enter the evidence index.
 
-`workout_rationale_review.md` adds reviewed passages linking broad strength, running-economy
-and HYROX findings to explicit applicability limits. The graph supplements lexical retrieval
-with these contextual links and records how many were supplied. A passage ID check confirms
-source availability, not semantic claim entailment; answer quality still needs human review.
+The graph retrieves exact sources attached to saved planning claims before adding general
+hybrid retrieval results. A passage ID check confirms source availability, not semantic claim
+entailment; answer quality still needs human review.
+
+`assistant_safety.py` defines a deterministic boundary for symptom-aware workout questions.
+Normal walking, swelling and sudden injury are requested together when missing. Recorded gait
+impact, swelling, sudden injury, rest pain or ordinary-activity pain puts assessment before the
+planned workout. With no recorded red flags the assistant may discuss conservative workout
+handling, but it cannot diagnose, prescribe rehabilitation or silently change the plan.
+
+Assistant run state now retains typed facts, the active intent, already-requested slots and the
+clarification count for the current context fingerprint. A clarification must name unresolved
+slots. Once the facts are supplied—or one blocking clarification has already occurred—the graph
+resumes the intended answer instead of asking the same question again. New intents receive a
+fresh clarification allowance.
 
 The response adapter follows the [OpenAI structured-output guidance](https://developers.openai.com/api/docs/guides/structured-outputs):
 call with a strict JSON schema, inspect completion/refusal status before parsing, and record
@@ -96,17 +118,21 @@ alembic upgrade head
 streamlit run streamlit_app.py
 ```
 
-Open **Workout assistant** beside the selected calendar workout in Training, or beside
-the detailed week in Plan. Plan supports both unaccepted previews and accepted plans;
-choose a particular workout or the week's strategy. **Explain workout / Explain progression**,
-**Show evidence** and the conversation input make calls only when submitted. The panel
-starts collapsed; there is no separate Assistant navigation tab.
+Click a calendar workout to open a large focused workspace. The prescription and visible
+**Training assistant** share the dialog, while the calendar keeps its full page width. Plan
+shows the same visible assistant below the selected week's details. Plan supports both
+unaccepted previews and accepted plans; choose a particular workout or the week's strategy.
+**Explain workout / Explain progression**, **Show evidence**, **Adapt today / Check plan** and
+the conversation input make calls only when submitted. There is no separate Assistant tab.
 Answers show saved-plan context
 and expandable sources. Supported changes appear as pending proposal cards with
 **Accept change** and **Keep current plan**. Acceptance creates a new accepted version;
 it never records workout completion.
 
-When completing a workout, users may now add actual duration, actual distance, a short
+Completion and feedback share one entry point. Calendar drag and drop is the primary ordinary
+rescheduling interaction; Edit retains a date field as an accessible fallback. The separate
+Move and legacy one-session AI revision controls were removed from this workspace. When
+completing a workout, users may add actual duration, actual distance, a short
 interval description, and whether it felt easier, as expected, or harder. All fields
 are optional. The system never copies prescribed distance or interval quantities into
 actuals. These facts are available to athlete-state and assistant context without a
@@ -124,7 +150,7 @@ Run the offline retrieval comparison without a model, database or network call:
 python scripts/evaluate_assistant.py --output-dir /tmp/runsage-assistant-eval
 ```
 
-The frozen set has 30 development/held-out retrieval cases plus 14 explanation,
+The frozen set has 30 development/held-out retrieval cases plus 15 explanation,
 conversation, adjustment, weekly and safety review cases. Retrieval compares lexical,
 character and hybrid methods and measures support classification and annotated-term
 relevance at five. The script emits a blank human-review worksheet; it does not turn
@@ -138,12 +164,14 @@ but no multi-user authorization boundary, hosted deployment, background cancella
 or public-demo isolation. Those are deployment work rather than hidden properties of
 this local v2.
 
-## V2 verification
+## V3 verification
 
 Synthetic model tests reproduce a structured response ending mid-string, confirm status is
 checked before parsing, and verify one concise retry. Context tests cover explicit outlook
 links, saved slot assignments, changed prescriptions, factual completions with unknown actual
 quantities, stale fingerprints, history reset, preview read-only behavior and guided-plan
-adjustment acceptance. The browser harness exercises an assistant answer inside Plan preview,
-acceptance into the calendar, and an accepted-workout answer in Training. Live answer quality
-remains unclaimed until the 14-case human worksheet is scored.
+adjustment acceptance. A frozen symptom conversation verifies that resolved walking, swelling
+and injury facts are not requested again and that no proposal is created. The browser harness
+exercises an assistant answer inside Plan preview, acceptance into the calendar, and an
+accepted-workout answer in Training. Live answer quality remains unclaimed until the 15-case
+human worksheet is scored.

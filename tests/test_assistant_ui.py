@@ -30,7 +30,7 @@ def test_workout_panel_keeps_prescription_visible_and_only_calls_model_on_submit
     app = start_app()
     assert not app.error and not app.exception
     assert app.session_state['workspace_section'] == 'Training'
-    assert any(e.label.startswith('Workout assistant') for e in app.expander)
+    assert any('Training assistant' in item.value for item in app.markdown)
     assert fake.answer_calls == 0
     with Session(ui_engine) as session:
         assert session.scalar(select(func.count()).select_from(AssistantThread)) == 0

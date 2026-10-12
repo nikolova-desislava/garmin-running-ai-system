@@ -13,7 +13,7 @@ from garmin_training.assistant_adjustments import (
 )
 from garmin_training.assistant_context import load_week_context
 from garmin_training.assistant_contracts import (
-    AssistantAnswer, AssistantDecision, CandidateSelection, Citation,
+    AssistantAnswer, AssistantDecision, AssistantSection, CandidateSelection, Citation, ConversationFact,
 )
 from garmin_training.db.base import Base
 from garmin_training.db.models import AssistantProposal, AssistantRun, AssistantThread, PlanVersion
@@ -31,16 +31,26 @@ class FakeAssistantModel:
         self.answer_calls = 0
         self.usage = {"input_tokens": 40, "output_tokens": 20, "total_tokens": 60}
 
-    def decide(self, question, context, selected, history):
+    def decide(self, question, context, selected, history, memory):
         return self.decision
 
-    def answer(self, question, context, selected, evidence, history, *, correction=None):
+    def answer(self, question, context, selected, evidence, history, *, action, memory, correction=None):
         self.answer_calls += 1
         passage_id = "ev-invented" if self.invalid_first_citation and correction is None else (
             evidence[0].passage.passage_id if evidence else None
         )
         citations = (Citation(passage_id=passage_id, claim="Synthetic grounded claim"),) if passage_id else ()
-        return AssistantAnswer(answer="A bounded synthetic answer.", citations=citations)
+        response_type, section_kind = {
+            "explain_workout": ("workout_explanation", "reasoning"),
+            "inspect_week": ("plan_audit", "plan_facts"),
+            "answer_evidence": ("evidence_answer", "evidence"),
+            "symptom_guidance": ("workout_adjustment", "recommendation"),
+        }.get(action, ("general", "reasoning"))
+        return AssistantAnswer(
+            answer="A bounded synthetic answer.", response_type=response_type,
+            sections=(AssistantSection(kind=section_kind, heading="Synthetic section", content="Synthetic content."),),
+            citations=citations,
+        )
 
     def select(self, question, context, candidates, evidence):
         if not candidates:
@@ -251,6 +261,10 @@ def test_preview_explains_saved_decisions_but_cannot_propose_calendar_changes(as
     assert selected.rationale.composition['slot_assignments']
     assert any('slot ' in r for r in selected.rationale.reasons)
     assert any(e.muscle_tags for e in selected.exercises)
+    assert {claim.basis for claim in selected.planning_claims} >= {
+        "evidence_supported_principle", "application_heuristic", "deterministic_calculation",
+    }
+    assert all(claim.limitations for claim in selected.planning_claims)
     assert len(context.outlook['running_trajectory']['weeks']) == 4
     assert any(s.get('structure') for w in context.outlook['running_trajectory']['weeks'] for s in w['sessions'])
     result = run_assistant_turn(
@@ -259,7 +273,7 @@ def test_preview_explains_saved_decisions_but_cannot_propose_calendar_changes(as
         model=FakeAssistantModel(AssistantDecision(action='propose_substitution', target_exercise='Romanian deadlift')),
         synthetic=True,
     )
-    assert result.proposal_id is None and result.action == 'clarify'
+    assert result.proposal_id is None and result.action == 'boundary'
     assert 'unaccepted preview' in result.answer.answer
     with assistant_factory() as session:
         assert session.scalar(select(PlanVersion)) is None
@@ -283,6 +297,86 @@ def test_accepted_trace_uses_explicit_link_and_detects_changed_prescription(assi
         assert changed.source_fingerprint != context.source_fingerprint
 
 
+def test_symptom_conversation_does_not_repeat_resolved_safety_questions(assistant_factory):
+    class SymptomModel:
+        model_name = "synthetic-symptom-assistant"
+        usage = {}
+
+        def __init__(self):
+            self.turn = 0
+            self.answer_memory = None
+
+        def decide(self, question, context, selected, history, memory):
+            self.turn += 1
+            if self.turn == 1:
+                return AssistantDecision(
+                    action="clarify",
+                    clarification=("Can you walk normally, and was there swelling or a sudden injury?"),
+                    clarification_for="symptom_guidance",
+                    clarification_slots=("can_walk_normally", "swelling", "sudden_injury"),
+                    fact_updates=(
+                        ConversationFact(key="symptom_location", value="back of ankle"),
+                        ConversationFact(key="triggering_movement", value="sharp single-leg balance"),
+                    ),
+                )
+            # Simulate a router that tries to clarify again even though this
+            # turn supplies every requested fact. The orchestration must resume.
+            return AssistantDecision(
+                action="clarify",
+                clarification="Just to confirm the same safety questions?",
+                clarification_for="symptom_guidance",
+                clarification_slots=("can_walk_normally", "swelling", "sudden_injury"),
+                fact_updates=(
+                    ConversationFact(key="can_walk_normally", value=True),
+                    ConversationFact(key="swelling", value=False),
+                    ConversationFact(key="sudden_injury", value=False),
+                    ConversationFact(key="request_goal", value="handle Monday workout"),
+                ),
+            )
+
+        def answer(self, question, context, selected, evidence, history, *, action, memory, correction=None):
+            self.answer_memory = memory
+            assert action == "symptom_guidance"
+            return AssistantAnswer(
+                answer="Modify the workout around movements that reproduce the symptom.",
+                response_type="workout_adjustment",
+                sections=(AssistantSection(
+                    kind="recommendation", heading="Workout handling",
+                    content="Use only movements that do not reproduce the symptom.",
+                ),),
+            )
+
+        def select(self, *args, **kwargs):
+            raise AssertionError("Symptom guidance must not create an unreviewed plan mutation")
+
+    with assistant_factory.begin() as session:
+        version = create_plan_draft(session, _strength_plan(), rendered_markdown="# Strength")
+        accept_plan_version(session, version.id)
+        selected_id = version.sessions[0].id
+        thread_id = create_assistant_thread(
+            session, selected_week=date(2026, 9, 21), selected_session_id=selected_id,
+        ).id
+    model = SymptomModel()
+    first = run_assistant_turn(
+        assistant_factory, thread_id=thread_id,
+        question="My ankle hurts a little in a sharp one-leg balance position. How should I handle this workout?",
+        as_of=date(2026, 9, 20), model=model, synthetic=True,
+    )
+    assert first.action == "clarify"
+    second = run_assistant_turn(
+        assistant_factory, thread_id=thread_id,
+        question="I can walk normally. There is no swelling and there was no sudden injury.",
+        as_of=date(2026, 9, 20), model=model, synthetic=True,
+    )
+    assert second.action == "symptom_guidance"
+    assert second.answer.response_type == "workout_adjustment"
+    assert model.answer_memory.fact_map()["can_walk_normally"] is True
+    with assistant_factory() as session:
+        runs = session.scalars(select(AssistantRun).order_by(AssistantRun.created_at)).all()
+        assert runs[-1].state["conversation_memory"]["clarification_rounds"] == 1
+        assert session.scalar(select(AssistantProposal)) is None
+
+
 def test_context_change_clears_model_history_and_stale_ui_fails_before_model(assistant_factory):
     with assistant_factory.begin() as session:
         version = create_plan_draft(session, _strength_plan(), rendered_markdown='# Strength')
@@ -301,9 +395,9 @@ def test_context_change_clears_model_history_and_stale_ui_fails_before_model(ass
                            expected_fingerprint=context.source_fingerprint)
     histories = []
     original_decide = model.decide
-    def decide(question, context, selected, history):
+    def decide(question, context, selected, history, memory):
         histories.append(history)
-        return original_decide(question, context, selected, history)
+        return original_decide(question, context, selected, history, memory)
     model.decide = decide
     run_assistant_turn(assistant_factory, thread_id=thread_id, question='Explain current week',
                        as_of=date(2026, 9, 20), model=model, synthetic=True)

@@ -508,11 +508,10 @@ def _review(factory):
         format_func=lambda index: f"Week {index + 1}", key="plan_preview_week",
     )
     stage = preview.outlook.running_trajectory.weeks[selected].progression_stage
-    details, assistant = st.columns([2, 1])
-    with details:
-        _render_week_details(selected, preview.plans[selected], stage=stage)
-    with assistant:
-        render_assistant_panel(factory, preview_context(preview, selected), key="plan_preview_assistant")
+    _render_week_details(selected, preview.plans[selected], stage=stage)
+    render_assistant_panel(
+        factory, preview_context(preview, selected), key="plan_preview_assistant", visible=True,
+    )
 
     st.info("Accepting adds all four detailed weeks to the existing calendar. It does not mark any workout as completed.")
     back, rebuild, accept = st.columns([1.4, 1.4, 2.2])
@@ -609,15 +608,14 @@ def _accepted_plan_overview(factory, config, selected_week):
         key=lambda item: (item.scheduled_date, item.scheduled_time or time.min),
     ) if accepted else []
     outcomes = tuple(views[index].outcomes.get(item.id) for item in sessions)
-    details, assistant = st.columns([2, 1])
-    with details:
-        _render_week_details(index, plans[index], stage=stage, outcomes=outcomes)
-    with assistant:
-        with factory() as session:
-            context, _ = load_week_context(session, selected, as_of=date.today(),
-                                          accepted_plan_id=accepted.training_plan_id if accepted else None)
-        render_assistant_panel(factory, context, key="plan_accepted_assistant",
-                               accepted_plan_id=accepted.training_plan_id if accepted else None)
+    _render_week_details(index, plans[index], stage=stage, outcomes=outcomes)
+    with factory() as session:
+        context, _ = load_week_context(session, selected, as_of=date.today(),
+                                      accepted_plan_id=accepted.training_plan_id if accepted else None)
+    render_assistant_panel(
+        factory, context, key="plan_accepted_assistant",
+        accepted_plan_id=accepted.training_plan_id if accepted else None, visible=True,
+    )
 
 
 def render_training_plan_summary(factory, view):

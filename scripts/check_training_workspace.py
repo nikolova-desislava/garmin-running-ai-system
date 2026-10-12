@@ -8,13 +8,25 @@ No application database or LLM calls. Screenshots are ignored artifacts.
 from pathlib import Path
 import os
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, expect, sync_playwright
 
 from check_calendar_prototype import click_day, drag, grid
 
 
 OUTPUT = Path("artifacts/training_workspace")
 BASE_URL = os.getenv("TRAINING_WORKSPACE_URL", "http://127.0.0.1:8766")
+
+
+def open_workout(page, title):
+    """Open a calendar card, tolerating one stale iframe event after a drag rerender."""
+    for attempt in range(2):
+        grid(page).get_by_text(title, exact=True).click()
+        try:
+            expect(page.get_by_role("heading", name="Selected workout", exact=True)).to_be_visible(timeout=5000)
+            return
+        except PlaywrightTimeoutError:
+            if attempt:
+                raise
 
 
 def run():
@@ -34,14 +46,21 @@ def run():
                 page.goto(BASE_URL)
                 page.get_by_role("button", name="Reset synthetic test data", exact=True).click()
                 expect(page.get_by_text("Test reset: 1", exact=True)).to_be_visible()
+                # A Streamlit rerun can preserve one queued calendar callback;
+                # clear any selected-workout panel before starting CRUD steps.
+                close = page.get_by_role("button", name="Close", exact=True)
+                if close.is_visible():
+                    close.click()
                 expect(page.get_by_role("radiogroup")).to_have_count(1)
                 expect(page.get_by_role("radio")).to_have_count(4)
                 expect(grid(page).locator(".fc-daygrid-day")).to_have_count(7)
                 expect(grid(page).locator('.fc-daygrid-day[data-date="2026-09-24"] .fc-event')).to_have_count(2)
                 # Add by date, switch activity without submitting, save null details.
                 click_day(page, "2026-09-23")
-                page.get_by_role("combobox", name="Workout type", exact=True).click()
-                page.get_by_role("option", name="Strength", exact=True).click()
+                workout_type = page.get_by_role("combobox", name="Workout type", exact=True)
+                workout_type.click()
+                workout_type.press("ArrowDown")
+                workout_type.press("Enter")
                 expect(page.get_by_role("spinbutton", name="Duration in minutes (optional)")).to_be_visible()
                 expect(page.get_by_role("spinbutton", name="Distance in km (optional)")).to_have_count(0)
                 expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
@@ -91,19 +110,20 @@ def run():
                 expect(page.get_by_text("Workout rescheduled. Original date kept in history; targets and spacing are not automatically rebalanced.", exact=True)).to_be_visible()
                 expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
                 expect(grid(page).locator('.fc-daygrid-day[data-date="2026-09-25"]').get_by_text("Easy run", exact=True)).to_be_visible()
-                grid(page).get_by_text("Easy run", exact=True).click()
-                expect(page.locator("p:visible").filter(has_text="Easy run").first).to_be_visible()
-                page.get_by_text("Workout assistant · Explain, ask or adjust", exact=True).click()
+                open_workout(page, "Easy run")
+                expect(page.get_by_role("heading", name="Selected workout", exact=True)).to_be_visible()
+                expect(page.get_by_role("heading", name="Easy run", exact=True)).to_be_visible()
+                expect(page.get_by_role("heading", name="Training assistant", exact=True)).to_be_visible()
                 page.get_by_role("button", name="Explain workout", exact=True).click()
                 expect(page.get_by_text("Synthetic assistant explanation for Easy run. Context: accepted.", exact=True)).to_be_visible()
-                expect(page.get_by_role("heading", name="Workout", exact=True)).to_be_visible()
-                page.get_by_text("Workout assistant · Explain, ask or adjust", exact=True).click()
-                page.get_by_role("button", name="Record or correct feedback", exact=True).click()
+                expect(page.get_by_role("heading", name="Prescription", exact=True)).to_be_visible()
+                page.get_by_role("button", name="Complete or update result", exact=True).click()
                 expect(page.get_by_role("button", name="Save feedback", exact=True)).to_be_visible()
                 page.keyboard.press("Escape")
                 expect(grid(page).locator(".fc-daygrid-day")).to_have_count(7)
                 page.screenshot(path=str(OUTPUT / f"{zone.replace('/', '_')}.png"), full_page=True)
-                page.get_by_text("Edit workout", exact=True).click()
+                page.get_by_text("More actions", exact=True).click()
+                expect(page.get_by_text("Edit workout manually", exact=True)).to_be_visible()
                 page.get_by_role("textbox", name="Workout name", exact=True).fill("Short run")
                 page.get_by_role("spinbutton", name="Planned duration (minutes)", exact=True).fill("20.5")
                 page.get_by_role("spinbutton", name="Total distance (km)", exact=True).fill("4")
@@ -111,25 +131,24 @@ def run():
                 expect(grid(page).get_by_text("Short run", exact=True)).to_be_visible()
                 page.reload()
                 grid(page).get_by_text("Short run", exact=True).click()
-                expect(page.locator("p:visible").filter(has_text="Total distance: 4 km")).to_be_visible()
+                expect(page.get_by_text("4 km", exact=True)).to_be_visible()
                 page.get_by_role("button", name="Delete workout", exact=True).click()
                 expect(grid(page).get_by_text("Short run", exact=True)).to_have_count(0)
                 page.get_by_text("Advanced weekly planning", exact=True).click()
                 expect(page.get_by_role("heading", name="Current plan · v4", exact=True)).to_be_visible()
                 grid(page).get_by_text(run_title, exact=True).click()
-                page.get_by_role("button", name="Close details", exact=True).click()
-                expect(page.get_by_role("heading", name="Workout details", exact=True)).to_be_visible()
-                expect(page.get_by_role("button", name="Close details", exact=True)).to_have_count(0)
+                expect(page.get_by_role("heading", name="Selected workout", exact=True)).to_be_visible()
+                page.get_by_role("button", name="Close", exact=True).click()
+                expect(page.get_by_role("heading", name="Selected workout", exact=True)).to_have_count(0)
                 # Delete a request; the next timezone starts from reset test data.
                 grid(page).get_by_text(completed_title, exact=True).click()
                 expect(page.get_by_role("heading", name="Completed workout", exact=True)).to_be_visible()
                 page.get_by_role("button", name="Undo completion", exact=True).click()
                 expect(page.get_by_role("heading", name="Edit workout", exact=True)).to_be_visible()
                 expect(grid(page).get_by_text(title, exact=True)).to_be_visible()
-                grid(page).get_by_text(title, exact=True).click()
-                expect(page.get_by_role("heading", name="Edit workout", exact=True)).to_be_visible()
                 page.get_by_role("button", name="Mark completed", exact=True).click()
                 expect(grid(page).get_by_text("Completed · " + title, exact=True)).to_be_visible()
+                page.get_by_role("button", name="Close", exact=True).click()
                 page.reload()
                 grid(page).get_by_text("Completed · " + title, exact=True).click()
                 expect(page.get_by_role("heading", name="Completed workout", exact=True)).to_be_visible()
@@ -143,8 +162,11 @@ def run():
                 expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
                 expect(page.locator('iframe[title="streamlit_calendar.calendar"]')).to_have_count(1)
                 click_day(page, "2026-10-04")
-                page.get_by_role("combobox", name="Workout type", exact=True).click()
-                page.get_by_role("option", name="Rest/Recovery", exact=True).click()
+                workout_type = page.get_by_role("combobox", name="Workout type", exact=True)
+                workout_type.click()
+                for _ in range(3):
+                    workout_type.press("ArrowDown")
+                workout_type.press("Enter")
                 expect(page.get_by_text("Counts as a Rest/Recovery day. Gentle walking or mobility is optional and does not count as another workout.", exact=True)).to_be_visible()
                 expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
                 expect(page.get_by_role("combobox", name="Intensity (optional)", exact=True)).to_have_count(0)

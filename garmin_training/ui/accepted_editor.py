@@ -7,8 +7,6 @@ import streamlit as st
 from garmin_training.manual_planning import change_accepted_workout
 from garmin_training.calendar_requests import STRENGTH_TEMPLATES
 from garmin_training.calendar_component import subtype_label
-from garmin_training.training_feedback import record_session_outcome
-from garmin_training.ui.feedback import render_move_workout
 from garmin_training.ui.state import open_editor, refresh
 
 
@@ -26,43 +24,41 @@ def _save_change(session_factory, item, *, delete=False, changes=None):
 
 def render_accepted_editor(version, item, outcome, session_factory):
     recorded = bool(outcome and outcome.status in {"completed", "modified"})
-    if not recorded and st.button("Mark completed", type='primary', key=f"complete_{item.id}", disabled=item.scheduled_date > date.today()):
-        try:
-            with session_factory.begin() as session:
-                record_session_outcome(session, item.id, status="completed", actual_date=item.scheduled_date,
-                                       notes=outcome.notes if outcome else None)
-        except Exception as error:
-            st.error(f"Could not record completion: {error}")
-        else:
-            refresh("Workout marked completed.")
+    # Keep the destructive action discoverable beside the selected workout.
+    # Detailed revision/edit controls stay secondary below.
     if st.button("Delete workout", key=f"remove_{item.id}", disabled=recorded):
         _save_change(session_factory, item, delete=True)
     if recorded:
-        st.caption("Delete is unavailable because this workout is marked Completed or Changed. Correct its feedback below.")
-        return
-    if item.calendar_request_id:
-        st.caption("Previous versions stay in history.")
-    render_move_workout(version, item, outcome, session_factory)
-    if item.scheduled_date < date.today():
-        st.caption("This date has passed. Reschedule it, record what happened, or delete it; its original prescription stays in history.")
-        return
-    with st.popover('Revise this session with AI'):
-        st.caption('Creates a draft change for this workout on its current date. Other workouts stay unchanged. Fixed input fields stay fixed; use the manual editor to change them.')
-        feedback = st.text_area('Session change', key=f'session_feedback_{item.id}', height=80)
-        if st.button('Revise this session', key=f'revise_session_{item.id}', disabled=item.is_fixed):
+        st.caption("Delete is unavailable because this workout is marked Completed or Changed. Correct its result instead.")
+    with st.expander("More actions"):
+        if recorded:
+            st.caption("Editing is unavailable because this workout is marked Completed or Changed. Correct its result instead.")
+            return
+        if item.calendar_request_id:
+            st.caption("Previous versions stay in history.")
+        if item.scheduled_date < date.today():
+            st.caption("This date has passed. Record what happened, edit its date, or delete it; its original prescription stays in history.")
+            return
+        st.markdown("**Ask the planner for a custom revision**")
+        st.caption("Use the assistant above for explanations and reviewed adjustments. This legacy revision remains available for changes outside that candidate set.")
+        with st.form(f"legacy_session_revision_{item.id}"):
+            feedback = st.text_area("Session change", key=f"session_feedback_{item.id}", height=80)
+            revise = st.form_submit_button("Revise this session", disabled=item.is_fixed)
+        if revise:
             from garmin_training.planning import revise_accepted_session
             from garmin_training.ui.plan_review import _proposal_created
             try:
-                with st.spinner('Revising selected session...'):
+                with st.spinner("Revising selected session..."):
                     result = revise_accepted_session(item.id, feedback)
             except Exception as error:
-                st.error(f'Could not revise session: {error}')
+                st.error(f"Could not revise session: {error}")
             else:
                 _proposal_created(result, session_factory)
         if item.is_fixed:
-            st.caption('This prescription was manually fixed. Use Edit workout to change it.')
-    with st.popover("Edit workout"):
-        st.caption("Saves immediately. Previous versions stay in history.")
+            st.caption("This prescription was manually fixed. Use the editor below to change it.")
+        st.divider()
+        st.markdown("**Edit workout manually**")
+        st.caption("Saves immediately. Use calendar drag and drop for ordinary rescheduling; the date remains editable here as an accessible fallback.")
         if item.calendar_request_id:
             st.caption("Your saved workout details update with this change.")
         prefix = f"accepted_edit_{item.id}"

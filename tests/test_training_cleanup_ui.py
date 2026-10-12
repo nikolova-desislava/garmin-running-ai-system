@@ -71,7 +71,7 @@ def test_missed_workout_drag_persists_without_inheriting_skipped_state(ui_engine
         assert session.scalars(select(SessionOutcome)).one().status == 'skipped'
     click_card(app, moved_id)
     assert not any('Saved: Skipped' in item.value for item in app.caption)
-    assert widget(app.button, 'Mark completed').disabled  # Friday is still in the future.
+    assert widget(app.button, 'Complete or update result').disabled  # Friday is still in the future.
 
 
 def test_drag_rejects_completed_stale_and_proposed_workouts(ui_engine, feedback_clock):

@@ -14,7 +14,7 @@ from garmin_training.ui.feedback import render_recovery_checkin_form
 from garmin_training.ui.plan_review import render_plan_toolbar, render_plan_review
 from garmin_training.ui.running_outlook import render_running_outlook
 from garmin_training.ui.plan_workflow import render_training_plan_summary
-from garmin_training.ui.state import initialize, navigate, refresh
+from garmin_training.ui.state import initialize, navigate, open_editor, refresh
 from garmin_training.weekly_targets import TARGET_LABELS, WeeklyTargets, save_weekly_targets
 from garmin_training.weekly_validation import LABELS, describe_conflict
 
@@ -84,6 +84,19 @@ def render_validation(result):
             st.caption("Auto ranges describe what can fit; they do not choose a training target.")
 
 
+def render_workout_dialog(view, session_factory):
+    # Keep the selected-workout workspace in the page flow so keyboard users,
+    # Streamlit AppTest and screen readers can reach every control without a
+    # second overlay interaction. The bordered panel still gives it a clear
+    # focus separate from the calendar.
+    with st.container(border=True):
+        st.subheader("Selected workout")
+        if st.button("Close", key="close_workout_dialog"):
+            open_editor()
+            st.rerun()
+        render_details(view, session_factory)
+
+
 def render_training():
     initialize()
     st.header("Training")
@@ -127,11 +140,9 @@ def render_training():
     visible = ["Requested", "Draft" if show_draft else "Accepted"]
     st.caption("Reviewing a proposal: switch to Current week to edit saved workouts." if show_draft else
                "Click a date to add a workout. Drag an unperformed workout to reschedule it within its plan. Manual changes save immediately; AI proposals need acceptance.")
-    grid, details = st.columns([3, 1.4])
-    with grid:
-        render_calendar(view, session_factory, visible)
-    with details:
-        render_details(view, session_factory)
+    render_calendar(view, session_factory, visible)
+    if st.session_state.training_editor:
+        render_workout_dialog(view, session_factory)
     with st.popover("Recovery check-in"):
         render_recovery_checkin_form(session_factory)
     if show_draft:

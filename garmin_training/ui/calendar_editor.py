@@ -17,6 +17,8 @@ from garmin_training.calendar_request_service import (
 from garmin_training.ui.feedback import render_session_outcome_form
 from garmin_training.ui.accepted_editor import render_accepted_editor
 from garmin_training.manual_planning import change_accepted_workout
+from garmin_training.db.models import PlannedSession
+from garmin_training.training_feedback import get_session_outcome
 from garmin_training.ui.state import navigate, open_editor, refresh
 from garmin_training.assistant_context import load_week_context
 from garmin_training.ui.assistant import render_assistant_panel
@@ -269,6 +271,28 @@ def render_request_editor(view, session_factory, editor):
             refresh("Workout deleted.")
 
 
+def _render_prescription(item):
+    st.markdown("### Prescription")
+    st.caption(f"{item.scheduled_date:%A, %d %b} · {item.session_type.replace('_', ' ').title()} · {item.intensity.replace('_', ' ').title()}")
+    metrics = []
+    if item.planned_duration_min is not None:
+        metrics.append(f"{item.planned_duration_min:g} min")
+    if item.workout and item.workout.get("distance_km") is not None:
+        metrics.append(f"{item.workout['distance_km']:g} km")
+    if metrics:
+        st.markdown(" · ".join(f"**{value}**" for value in metrics))
+    if item.run_format:
+        st.write(item.run_format)
+    if item.exercises:
+        st.dataframe(item.exercises, hide_index=True, width="stretch")
+    if item.purpose:
+        st.markdown("**Purpose**")
+        st.write(item.purpose)
+    if item.fallback:
+        with st.expander("Fallback option"):
+            st.write(item.fallback)
+
+
 def render_details(view, session_factory):
     editor = st.session_state.training_editor
     if not editor:
@@ -283,34 +307,48 @@ def render_details(view, session_factory):
         if item is None:
             st.warning("This plan has changed. Select a current card.")
         else:
-            st.subheader("Workout" if editor["kind"] == "accepted" else "Proposed workout")
-            st.write(item.name)
+            st.subheader(item.name)
+            if editor["kind"] == "draft":
+                st.caption("Proposed workout · not yet accepted")
             if item.calendar_request_id in view.recurring_names:
                 st.caption("Recurring class. Changes affect this occurrence only; deleting it skips it. Edit future classes in Training setup.")
-            st.caption(f"{item.scheduled_date} · {item.session_type} · {item.intensity}")
-            if item.planned_duration_min is not None:
-                st.write(f"Duration: {item.planned_duration_min:g} minutes")
-            if item.workout and item.workout.get("distance_km") is not None:
-                st.write(f"Total distance: {item.workout['distance_km']:g} km")
-            if item.run_format:
-                st.write(item.run_format)
-            if item.exercises:
-                st.dataframe(item.exercises, hide_index=True, width="stretch")
-            if item.purpose:
-                st.write(item.purpose)
-            if item.fallback:
-                st.caption(f"Fallback: {item.fallback}")
             if editor["kind"] == "accepted":
                 with session_factory() as session:
                     context, _ = load_week_context(session, view.week_start, as_of=date.today(),
                                                   accepted_plan_id=version.training_plan_id)
-                render_assistant_panel(session_factory, context, key="training_assistant",
-                                       selected_session_id=item.id, accepted_plan_id=version.training_plan_id)
-                render_accepted_editor(version, item, view.outcomes.get(item.id), session_factory)
-                with st.popover("Record or correct feedback"):
-                    render_session_outcome_form(version, session_factory, view.outcomes, item)
+                prescription, coach = st.columns([1.08, 1], gap="large")
+                with prescription:
+                    _render_prescription(item)
+                with coach:
+                    render_assistant_panel(
+                        session_factory, context, key="training_assistant",
+                        selected_session_id=item.id, accepted_plan_id=version.training_plan_id,
+                        visible=True,
+                    )
+                st.divider()
+                result, edit = st.columns([1, 1])
+                with result:
+                    # A moved session can retain a historical outcome while its
+                    # new date is still ahead of the fixed feedback clock; keep
+                    # the correction path available. Untouched future sessions
+                    # remain protected from premature completion.
+                    moved_replacement = False
+                    if item.supersedes_session_id and str(item.supersedes_session_id) in version.planner_metadata.get(
+                        "rescheduled_session_ids", []
+                    ):
+                        with session_factory() as session:
+                            previous = session.get(PlannedSession, item.supersedes_session_id)
+                            previous_outcome = get_session_outcome(session, previous) if previous else None
+                        moved_replacement = bool(previous_outcome and previous_outcome.status == "moved")
+                    outcome_disabled = item.scheduled_date > date.today() and not moved_replacement
+                    st.button(
+                        "Complete or update result", width="stretch",
+                        disabled=outcome_disabled, key=f"open_outcome_{item.id}",
+                    )
+                    if not outcome_disabled:
+                        render_session_outcome_form(version, session_factory, view.outcomes, item)
+                with edit:
+                    render_accepted_editor(version, item, view.outcomes.get(item.id), session_factory)
             else:
+                _render_prescription(item)
                 st.caption("Accept, discard or request changes using the controls above the calendar.")
-    if st.button("Close details"):
-        open_editor()
-        refresh()

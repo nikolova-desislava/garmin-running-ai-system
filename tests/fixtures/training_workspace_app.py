@@ -86,18 +86,25 @@ from garmin_training import planning_profile
 from garmin_training.ui import accepted_editor, calendar_editor, feedback, training, plan_review, training_profile
 from garmin_training import planning_assistant
 from garmin_training.ui import assistant
-from garmin_training.assistant_contracts import AssistantDecision, AssistantAnswer, CandidateSelection
+from garmin_training.assistant_contracts import AssistantDecision, AssistantAnswer, AssistantSection, CandidateSelection
 
 
 class BrowserAssistantModel:
     model_name = "synthetic-browser-assistant"
     usage = {}
 
-    def decide(self, question, context, selected, history):
+    def decide(self, question, context, selected, history, memory):
         return AssistantDecision(action="explain_workout" if selected else "inspect_week")
 
     def answer(self, question, context, selected, evidence, history, **kwargs):
-        return AssistantAnswer(answer=f"Synthetic assistant explanation for {selected['name'] if selected else 'this week'}. Context: {context.context_kind}.")
+        action = kwargs["action"]
+        response_type = "workout_explanation" if selected else "plan_audit"
+        section_kind = "reasoning" if selected else "plan_facts"
+        return AssistantAnswer(
+            answer=f"Synthetic assistant explanation for {selected['name'] if selected else 'this week'}. Context: {context.context_kind}.",
+            response_type=response_type,
+            sections=(AssistantSection(kind=section_kind, heading="Synthetic details", content="Synthetic browser evidence."),),
+        )
 
     def select(self, *args, **kwargs):
         return CandidateSelection(action="no_change", rationale="Synthetic browser test only.")

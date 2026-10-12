@@ -243,7 +243,7 @@ def test_draft_preview_uses_whole_proposal_lifecycle(ui_engine, action, expected
         draft_id, workout_id = draft.id, draft.sessions[0].id
     app = start_app(select_accepted=False)
     click_card(app, workout_id)
-    assert any(item.value == "Proposed workout" for item in app.subheader)
+    assert any("Proposed workout" in item.value for item in app.caption)
     assert not any(item.label == 'Outcome' for item in app.segmented_control)
     widget(app.button, action).click().run()
     assert not app.exception

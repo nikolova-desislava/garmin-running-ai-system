@@ -18,13 +18,15 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 
-CORPUS_VERSION = "training-evidence-rag-v1"
+CORPUS_VERSION = "training-evidence-rag-v2"
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE_DIR = ROOT / "knowledge" / "evidence_sources"
 CORPUS_PATHS = (
     EVIDENCE_DIR / "sources.md",
     EVIDENCE_DIR / "source_registry_v1.md",
     *(sorted((EVIDENCE_DIR / "extracted").glob("*.md"))),
+    ROOT / "docs" / "training_policy_evidence.md",
+    ROOT / "docs" / "workout_composition_evidence.md",
 )
 URL_RE = re.compile(r"https?://[^)\s>]+")
 HEADING_RE = re.compile(r"^(#{1,4})\s+(.+?)\s*$")
@@ -42,13 +44,13 @@ class EvidenceContract(BaseModel):
 
 class EvidencePassage(EvidenceContract):
     passage_id: Annotated[str, Field(min_length=12)]
-    corpus_version: Literal["training-evidence-rag-v1"] = CORPUS_VERSION
+    corpus_version: Literal["training-evidence-rag-v2"] = CORPUS_VERSION
     source_path: str
     title: str
     section: str
     text: str
     urls: tuple[str, ...] = ()
-    source_kind: Literal["source_index", "source_registry", "evidence_note"]
+    source_kind: Literal["source_index", "source_registry", "evidence_note", "policy_review"]
     access_level: Literal["unknown", "abstract", "full_text", "official", "authored_summary"] = "unknown"
     limitations: tuple[str, ...] = ()
     content_hash: str
@@ -86,6 +88,8 @@ def _kind(path: Path) -> str:
         return "source_index"
     if path.name == "source_registry_v1.md":
         return "source_registry"
+    if path.parent.name == "docs":
+        return "policy_review"
     return "evidence_note"
 
 
@@ -187,7 +191,12 @@ def retrieve_evidence(
         raise ValueError("Evidence query cannot be empty")
     if not 1 <= limit <= 20:
         raise ValueError("Evidence result limit must be between 1 and 20")
-    corpus = passages or load_evidence_corpus()
+    # Policy-review documents are available for exact saved-lineage lookup,
+    # but their broad audit prose would duplicate reviewed evidence notes and
+    # reduce precision in ordinary question retrieval.
+    corpus = passages or tuple(
+        item for item in load_evidence_corpus() if item.source_kind != "policy_review"
+    )
     if OUT_OF_SCOPE_RE.search(query):
         return RetrievalResult(
             query=query, method=method, corpus_hash=corpus_hash(corpus), hits=(), unsupported=True,
@@ -230,7 +239,35 @@ def passage_map() -> dict[str, EvidencePassage]:
     return {item.passage_id: item for item in load_evidence_corpus()}
 
 
+def _slug(value: str) -> str:
+    value = value.lower().replace("—", "-")
+    value = re.sub(r"[^a-z0-9]+", "-", value).strip("-")
+    return value
+
+
+def passages_for_source_refs(
+    refs: tuple[str, ...] | list[str],
+    *,
+    passages: tuple[EvidencePassage, ...] | None = None,
+) -> tuple[EvidencePassage, ...]:
+    """Resolve explicit ``path#heading`` policy lineage without fuzzy matching."""
+    corpus = passages or load_evidence_corpus()
+    resolved = []
+    for ref in refs:
+        path, separator, anchor = ref.partition("#")
+        if not separator:
+            continue
+        candidates = [item for item in corpus if item.source_path == path]
+        normalized_anchor = _slug(anchor)
+        matched = next((item for item in candidates
+                        if _slug(item.section.split(" / ")[-1]) == normalized_anchor), None)
+        if matched is not None and matched.passage_id not in {item.passage_id for item in resolved}:
+            resolved.append(matched)
+    return tuple(resolved)
+
+
 __all__ = [
     "CORPUS_VERSION", "EvidenceHit", "EvidencePassage", "RetrievalResult",
-    "corpus_hash", "load_evidence_corpus", "passage_map", "retrieve_evidence",
+    "corpus_hash", "load_evidence_corpus", "passage_map", "passages_for_source_refs",
+    "retrieve_evidence",
 ]

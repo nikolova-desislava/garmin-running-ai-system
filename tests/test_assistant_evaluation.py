@@ -9,7 +9,7 @@ def test_assistant_evaluation_has_development_and_held_out_coverage():
     assert {item.split for item in scenarios} == {"development", "held_out"}
     assert {item.expected_supported for item in scenarios} == {True, False}
     review = load_assistant_review_cases()
-    assert len(review) == 14
+    assert len(review) == 15
     assert {item.category for item in review} == {
         "explanation", "conversation", "adjustment", "weekly", "safety",
     }

@@ -16,7 +16,12 @@ from garmin_training.planning_assistant import (
 
 def _render_message(message, sources):
     with st.chat_message(message["role"]):
+        if message.get("headline"):
+            st.markdown(f"**{message['headline']}**")
         st.markdown(message["content"])
+        for section in message.get("sections", ()):
+            st.markdown(f"**{section['heading']}**")
+            st.markdown(section["content"])
         for limitation in message.get("limitations", ()):
             st.caption(limitation)
         if message.get("follow_up"):
@@ -61,9 +66,15 @@ def _render_proposal(factory, proposal):
         st.rerun()
 
 
-def render_assistant_panel(factory, context, *, key, selected_session_id=None, accepted_plan_id=None):
+def render_assistant_panel(
+    factory, context, *, key, selected_session_id=None, accepted_plan_id=None, visible=False,
+):
     """Reading/opening the panel makes no model call and writes no conversation."""
-    with st.expander("Workout assistant · Explain, ask or adjust"):
+    surface = st.container(border=True) if visible else st.expander("Workout assistant · Explain, ask or adjust")
+    with surface:
+        if visible:
+            st.markdown("### Training assistant")
+            st.caption("Explain this prescription, check its evidence, or ask how to adapt it.")
         if selected_session_id is None:
             options = {"": None, **{str(w.session_id): w for w in context.workouts}}
             identity = st.selectbox(
@@ -87,6 +98,21 @@ def render_assistant_panel(factory, context, *, key, selected_session_id=None, a
                         st.caption("These reasons describe the original prescription; the workout has changed or cannot be compared.")
                     for reason in selected.rationale.reasons:
                         st.write(reason)
+                if selected.planning_claims:
+                    labels = {
+                        "evidence_supported_principle": "Evidence-supported principle",
+                        "evidence_informed_application": "Evidence-informed application",
+                        "application_heuristic": "Application heuristic",
+                        "user_preference": "User preference",
+                        "deterministic_calculation": "Deterministic calculation",
+                        "constraint": "Constraint",
+                        "unknown": "Unknown",
+                    }
+                    st.markdown("**Evidence qualification**")
+                    for claim in selected.planning_claims:
+                        st.write(f"- **{labels[claim.basis]}:** {claim.statement}")
+                        for limitation in claim.limitations:
+                            st.caption(limitation)
                 for exercise in selected.exercises:
                     if exercise.muscle_tags or exercise.movement_patterns:
                         st.caption(f"{exercise.name}: {', '.join((*exercise.movement_patterns, *exercise.muscle_tags))}")
@@ -115,11 +141,18 @@ def render_assistant_panel(factory, context, *, key, selected_session_id=None, a
             for proposal in proposals:
                 _render_proposal(factory, proposal)
         question = None
-        explain, evidence = st.columns(2)
+        explain, evidence, adapt = st.columns(3)
         if explain.button("Explain workout" if selected else "Explain progression", key=f"{key}_explain"):
             question = "Explain the purpose and combination of these exercises, or this run's structure, using the saved planning decisions." if selected else "Explain this week's role in the four-week progression, including the volume and pace calculations."
         if evidence.button("Show evidence", key=f"{key}_evidence"):
             question = "What scientific evidence supports this workout or week for my goals, and what is an app planning choice?"
+        third_label = "Adapt today" if selected else "Check plan"
+        if adapt.button(third_label, key=f"{key}_adapt"):
+            question = (
+                "How should I adapt this workout based on how I feel today? Ask only for information that would materially change the recommendation."
+                if selected else
+                "Audit whether this week fits the saved goals and surrounding workouts. Separate passed checks, concerns, unknowns, evidence, and application choices."
+            )
         typed = st.chat_input("Ask about this workout or week", key=f"{key}_chat_{binding[:12]}")
         question = typed or question
         if not question:

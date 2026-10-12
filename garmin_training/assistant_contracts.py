@@ -12,7 +12,21 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 Text = Annotated[str, Field(strict=True, min_length=1)]
 AssistantAction = Literal[
     "explain_workout", "answer_evidence", "inspect_week", "propose_substitution",
-    "propose_session_adjustment", "propose_week_schedule", "clarify",
+    "propose_session_adjustment", "propose_week_schedule", "symptom_guidance", "boundary", "clarify",
+]
+AssistantIntent = Literal[
+    "explain_workout", "answer_evidence", "inspect_week", "propose_substitution",
+    "propose_session_adjustment", "propose_week_schedule", "symptom_guidance",
+]
+PlanningBasis = Literal[
+    "evidence_supported_principle", "evidence_informed_application", "application_heuristic",
+    "user_preference", "deterministic_calculation", "constraint", "unknown",
+]
+ConversationFactKey = Literal[
+    "request_goal", "target_workout", "can_walk_normally", "swelling", "sudden_injury",
+    "pain_at_rest", "pain_during_daily_activity", "symptom_location", "triggering_movement",
+    "severity_description", "equipment_issue", "time_available", "fatigue_description",
+    "symptom_disposition",
 ]
 
 
@@ -50,6 +64,15 @@ class WorkoutRationale(AssistantContract):
     limitations: tuple[str, ...] = ()
 
 
+class PlanningClaim(AssistantContract):
+    claim_id: Text
+    statement: Text
+    basis: PlanningBasis
+    evidence_refs: tuple[str, ...] = ()
+    limitations: tuple[str, ...] = ()
+    scope: Literal["workout", "week", "progression"] = "workout"
+
+
 class WorkoutView(AssistantContract):
     session_id: UUID
     version_id: UUID
@@ -69,6 +92,7 @@ class WorkoutView(AssistantContract):
     outcome: dict | None = None
     source_refs: tuple[str, ...]
     rationale: WorkoutRationale = WorkoutRationale()
+    planning_claims: tuple[PlanningClaim, ...] = ()
 
 
 class WeekView(AssistantContract):
@@ -88,6 +112,22 @@ class WeekView(AssistantContract):
     actual_history: tuple[dict, ...] = ()
     profile_context: dict = Field(default_factory=dict)
     audit_findings: tuple[str, ...] = ()
+    planning_claims: tuple[PlanningClaim, ...] = ()
+
+
+class ConversationFact(AssistantContract):
+    key: ConversationFactKey
+    value: str | bool | float
+
+
+class ConversationMemory(AssistantContract):
+    intent: AssistantAction | None = None
+    facts: tuple[ConversationFact, ...] = ()
+    asked_slots: tuple[ConversationFactKey, ...] = ()
+    clarification_rounds: int = Field(default=0, ge=0, le=20)
+
+    def fact_map(self) -> dict[str, str | bool | float]:
+        return {item.key: item.value for item in self.facts}
 
 
 class AssistantDecision(AssistantContract):
@@ -97,11 +137,20 @@ class AssistantDecision(AssistantContract):
     requested_equipment: tuple[str, ...] = ()
     adjustment_reason: Literal["equipment", "preference", "limited_time", "ordinary_fatigue"] | None = None
     clarification: str | None = None
+    clarification_for: AssistantIntent | None = None
+    fact_updates: tuple[ConversationFact, ...] = ()
+    clarification_slots: tuple[ConversationFactKey, ...] = ()
 
     @model_validator(mode="after")
     def validate_decision(self):
         if self.action == "clarify" and not self.clarification:
             raise ValueError("A clarification action requires a question")
+        if self.action == "boundary" and not self.clarification:
+            raise ValueError("A boundary response requires an explanation")
+        if self.action == "clarify" and not self.clarification_slots:
+            raise ValueError("A clarification action requires unresolved fact slots")
+        if self.action == "clarify" and not self.clarification_for:
+            raise ValueError("A clarification action requires the intended action")
         if self.action == "propose_substitution" and not self.target_exercise:
             raise ValueError("Exercise substitution requires a target exercise")
         if self.action == "propose_session_adjustment" and not self.adjustment_reason:
@@ -114,8 +163,20 @@ class Citation(AssistantContract):
     claim: Text
 
 
+class AssistantSection(AssistantContract):
+    kind: Literal["recommendation", "plan_facts", "reasoning", "evidence", "limitations", "steps"]
+    heading: Text
+    content: Text
+
+
 class AssistantAnswer(AssistantContract):
     answer: Text
+    response_type: Literal[
+        "workout_explanation", "progression_explanation", "evidence_answer", "plan_audit",
+        "workout_adjustment", "execution_guidance", "clarification", "general",
+    ] = "general"
+    headline: str | None = None
+    sections: tuple[AssistantSection, ...] = ()
     citations: tuple[Citation, ...] = ()
     limitations: tuple[str, ...] = ()
     follow_up: str | None = None
@@ -160,7 +221,8 @@ class AssistantTurnResult(AssistantContract):
 
 
 __all__ = [
-    "AdjustmentCandidate", "AssistantAction", "AssistantAnswer", "AssistantDecision",
-    "AssistantTurnResult", "CandidateSelection", "Citation", "ExerciseView",
-    "WeekView", "WorkoutView",
+    "AdjustmentCandidate", "AssistantAction", "AssistantAnswer", "AssistantDecision", "AssistantIntent",
+    "AssistantSection", "AssistantTurnResult", "CandidateSelection", "Citation",
+    "ConversationFact", "ConversationFactKey", "ConversationMemory", "ExerciseView",
+    "PlanningBasis", "PlanningClaim", "WeekView", "WorkoutView",
 ]
