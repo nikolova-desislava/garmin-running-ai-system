@@ -229,6 +229,21 @@ class RunWorkoutStructure(RunningTrajectoryContract):
             raise ValueError("Workout variation reasons must be unique")
         return self
 
+    def prescribed_running_distance_km(self) -> float | None:
+        """Known running distance, excluding explicitly timed walking recovery.
+
+        The general dose summary describes both running and recovery; mixed units
+        there do not necessarily mean any running distance is missing.
+        """
+        for segment in self.segments:
+            if segment.mode != "walk" and segment.distance_metres is None:
+                return None
+            recovery = segment.recovery_between
+            if (recovery is not None and segment.repetitions > 1
+                    and recovery.mode != "walk" and recovery.distance_metres is None):
+                return None
+        return self.dose_summary().explicit_distance_km
+
     def dose_summary(self) -> RunDoseSummary:
         distance = 0.0
         duration = 0.0
@@ -375,8 +390,8 @@ class RunningProgressionTrajectory(RunningTrajectoryContract):
         if self.progression_anchor_date is not None:
             if self.progression_anchor_date.weekday() != 0:
                 raise ValueError("The progression anchor must be a Monday")
-            if self.progression_anchor_date > self.start_date:
-                raise ValueError("The progression anchor cannot follow the outlook start")
+            if self.progression_anchor_date > self.start_date + timedelta(days=7):
+                raise ValueError("The progression anchor cannot follow the first full outlook week")
         intention_ids: set[UUID] = set()
         decision_ids: set[UUID] = set()
         for index, week in enumerate(self.weeks, start=1):

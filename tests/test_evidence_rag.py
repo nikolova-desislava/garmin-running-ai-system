@@ -11,6 +11,7 @@ def test_evidence_corpus_is_versioned_stable_and_excludes_personal_data():
     assert all(item.source_path.startswith(("knowledge/evidence_sources/", "docs/")) for item in passages)
     assert all(item.source_path in {
         "docs/training_policy_evidence.md", "docs/workout_composition_evidence.md",
+        "docs/running_policy_research_2026_10.md",
     } for item in passages if item.source_path.startswith("docs/"))
     assert all("data/" not in item.source_path for item in passages)
     assert len(corpus_hash(passages)) == 64

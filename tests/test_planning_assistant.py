@@ -280,7 +280,13 @@ def test_preview_explains_saved_decisions_but_cannot_propose_calendar_changes(as
         assert session.scalar(select(AssistantProposal)) is None
 
 
-def test_accepted_trace_uses_explicit_link_and_detects_changed_prescription(assistant_factory):
+def test_accepted_trace_uses_explicit_link_and_detects_changed_prescription(assistant_factory, monkeypatch):
+    class FixedDate(date):
+        @classmethod
+        def today(cls):
+            return date(2026, 10, 10)
+
+    monkeypatch.setattr("garmin_training.planning_inputs.date", FixedDate)
     from garmin_training.plan_workflow import build_plan_preview, PlanConfiguration, accept_plan_preview
     with assistant_factory.begin() as session:
         preview = build_plan_preview(session, PlanConfiguration(start_date=date(2026, 10, 19)), cutoff=date(2026, 10, 10))
@@ -404,7 +410,13 @@ def test_context_change_clears_model_history_and_stale_ui_fails_before_model(ass
     assert histories == [()]
 
 
-def test_guided_plan_adjustment_accepts_without_reusing_stale_generation_snapshot(assistant_factory):
+def test_guided_plan_adjustment_accepts_without_reusing_stale_generation_snapshot(assistant_factory, monkeypatch):
+    class FixedDate(date):
+        @classmethod
+        def today(cls):
+            return date(2026, 10, 10)
+
+    monkeypatch.setattr("garmin_training.planning_inputs.date", FixedDate)
     from garmin_training.plan_workflow import build_plan_preview, PlanConfiguration, accept_plan_preview
     with assistant_factory.begin() as session:
         preview = build_plan_preview(session, PlanConfiguration(start_date=date(2026, 10, 19)), cutoff=date(2026, 10, 10))

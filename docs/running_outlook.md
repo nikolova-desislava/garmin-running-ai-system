@@ -1,6 +1,10 @@
 # Four-week running outlook
 
-Initial implementation: 2026-10-04; approved running-policy refinement: 2026-10-05.
+Initial implementation: 2026-10-04; latest approved allocation revision: 2026-10-12.
+See [approved policy](running_policy_revision_proposal.md) and
+[research with transfer limits](running_policy_research_2026_10.md). The UI and
+workflow descriptions below describe the original outlook integration; the guided
+Plan workflow also uses the same builder.
 
 The Training page now contains a **Four-week running outlook** above the weekly
 calendar. Select the Monday that should become Week 1 and choose **Create outlook
@@ -23,14 +27,17 @@ cutoff and stores the full source-qualified state with the outlook revision.
 
 - Numeric run-day targets remain exact. Auto falls back to the saved recent run
   frequency. Creation stops if neither value is known.
-- The saved self-reported four-week average is the initial weekly distance basis.
-  The trajectory then uses persistent establish, build, recovery and return stages.
-  The first stable build adds 10% to the prior planned peak and later stable builds
-  may add up to 12%; a scheduled recovery removes 20%, while adverse recovery
-  context can remove up to 30%, and every weekly target is rounded to 0.5 km.
-  Without explicit actual distance, the plan is capped at 20% above the saved
-  baseline until that baseline is updated. These are transparent coaching
-  heuristics, not inferred physiological adaptation.
+- The saved recent self-reported mileage is the full first-week distance basis,
+  subject to feasible session sizes. Missing optional inputs and demanding future
+  commitments do not apply a blanket 70% multiplier.
+- A confirmed baseline supports one cycle: establish, approximately +10%, +12%,
+  then recovery at 20% below the peak. Half-kilometre rounding can allow up to 15%
+  growth. Subsequent cycles hold the peak until the dated baseline is updated in
+  Profile; prescriptions and completion ticks do not prove actual mileage.
+- A partial opening week is a bridge; the first full week establishes the baseline.
+  Completed roles are retained. Explicit actual distances reconcile once; otherwise
+  remaining prescriptions retain their own known distances and full-week actual
+  mileage remains unknown. There is no catch-up requirement.
 - A current dated benchmark may provide versioned pace ranges. Pace always remains
   paired with RPE and gives way to conditions or unusual fatigue. Stale or absent
   benchmarks produce no pace target.
@@ -39,9 +46,10 @@ cutoff and stores the full source-qualified state with the outlook revision.
   creating a second weekly workout.
 - Completion without an explicitly recorded quantity proves only activity and date.
   It never supplies distance, pace, sets, working load or HYROX running distance.
-- Recovery declarations, active limitations and demanding commitments make planned
-  structures more conservative. They are contextual scheduling facts, not a computed
-  physiological readiness score.
+- Recent poor-recovery declarations hold volume and suppress quality within their
+  dated window. Demanding commitments reduce quality exposure without proving
+  poor recovery or automatically cutting easy mileage. Active limitations remain
+  explicit constraints; none of these is a measured readiness score.
 
 Quality sessions alternate between tempo below the benchmark-estimated threshold
 region and controlled intervals above it. Each family has its own progression:
@@ -62,20 +70,20 @@ extension between warm-up and work; the repetition count absorbs the required qu
 dose while keeping the warm-up short. Tempo pace ranges are also tightened toward the
 faster end of the supported benchmark band, while remaining slower than interval pace.
 
-Long runs rotate purposefully between comfortable, progressive-finish and controlled-
-middle hotspot variants when the week can absorb the moderate exposure. The faster
-section remains inside the long-run total and is tracked as segment-level intensity;
-it is not added again as a separate quality session.
+Long runs are predominantly comfortable. At most one controlled progressive or
+hotspot variant appears in a cycle, only within recent longest-run experience,
+without demanding competing commitments, and with reduced separate quality.
 
-For a normal three-run week, the generated quality session is kept between 25% and
-35% of total running distance, the long run between 35% and 45%, and the easy run
-receives the remaining distance. These are dose-shape bounds for the generated
-week; an explicitly fixed calendar quantity remains authoritative and can require
-review. Quality pace ranges are session-specific: tempo ranges become slightly
-faster as the tempo family progresses, while interval pace is deliberately faster
-than the previous conservative band and still reflects repetition length and
-progression. They remain close to the frozen benchmark bands and never
-pretend that time alone improved capability.
+Run frequency determines soft allocation preferences: one manageable easy run;
+two shorter easy/controlled quality plus longer easy; three easy/quality/long
+around 30/30/40; four with two easy runs, quality around 22.5% and long around
+32.5%; additional days add easy running. Quality work and complete quality-session
+distance are different quantities. Fixed values, practical structures and the
+recent single-session review boundary take priority over share targets. Unknown
+mileage uses time; explicit zero is a separate short easy starting context.
+
+Quality pace formulas remain benchmark-derived and session-specific. The saved
+benchmark is not automatically improved as the calendar advances.
 
 The pace column is primary in the outlook. RPE remains a secondary conditions check.
 “Threshold” is explicitly an estimate derived from the saved benchmark; it is not a
@@ -110,3 +118,29 @@ Verification on 2026-10-05: the focused running-outlook and trajectory regressio
 passed, and the full Python suite passed 819 tests. The disposable PostgreSQL check
 was attempted but could not connect because the local PostgreSQL service was
 unavailable. No application records or paid model calls were used.
+
+## Verification of the 2026-10-12 allocation revision (completed 2026-10-13)
+
+Synthetic checks cover frequency 0–7, baseline/actual unknowns, fixed quantities,
+individual-session limits, bridge weeks, bounded progression, recovery, hybrid
+conditioning, exact evidence references and acceptance.
+
+- Final running-policy, outlook, trajectory, hybrid and evidence checks: **92 passed**; no model calls.
+- Disposable PostgreSQL: **413 passed** in the broader workflow/migration run,
+  then **64 passed** in the final policy-only run (overlapping coverage). Both
+  databases were removed; application records were not changed.
+- Offline retrieval evaluation: hybrid retrieval passed support classification and
+  annotated relevance@5 on all **30 cases**. Lexical and character baselines retain
+  some misses. This evaluates retrieval, not generated answer quality; the 15 human
+  review cases remain unscored. Local output: `/tmp/runsage-running-policy-evaluation-20261012`.
+- Full Python run: **969 passed**, with three new fixture failures in the copy
+  collected before their correction. All three corrected cases passed in the final
+  92-case run, which also covers the added constrained-peak recovery regression.
+  No failures remain outstanding; the full suite was not repeated after these
+  focused corrections.
+
+Two older assistant-acceptance fixtures now freeze their synthetic clock instead
+of depending on the machine date. Three new commitment tests were corrected to
+request a nonzero strength target, preserving the production contradiction check.
+No migration, paid call, live-data write, commit or push was performed. These
+checks establish implementation behaviour, not physiological effectiveness.

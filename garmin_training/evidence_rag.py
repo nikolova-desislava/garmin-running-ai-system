@@ -18,7 +18,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 
-CORPUS_VERSION = "training-evidence-rag-v2"
+CORPUS_VERSION = "training-evidence-rag-v3"
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE_DIR = ROOT / "knowledge" / "evidence_sources"
 CORPUS_PATHS = (
@@ -27,6 +27,7 @@ CORPUS_PATHS = (
     *(sorted((EVIDENCE_DIR / "extracted").glob("*.md"))),
     ROOT / "docs" / "training_policy_evidence.md",
     ROOT / "docs" / "workout_composition_evidence.md",
+    ROOT / "docs" / "running_policy_research_2026_10.md",
 )
 URL_RE = re.compile(r"https?://[^)\s>]+")
 HEADING_RE = re.compile(r"^(#{1,4})\s+(.+?)\s*$")
@@ -44,7 +45,7 @@ class EvidenceContract(BaseModel):
 
 class EvidencePassage(EvidenceContract):
     passage_id: Annotated[str, Field(min_length=12)]
-    corpus_version: Literal["training-evidence-rag-v2"] = CORPUS_VERSION
+    corpus_version: Literal["training-evidence-rag-v3"] = CORPUS_VERSION
     source_path: str
     title: str
     section: str

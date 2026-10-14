@@ -121,7 +121,7 @@ def test_create_persist_and_link_actionable_outlook_to_weekly_draft(outlook_engi
     ]
     assert [round(sum(item.structure.dose_summary().explicit_distance_km
                       for item in week.sessions), 1)
-            for week in trajectory.weeks] == [24.0, 26.5, 28.5, 23.0]
+            for week in trajectory.weeks] == [24.0, 26.5, 29.5, 23.5]
     assert [week.quality_emphasis for week in trajectory.weeks] == [
         "tempo", "intervals", "tempo", "reduced",
     ]
@@ -130,19 +130,19 @@ def test_create_persist_and_link_actionable_outlook_to_weekly_draft(outlook_engi
         for week in trajectory.weeks
     ]
     assert [item.structure.template_id if item else None for item in quality] == [
-        "tempo_3x1km", "intervals_12x400m", "tempo_2x2km", "cruise_intervals",
+        "tempo_3x1500m", "intervals_11x400m", "tempo_2x3000m", "cruise_intervals",
     ]
     assert [week.long_run_variant for week in trajectory.weeks] == [
-        "comfortable", "progressive", "hotspot", "comfortable",
+        "comfortable", "comfortable", "comfortable", "comfortable",
     ]
     assert [
         (segment.repetitions, segment.distance_metres)
         for segment in quality[1].structure.segments if segment.kind == "work"
-    ] == [(12, 400.0)]
+    ] == [(11, 400.0)]
     assert [segment.kind for segment in quality[1].structure.segments] == [
         "warm_up", "work", "cool_down",
     ]
-    assert quality[1].structure.segments[0].distance_metres == 1_200
+    assert quality[1].structure.segments[0].distance_metres == 1_100
     interval_pace = next(
         segment.intensity.pace for segment in quality[1].structure.segments
         if segment.kind == "work"
@@ -160,8 +160,8 @@ def test_create_persist_and_link_actionable_outlook_to_weekly_draft(outlook_engi
             item.structure.dose_summary().explicit_distance_km
             for item in week.sessions if item.structure.primary_role == "long"
         )
-        assert 0.25 <= quality_total / total <= 0.35
-        assert 0.35 <= long_total / total <= 0.45
+        assert 0.20 <= quality_total / total <= 0.35  # soft shares yield to template fit
+        assert 0.35 <= long_total / total <= 0.46  # fixed easy quantity takes priority
         assert 0.25 <= (total - quality_total - long_total) / total <= 0.40
     for week in trajectory.weeks:
         for intention in week.sessions:
@@ -298,7 +298,8 @@ def test_idempotent_refresh_and_rolling_revision_preserve_overlapping_workouts(o
         "build", "build", "recovery", "return",
     ]
     assert any(
-        item.structure.template_id == "intervals_6x800m"
+        item.structure.template_id.startswith("intervals_")
+        and any(segment.distance_metres == 800 for segment in item.structure.segments if segment.kind == "work")
         for item in rolled.running_trajectory.weeks[-1].sessions
     )
     before = {item.scheduled_date: (item.intention_id, item.structure)
@@ -381,12 +382,12 @@ def test_recent_weak_run_feedback_suppresses_build_and_quality(outlook_engine):
     })
     trajectory = build_running_trajectory(value.model_copy(update={"state": state}))
 
-    assert [week.progression_stage for week in trajectory.weeks] == ["recovery"] * 4
-    assert [week.quality_emphasis for week in trajectory.weeks] == ["reduced"] * 4
-    assert all(
-        item.structure.primary_role != "quality"
-        for week in trajectory.weeks for item in week.sessions
-    )
+    assert [week.progression_stage for week in trajectory.weeks] == [
+        "recovery", "build", "build", "recovery",
+    ]
+    assert trajectory.weeks[0].quality_emphasis == "reduced"
+    assert all(item.structure.primary_role != "quality" for item in trajectory.weeks[0].sessions)
+    assert any(item.structure.primary_role == "quality" for item in trajectory.weeks[1].sessions)
 
 
 def test_scheduled_recovery_reduces_volume_by_twenty_percent_and_keeps_reduced_quality(
@@ -401,13 +402,13 @@ def test_scheduled_recovery_reduces_volume_by_twenty_percent_and_keeps_reduced_q
     week = outlook.running_trajectory.weeks[3]
     total = sum(item.structure.dose_summary().explicit_distance_km for item in week.sessions)
     quality = [item for item in week.sessions if item.structure.primary_role == "quality"]
-    assert total == 23.0
+    assert total == 23.5
     assert len(quality) == 1
     assert week.quality_emphasis == "reduced"
     assert quality[0].structure.dose_summary().explicit_distance_km == 4.5
 
 
-def test_plan_only_progression_stays_within_the_unconfirmed_baseline_cap(outlook_engine):
+def test_recent_baseline_supports_one_new_cycle_without_indefinite_compounding(outlook_engine):
     with Session(outlook_engine) as session:
         seed_profile_and_targets(session)
         session.commit()
@@ -423,7 +424,7 @@ def test_plan_only_progression_stays_within_the_unconfirmed_baseline_cap(outlook
         for week in trajectory.weeks
     ]
 
-    assert max(weekly_totals) <= 28.5  # floor(24 km baseline × 120%) to a 0.5 km step
+    assert weekly_totals == [26.5, 29.5, 23.5, 29.5]  # one cycle from the dated baseline
     assert any(
         item.structure.template_id == "interval_ladder_200_400_800_400_200"
         for week in trajectory.weeks for item in week.sessions
@@ -461,8 +462,9 @@ def test_completed_run_without_actual_distance_does_not_become_zero_remaining_vo
 
     week = outlook.running_trajectory.weeks[0]
     assert week.completed_run_days == 1 and len(week.sessions) == 2
-    assert all(item.structure.dose_summary().distance_coverage == "none"
+    assert all(item.structure.prescribed_running_distance_km() is not None
                for item in week.sessions)
+    assert sum(item.structure.prescribed_running_distance_km() for item in week.sessions) < 24
     assert any("without explicit actual distance" in item
                for item in outlook.running_trajectory.unknowns)
 

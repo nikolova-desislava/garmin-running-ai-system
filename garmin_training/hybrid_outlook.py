@@ -311,6 +311,16 @@ def _adverse_recovery(state: AthleteStateSnapshot) -> bool:
     return False
 
 
+def plans_conditioning(state: AthleteStateSnapshot, week_input: WeekValidationInput, week_index: int,
+                       *, progression_anchor: date | None = None) -> bool:
+    """Shared planning signal, not a recovery observation or actual exposure."""
+    target = week_input.targets.strength_days
+    offset = ((week_input.targets.week_start - progression_anchor).days // 7
+              if progression_anchor is not None else week_index - 1)
+    return (_hyrox_goal(state) and (target if target is not None else 2) >= 2
+            and offset >= 0 and offset % 4 == 2 and not _adverse_recovery(state))
+
+
 def _candidate_dates(
     week_input: WeekValidationInput,
     *,
@@ -420,7 +430,10 @@ def build_hybrid_outlook(
                 f"Week {week_index} could not place all recommended Strength/HYROX sessions without a calendar conflict."
             )
         adverse = _adverse_recovery(state)
-        use_conditioning = hyrox_goal and recommended >= 2 and week_index == 3 and not adverse
+        use_conditioning = plans_conditioning(
+            state, week_input, week_index,
+            progression_anchor=running_trajectory.progression_anchor_date if running_trajectory else None,
+        )
         generated_families = _family_sequence(
             count=len(dates), hyrox_goal=hyrox_goal, conditioning=use_conditioning,
         )

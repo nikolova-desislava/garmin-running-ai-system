@@ -26,7 +26,7 @@ from garmin_training.planning_inputs import (
 )
 from garmin_training.planning_lifecycle import create_plan_draft, accept_plan_version
 from garmin_training.running_outlook_service import (
-    OutlookBuildInput, build_running_trajectory, actionable_plan_sessions,
+    OUTLOOK_BUILDER_VERSION, OutlookBuildInput, build_running_trajectory, actionable_plan_sessions,
     actionable_hybrid_plan_sessions, get_current_training_outlook, _manual_removed,
 )
 from garmin_training.training_outlook import RollingPlanningHorizon, TrainingOutlookRevision, OutlookRevisionReference
@@ -149,7 +149,7 @@ def _sources(session, config, cutoff):
         if prior_anchor and date.fromisoformat(prior_anchor) <= config.start_date:
             anchor = date.fromisoformat(prior_anchor)
             break
-    payload = {"state": state.model_dump(mode="json"), "snapshots": snapshots, "anchor": str(anchor)}
+    payload = {"builder": OUTLOOK_BUILDER_VERSION, "state": state.model_dump(mode="json"), "snapshots": snapshots, "anchor": str(anchor)}
     fingerprint = sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return state, snapshots, anchor, fingerprint
 
@@ -279,7 +279,7 @@ def build_plan_preview(session, config: PlanConfiguration, *, cutoff=None, chang
         day = config.start_date + timedelta(days=offset)
         manual_removed.update({(day, "run"), (day, "strength")})
     value = OutlookBuildInput(state=state, horizon=horizon, weeks=weeks,
-                              manual_removed=tuple(sorted(manual_removed)))
+                              manual_removed=tuple(sorted(manual_removed)), actionable_from=config.actionable_from)
     trajectory = build_running_trajectory(value, progression_anchor=anchor)
     hybrid = build_hybrid_outlook(state, horizon, weeks, trajectory, manual_removed=value.manual_removed)
     outlook = TrainingOutlookRevision(reference=OutlookRevisionReference(), horizon=horizon,

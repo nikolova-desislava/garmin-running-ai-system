@@ -76,6 +76,26 @@ def workout_planning_claims(workout: WorkoutView) -> tuple[PlanningClaim, ...]:
             ),
         ))
 
+    if workout.session_type == "run" and any(
+        "running-allocation-v1" in decision.get("policy_refs", ())
+        for decision in workout.rationale.decisions
+    ):
+        claims.append(_claim(
+            "Weekly percentage rules do not establish a proven injury-prevention threshold; research also motivates reviewing individual-session distance changes.",
+            "evidence_informed_application", refs=(
+                "docs/running_policy_research_2026_10.md#r01--weekly-progression-the-10-rule-is-not-a-proven-protection",
+                "docs/running_policy_research_2026_10.md#r02--check-each-session-as-well-as-the-week",
+            ), support_terms=("injury", "session"), limitations=(
+                "The trial concerns novices and the session-distance study is observational; neither validates this athlete's exact build rate or guarantees safety.",
+            ),
+        ))
+        claims.append(_claim(
+            "Frequency-specific shares, build percentages, recovery timing and workout rotation are reviewed application heuristics, not experimentally established optimal prescriptions.",
+            "application_heuristic", limitations=(
+                "Use the saved decision trace to explain the actual baseline, allocation and any deviation; do not infer actual distance or recovery from these prescriptions.",
+            ),
+        ))
+
     if workout.rationale.status in {"recorded", "changed"}:
         claims.append(_claim(
             "The saved intent, blueprint, exercise rotation, and exact dose record the application's planning choice for this prescription.",
