@@ -65,6 +65,25 @@ def test_legacy_dance_template_is_edited_into_common_other_category(ui_engine):
         assert get_training_profile(session).profile.commitments[0].workout.activity_type == "other"
 
 
+def test_typed_run_commitment_survives_profile_edit(ui_engine):
+    with Session(ui_engine) as session:
+        save_training_profile(session, {"commitments": [{
+            "name": "Sunday long run", "weekday": 6, "starts_on": date.today().isoformat(),
+            "workout": {"activity_type": "run", "subtype": "long", "distance_km": 8.0},
+        }]}, expected_revision=0)
+        session.commit()
+    app = edit(start_app(select_accepted=False))
+    assert widget(app.selectbox, "Run type").value == "long"
+    assert widget(app.number_input, "Distance in km (optional)").value == 8.0
+    widget(app.button, "Save profile").click().run()
+    assert not app.exception and not app.error
+    with Session(ui_engine) as session:
+        workout = get_training_profile(session).profile.commitments[0].workout
+        assert workout.activity_type == "run"
+        assert workout.subtype == "long"
+        assert workout.distance_km == 8.0
+
+
 def test_bad_pr_does_not_save_profile(ui_engine):
     app = edit(start_app(select_accepted=False))
     widget(app.selectbox, "Distance").set_value("10k")

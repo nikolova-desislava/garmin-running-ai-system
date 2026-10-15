@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from math import floor
 
 
-POLICY_VERSION = "running-allocation-v1"
+POLICY_VERSION = "running-allocation-v2"
 POLICY_REFS = (
     POLICY_VERSION,
     "docs/running_policy_revision_proposal.md",
@@ -41,11 +41,14 @@ def week_distance(baseline: float | None, offset: int, *, hold: bool = False) ->
         return baseline
     baseline = round_half(baseline)
     peak = baseline
-    for increase in (0.10, 0.12)[:min(2, max(0, offset))]:
+    # The opening week establishes the reported baseline. The first build is
+    # deliberately modest; the second can progress more clearly once the
+    # preceding week is assumed completed. These remain product heuristics.
+    for increase in (0.06, 0.10)[:min(2, max(0, offset))]:
         peak = min(round_half(peak * (1 + increase)), floor_half(peak * 1.15))
     if hold:
         return baseline
-    return round_half(peak * 0.8) if offset >= 0 and offset % 4 == 3 else peak
+    return round_half(peak * 0.9) if offset >= 0 and offset % 4 == 3 else peak
 
 
 def roles(count: int, *, quality: bool = True) -> list[str]:

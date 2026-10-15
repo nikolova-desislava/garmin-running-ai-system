@@ -10,8 +10,9 @@ accepted workouts and their historical snapshots stay unchanged.
 
 The primary editor is intentionally small: mileage for the last three weeks,
 longest run in the last four weeks, one running PR, and named recurring
-commitments. External commitments are saved under the common **Other** category
-with an easy/moderate/high intensity. Older saved profile fields remain readable
+commitments. The guided plan can save typed run and Strength/HYROX commitments;
+external classes remain under the common **Other** category with an
+easy/moderate/high intensity. Older saved profile fields remain readable
 for planner compatibility but are not part of this main workflow.
 
 ## Planner integration (2026-10-02)
@@ -56,9 +57,9 @@ not expose legacy preference text.
   explicitly self-reported, never device-measured.
 - Longest recent run with a date inside the last four weeks.
 - One actual 5K/10K/half-marathon/marathon PR with elapsed time and date.
-- Recurring fixed commitments stored as named `Other` activities with weekday,
-  intensity, optional duration and first/last eligible dates. They never imply
-  completion.
+- Recurring fixed commitments stored with the existing typed workout contract:
+  run style and optional distance, Strength/HYROX focus and optional duration, or
+  a named Other activity. They never imply completion.
 - A read-only context preview gathering existing goals, targets, calendar inputs
   and recent recorded feedback. It now also shows the source-qualified
   `AthleteStateSnapshot`, four-week horizon and running-policy preview,

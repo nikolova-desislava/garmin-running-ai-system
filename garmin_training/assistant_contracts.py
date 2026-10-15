@@ -8,6 +8,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from garmin_training.athlete_state import FutureCommitment
+from garmin_training.weekly_targets import WeeklyTargets
+from garmin_training.weekly_validation import WeekValidationResult
+
 
 Text = Annotated[str, Field(strict=True, min_length=1)]
 AssistantAction = Literal[
@@ -88,6 +92,7 @@ class WorkoutView(AssistantContract):
     run_format: str | None = None
     exercises: tuple[ExerciseView, ...] = ()
     fixed: bool = False
+    calendar_request_id: UUID | None = None
     completed: bool = False
     outcome: dict | None = None
     source_refs: tuple[str, ...]
@@ -98,10 +103,15 @@ class WorkoutView(AssistantContract):
 class WeekView(AssistantContract):
     week_start: date
     week_end: date
+    as_of: date | None = None
     plan_version_id: UUID | None = None
     plan_focus: str | None = None
     workouts: tuple[WorkoutView, ...] = ()
     goals: tuple[dict, ...] = ()
+    saved_goals: tuple[dict, ...] = ()
+    weekly_targets: WeeklyTargets | None = None
+    calendar_validation: WeekValidationResult | None = None
+    future_commitments: tuple[FutureCommitment, ...] = ()
     recovery: tuple[dict, ...] = ()
     missing_data: tuple[str, ...] = ()
     source_fingerprint: str

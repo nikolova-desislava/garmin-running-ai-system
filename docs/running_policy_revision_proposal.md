@@ -43,17 +43,18 @@ commitments. Missing data and adverse observations must remain distinct.
   from zero is undefined as a useful prescription. Unknown distance uses a
   disclosed time-based starting point or one targeted clarification.
 - Keep establish → build → build → recovery for the opening cycle. Later cycles
-  use return → build → build → recovery. A rolling four-week display never resets
-  the progression anchor. This is a coaching/product choice, not a biological law.
-- Established-runner build target: approximately **10% then 12%**, with
+  use return → build → build → recovery. A persisted rolling-outlook refresh keeps
+  its progression anchor; a newly reviewed guided plan starts from its current saved
+  baseline. This is a coaching/product choice, not a biological law.
+- Established-runner build target: approximately **6% then 10%**, with
   practical rounding permitting an increase up to **15%**, only when the full
   allocation is feasible. Slower growth or holding volume remains valid. Do not
   use 15% as a minimum or compound it indefinitely. R01 does not validate these values.
 - Example of a feasible *weekly-total target*, not a completed personal plan:
-  **18 → 20 → 22.5 → 18 km**. Builds are 11.1% and 12.5%; recovery is 20% below
+  **18 → 19 → 21 → 19 km**. Builds are 5.6% and 10.5%; recovery is 9.5% below
   the latest peak. These totals remain conditional on session-size and scheduling checks.
-- Default planned recovery: **20% below the latest peak**, with up to **25%** as
-  a reviewed option. Reduce demanding work preferentially; retain the chosen
+- Default planned recovery: approximately **10% below the latest peak**. Reduce
+  demanding work preferentially; retain the chosen
   run count where feasible. Preserve a small quality exposure only if appropriate.
   No need for an automatic 50% cut. Pain/illness handling is separate and cannot
   be constrained to this ordinary deload range.
@@ -64,9 +65,8 @@ commitments. Missing data and adverse observations must remain distinct.
 
 Support: R01/R02 constrain claims about injury prevention; C01/C02 inform coaching
 structure. Exact rates, rounding allowance and recovery percentages are reviewed heuristics.
-The implemented ordinary recovery reduction is 20% of the known composed peak
-available in the outlook (rather than an unattainable requested target); choosing
-25% remains future work.
+The implemented ordinary recovery reduction is 10% of the known composed peak
+available in the outlook (rather than an unattainable requested target).
 
 ## 2. Run-frequency allocation
 

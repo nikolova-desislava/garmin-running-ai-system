@@ -26,6 +26,7 @@ from garmin_training.athlete_state import (
 from garmin_training.calendar_requests import CalendarWorkoutRequest
 from garmin_training.db.models import TrainingOutlookRevisionRecord
 from garmin_training.hybrid_outlook import build_hybrid_outlook, plans_conditioning
+from garmin_training.joint_schedule import coordinate_outlook_schedule
 from garmin_training.planning_domain import SessionIntent
 from garmin_training.running_policy import (
     POLICY_REFS, allocate_distance, roles as policy_roles,
@@ -60,7 +61,7 @@ from garmin_training.weekly_validation import WeekValidationInput, describe_conf
 from garmin_training.weekly_validation_service import load_week_validation_input
 
 
-OUTLOOK_BUILDER_VERSION = "running-outlook-builder-v7"
+OUTLOOK_BUILDER_VERSION = "running-outlook-builder-v9"
 _IDENTITY_NAMESPACE = UUID("e2a9d67d-7144-4e4b-a49f-3799471803fb")
 LONG_RUN_REVIEW_RATIO = 1.10
 
@@ -616,6 +617,14 @@ def _distance_quality_structure(
         work = (work_unit,) * repetitions
         work_total = sum(work)
         warm_up_target = round(amount - work_total - 1.0, 1)
+        # Rounding equal tempo repetitions to 100 m can leave more than the
+        # reviewed 2 km warm-up. Move that remainder into the work reps while
+        # retaining whole 100 m units and the fixed 1 km cooldown.
+        while warm_up_target > 2.0 + 1e-9:
+            work_unit = round(work_unit + 0.1, 1)
+            work = (work_unit,) * repetitions
+            work_total = sum(work)
+            warm_up_target = round(amount - work_total - 1.0, 1)
     elif interval_fit is None:
         # A whole ladder may not fit the budget. Reduce its dose explicitly;
         # the final volume decision reports the composed total, never phantom km.
@@ -772,8 +781,10 @@ def _select_date(
         score = preferences.index(day.weekday())
         if preferred_weekdays is not None and day.weekday() not in preferred_weekdays:
             score += 3
+        # Session-type preferences must not compress all runs into adjacent
+        # preferred days when other usable dates exist.
         if any(abs((day - other).days) == 1 for other in selected):
-            score += 2
+            score += 8
         if role in {"quality", "long"} and any(abs((day - other).days) <= 1 for other in hard_dates):
             score += 5
         if counts[day]:
@@ -916,8 +927,8 @@ def build_running_trajectory(
         frequency is not None and frequency.value == 0
     ) or baseline_km == 0
     assumptions = [
-        "Build targets use 10% then 12%, with practical rounding capped at 15%; these are coaching heuristics, not measured fitness gains or proven injury limits.",
-        "Scheduled recovery reduces the latest supported peak by 20%; a demanding commitment alone does not reduce the running baseline.",
+        "Build targets use approximately 6% then 10%, with practical half-kilometre rounding capped at 15%; these are coaching heuristics, not measured fitness gains or proven injury limits.",
+        "Scheduled recovery reduces the latest supported peak by 10%; a demanding commitment alone does not reduce the running baseline.",
         "Quality sessions use 1-2 km warm-ups, exactly 1 km cooldowns and timed walking recoveries excluded from running distance.",
         "Run-frequency shares are preferences; individual-session limits and explicit fixed quantities take priority.",
         "Future growth is conditional on preceding training; planned sessions never become actual exposure.",
@@ -1015,7 +1026,7 @@ def build_running_trajectory(
                     composed_totals.append(sum(distances))
             if composed_totals and weekly_km is not None:
                 composed_peak = max(composed_totals)
-                weekly_km = min(weekly_km, _round_half(composed_peak * 0.8))
+                weekly_km = min(weekly_km, _round_half(composed_peak * 0.9))
                 week_notes.append(f"Recovery uses the composed peak available in this outlook ({composed_peak:g} km), not an unachievable requested target.")
         if cycle_offset >= 4 and progression_stage == "build":
             week_notes.append("Hold the previous build peak: update recent mileage and longest run in Profile before starting another build cycle.")
@@ -1311,6 +1322,10 @@ def create_training_outlook(
         trajectory,
         manual_removed=value.manual_removed,
     )
+    trajectory, hybrid_outlook, _, _, _, _ = coordinate_outlook_schedule(
+        value.state, value.weeks, trajectory, hybrid_outlook,
+        manual_removed=value.manual_removed,
+    )
     if current is None:
         reference = OutlookRevisionReference()
     else:
@@ -1444,6 +1459,7 @@ def actionable_hybrid_plan_sessions(revision: TrainingOutlookRevision, *, week_i
         "upper_body_strength": ("upper_body", "upper_core_prehab", "moderate", "low_to_medium"),
         "full_body_hybrid_strength": ("full_body", "full_body_hyrox_strength", "hard", "medium_to_high"),
         "hyrox_station_support": ("hyrox", "hyrox_strength_endurance", "moderate", "high"),
+        "hyrox_strength_endurance": ("hyrox", "hyrox_strength_endurance", "hard", "high"),
         "hyrox_conditioning": ("hyrox", "hyrox_strength_endurance", "hard", "high"),
     }
     result = []

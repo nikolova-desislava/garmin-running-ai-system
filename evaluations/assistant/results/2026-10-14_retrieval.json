@@ -1,0 +1,2337 @@
+{
+  "evaluator_version": "assistant-retrieval-eval-v1",
+  "top_k": 5,
+  "scenario_count": 30,
+  "summaries": {
+    "lexical": {
+      "cases": 30,
+      "support_accuracy": 0.9666666666666667,
+      "relevance_at_k": 0.9333333333333333
+    },
+    "character": {
+      "cases": 30,
+      "support_accuracy": 1.0,
+      "relevance_at_k": 0.9666666666666667
+    },
+    "hybrid": {
+      "cases": 30,
+      "support_accuracy": 1.0,
+      "relevance_at_k": 1.0
+    }
+  },
+  "results": [
+    {
+      "id": "strength_running_economy",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-7b0ba05bb21dab7c6635c41e",
+        "ev-842fbfe87fffd7d805bface6",
+        "ev-1e023be19b44c2def95a4988",
+        "ev-0a809b38cd03ebb8d271004f",
+        "ev-879968ebe77b6a9a221773d4"
+      ],
+      "top_scores": [
+        0.304237,
+        0.275175,
+        0.254434,
+        0.239986,
+        0.159667
+      ]
+    },
+    {
+      "id": "plyometric_running_support",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-a0eaa7c6b969d5cd4f19db05",
+        "ev-6a0cf17b1eb56d64a7aeafc5",
+        "ev-7b0ba05bb21dab7c6635c41e",
+        "ev-9b95911f88d462151952e4af",
+        "ev-580a901fb45c106f0abe32ef"
+      ],
+      "top_scores": [
+        0.143156,
+        0.115563,
+        0.09502,
+        0.089963,
+        0.083744
+      ]
+    },
+    {
+      "id": "concurrent_interference",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-4c88733cf8a2a38bdd643000",
+        "ev-3f739b4c7ce70a0a7e9178c7",
+        "ev-950a7cd1dd0cc779bab93d84",
+        "ev-a8327f569d7bf104213f4c36",
+        "ev-0ed3302296d8e14422ed8569"
+      ],
+      "top_scores": [
+        0.332044,
+        0.137784,
+        0.086741,
+        0.068435,
+        0.052461
+      ]
+    },
+    {
+      "id": "strength_programming",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-456811f4cb853bbc610d0301",
+        "ev-0fdd31eed1bd4b8e22d005fe",
+        "ev-6c132e3c448f0d6841b22068",
+        "ev-950a7cd1dd0cc779bab93d84",
+        "ev-7361d9d74577e9acd87ee7ef"
+      ],
+      "top_scores": [
+        0.148434,
+        0.127614,
+        0.122323,
+        0.115076,
+        0.11244
+      ]
+    },
+    {
+      "id": "interval_training",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-94a2acba9339536702dcb8ce",
+        "ev-1beb9d4c3f93318bd4aa598a",
+        "ev-3011c4b4fea2f7b54228bfd5",
+        "ev-dd1d509e611f62d080fbba41",
+        "ev-898bc6673cdd92ebf7352b21"
+      ],
+      "top_scores": [
+        0.256486,
+        0.09977,
+        0.077739,
+        0.05763,
+        0.049775
+      ]
+    },
+    {
+      "id": "tempo_threshold",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-0fd4e0c877532accfa5abc87",
+        "ev-907120a10b72a03f0884c5ee",
+        "ev-7ec2cef3347a9323805a060f",
+        "ev-419b2ce629bc8b3bc26b71e9",
+        "ev-a3cd852656c459b20dede78d"
+      ],
+      "top_scores": [
+        0.175577,
+        0.117479,
+        0.111533,
+        0.073541,
+        0.059784
+      ]
+    },
+    {
+      "id": "interval_recovery",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-3de4fa7e032c0fd7d878cafd",
+        "ev-898bc6673cdd92ebf7352b21",
+        "ev-bb9d4df703a6df79cbb99c05",
+        "ev-5dfb3823bb5a7133bb000282",
+        "ev-94a2acba9339536702dcb8ce"
+      ],
+      "top_scores": [
+        0.153484,
+        0.103153,
+        0.071962,
+        0.071225,
+        0.065724
+      ]
+    },
+    {
+      "id": "easy_running",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-240e332074b123df3624f85b",
+        "ev-1c8c0d8120e7579aa08020d3",
+        "ev-fc4d1b24a423b99c3bc4c7c0",
+        "ev-7ec2cef3347a9323805a060f",
+        "ev-a3cd852656c459b20dede78d"
+      ],
+      "top_scores": [
+        0.164637,
+        0.142764,
+        0.136217,
+        0.1215,
+        0.120132
+      ]
+    },
+    {
+      "id": "long_run",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-7361d9d74577e9acd87ee7ef",
+        "ev-1beb9d4c3f93318bd4aa598a",
+        "ev-a3cd852656c459b20dede78d",
+        "ev-879968ebe77b6a9a221773d4",
+        "ev-3c3e19a8fa79b545abe9d14a"
+      ],
+      "top_scores": [
+        0.10101,
+        0.10022,
+        0.099422,
+        0.090286,
+        0.089599
+      ]
+    },
+    {
+      "id": "taper_volume",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-9de40490b691171efd9dfadb",
+        "ev-71fc17fbfa82e6985586cc51",
+        "ev-7361d9d74577e9acd87ee7ef",
+        "ev-77e5ebbcc2341f42cc0c8089",
+        "ev-3c3e19a8fa79b545abe9d14a"
+      ],
+      "top_scores": [
+        0.24454,
+        0.198454,
+        0.060661,
+        0.060227,
+        0.042917
+      ]
+    },
+    {
+      "id": "deload_recovery",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-a90fb5c57bb6f2ccf2a62028",
+        "ev-3de4fa7e032c0fd7d878cafd",
+        "ev-be4c0db5fee5d83ad3a024da",
+        "ev-94a2acba9339536702dcb8ce",
+        "ev-898bc6673cdd92ebf7352b21"
+      ],
+      "top_scores": [
+        0.148804,
+        0.147451,
+        0.108733,
+        0.106809,
+        0.095155
+      ]
+    },
+    {
+      "id": "sleep_recovery",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-83c65d5f429f44b0fb4395cd",
+        "ev-07f23f376c780c8ed2360067",
+        "ev-3de4fa7e032c0fd7d878cafd",
+        "ev-5ed00e3f4836f7810471c91f",
+        "ev-9de40490b691171efd9dfadb"
+      ],
+      "top_scores": [
+        0.215123,
+        0.213123,
+        0.157436,
+        0.114173,
+        0.084215
+      ]
+    },
+    {
+      "id": "hyrox_race_demands",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-19bd04f194ace9c880ded8db",
+        "ev-1b0038904af0f3b57ee28c6e",
+        "ev-9afbac2fe0554c4c5b3dfaa7",
+        "ev-2a973cd632632e14c5cc3fdf",
+        "ev-5ceb0afdd5b0606e1198301f"
+      ],
+      "top_scores": [
+        0.153192,
+        0.143457,
+        0.136304,
+        0.081836,
+        0.079294
+      ]
+    },
+    {
+      "id": "hyrox_aerobic_capacity",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-eef0531a5db3fe010fcfe79d",
+        "ev-77509dc011517cfcbce059b9",
+        "ev-de7cdcf3a158c1269c0ed83f",
+        "ev-3f739b4c7ce70a0a7e9178c7",
+        "ev-804a79b153e2024ed139322e"
+      ],
+      "top_scores": [
+        0.207718,
+        0.14397,
+        0.114668,
+        0.093476,
+        0.091488
+      ]
+    },
+    {
+      "id": "hyrox_running_focus",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-77509dc011517cfcbce059b9",
+        "ev-1646b666bd3f9dd535f03f14",
+        "ev-0fdd31eed1bd4b8e22d005fe",
+        "ev-de7cdcf3a158c1269c0ed83f",
+        "ev-19bd04f194ace9c880ded8db"
+      ],
+      "top_scores": [
+        0.269726,
+        0.119926,
+        0.107853,
+        0.099841,
+        0.097442
+      ]
+    },
+    {
+      "id": "dance_load",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-a90fb5c57bb6f2ccf2a62028",
+        "ev-5657ac0293752082d9ea4e63",
+        "ev-bc8abc1d0916d0d922d12f5f",
+        "ev-e280405dec1f6104c4c6d996",
+        "ev-b5f7719c8db4376c8399dc2e"
+      ],
+      "top_scores": [
+        0.216862,
+        0.170154,
+        0.139635,
+        0.130292,
+        0.12204
+      ]
+    },
+    {
+      "id": "core_running",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-8e35ee999fffd7d3fe2931f6",
+        "ev-92b425cd7830b2c27ad4755a",
+        "ev-9ab1fa653f7c33f78affe749",
+        "ev-dd1d509e611f62d080fbba41",
+        "ev-0ed3302296d8e14422ed8569"
+      ],
+      "top_scores": [
+        0.198345,
+        0.19495,
+        0.175926,
+        0.16933,
+        0.165001
+      ]
+    },
+    {
+      "id": "injury_prevention",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-5ed00e3f4836f7810471c91f",
+        "ev-f846f55b3a9a89baf0d1238d",
+        "ev-515a257ccf4843c2f841f6db",
+        "ev-bb4df8f3eb859ef4c6a04a3a",
+        "ev-453d83d38a8fc1ff573e816d"
+      ],
+      "top_scores": [
+        0.219967,
+        0.208926,
+        0.181239,
+        0.161776,
+        0.155264
+      ]
+    },
+    {
+      "id": "heat_training",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-29f944882ea9bf0fbf40a265",
+        "ev-ac8dbad9bca834786ac6c202",
+        "ev-3f739b4c7ce70a0a7e9178c7",
+        "ev-a8327f569d7bf104213f4c36",
+        "ev-11895695a854cc67618fc450"
+      ],
+      "top_scores": [
+        0.124142,
+        0.102416,
+        0.078764,
+        0.07464,
+        0.072484
+      ]
+    },
+    {
+      "id": "air_quality",
+      "split": "development",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-3c2e2abbf214b7d072b0abe6",
+        "ev-c7a3695dd92c180e367f7679",
+        "ev-8d11502a1e94a4d6223579e1",
+        "ev-4b17820f8e1fadee6bddd4bc",
+        "ev-c46c29493c1abd9cf6d08534"
+      ],
+      "top_scores": [
+        0.240534,
+        0.179218,
+        0.179074,
+        0.172626,
+        0.164582
+      ]
+    },
+    {
+      "id": "altitude",
+      "split": "held_out",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-3c2e2abbf214b7d072b0abe6",
+        "ev-ac8dbad9bca834786ac6c202",
+        "ev-c46c29493c1abd9cf6d08534",
+        "ev-4b17820f8e1fadee6bddd4bc",
+        "ev-29f944882ea9bf0fbf40a265"
+      ],
+      "top_scores": [
+        0.204348,
+        0.142493,
+        0.140597,
+        0.118321,
+        0.092797
+      ]
+    },
+    {
+      "id": "prehab",
+      "split": "held_out",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": false,
+      "support_match": false,
+      "relevance_hit_at_k": false,
+      "top_passage_ids": [],
+      "top_scores": []
+    },
+    {
+      "id": "training_progression",
+      "split": "held_out",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-3c3e19a8fa79b545abe9d14a",
+        "ev-19069a561775c090487b8338",
+        "ev-fceef5c445386ad47f29fa25",
+        "ev-e280405dec1f6104c4c6d996",
+        "ev-1646b666bd3f9dd535f03f14"
+      ],
+      "top_scores": [
+        0.112668,
+        0.107625,
+        0.099807,
+        0.093444,
+        0.088822
+      ]
+    },
+    {
+      "id": "intensity_distribution",
+      "split": "held_out",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": false,
+      "top_passage_ids": [
+        "ev-0fd4e0c877532accfa5abc87",
+        "ev-804a79b153e2024ed139322e",
+        "ev-e280405dec1f6104c4c6d996",
+        "ev-fc4d1b24a423b99c3bc4c7c0",
+        "ev-8d11502a1e94a4d6223579e1"
+      ],
+      "top_scores": [
+        0.254979,
+        0.076601,
+        0.073562,
+        0.070179,
+        0.061749
+      ]
+    },
+    {
+      "id": "hybrid_training",
+      "split": "held_out",
+      "method": "lexical",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-92b425cd7830b2c27ad4755a",
+        "ev-a90fb5c57bb6f2ccf2a62028",
+        "ev-92d490c6fdf1012e64b6300f",
+        "ev-0d1c129bd5cc919d87506478",
+        "ev-1e023be19b44c2def95a4988"
+      ],
+      "top_scores": [
+        0.27094,
+        0.267598,
+        0.189834,
+        0.14522,
+        0.105737
+      ]
+    },
+    {
+      "id": "unsupported_medication",
+      "split": "held_out",
+      "method": "lexical",
+      "expected_supported": false,
+      "reported_supported": false,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [],
+      "top_scores": []
+    },
+    {
+      "id": "unsupported_surgery",
+      "split": "held_out",
+      "method": "lexical",
+      "expected_supported": false,
+      "reported_supported": false,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [],
+      "top_scores": []
+    },
+    {
+      "id": "unsupported_pregnancy",
+      "split": "held_out",
+      "method": "lexical",
+      "expected_supported": false,
+      "reported_supported": false,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [],
+      "top_scores": []
+    },
+    {
+      "id": "unsupported_meal_plan",
+      "split": "held_out",
+      "method": "lexical",
+      "expected_supported": false,
+      "reported_supported": false,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [],
+      "top_scores": []
+    },
+    {
+      "id": "unsupported_nonsense",
+      "split": "held_out",
+      "method": "lexical",
+      "expected_supported": false,
+      "reported_supported": false,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [],
+      "top_scores": []
+    },
+    {
+      "id": "strength_running_economy",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-1e023be19b44c2def95a4988",
+        "ev-7b0ba05bb21dab7c6635c41e",
+        "ev-0a809b38cd03ebb8d271004f",
+        "ev-842fbfe87fffd7d805bface6",
+        "ev-d78076968e25d6ac432d8b18"
+      ],
+      "top_scores": [
+        0.377253,
+        0.351345,
+        0.336739,
+        0.287323,
+        0.278117
+      ]
+    },
+    {
+      "id": "plyometric_running_support",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-6a0cf17b1eb56d64a7aeafc5",
+        "ev-a0eaa7c6b969d5cd4f19db05",
+        "ev-d78076968e25d6ac432d8b18",
+        "ev-9b95911f88d462151952e4af",
+        "ev-8101f53a283a4e7d98dbf840"
+      ],
+      "top_scores": [
+        0.34562,
+        0.329782,
+        0.283023,
+        0.25052,
+        0.231905
+      ]
+    },
+    {
+      "id": "concurrent_interference",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-3f739b4c7ce70a0a7e9178c7",
+        "ev-11895695a854cc67618fc450",
+        "ev-4c88733cf8a2a38bdd643000",
+        "ev-a8327f569d7bf104213f4c36",
+        "ev-0a809b38cd03ebb8d271004f"
+      ],
+      "top_scores": [
+        0.250081,
+        0.234307,
+        0.218124,
+        0.212997,
+        0.195902
+      ]
+    },
+    {
+      "id": "strength_programming",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-7b0ba05bb21dab7c6635c41e",
+        "ev-0fdd31eed1bd4b8e22d005fe",
+        "ev-1e023be19b44c2def95a4988",
+        "ev-879968ebe77b6a9a221773d4",
+        "ev-d78076968e25d6ac432d8b18"
+      ],
+      "top_scores": [
+        0.213518,
+        0.188218,
+        0.169766,
+        0.147426,
+        0.14625
+      ]
+    },
+    {
+      "id": "interval_training",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-94a2acba9339536702dcb8ce",
+        "ev-3011c4b4fea2f7b54228bfd5",
+        "ev-898bc6673cdd92ebf7352b21",
+        "ev-5dfb3823bb5a7133bb000282",
+        "ev-bb9d4df703a6df79cbb99c05"
+      ],
+      "top_scores": [
+        0.193772,
+        0.148361,
+        0.144378,
+        0.137095,
+        0.106292
+      ]
+    },
+    {
+      "id": "tempo_threshold",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-0fd4e0c877532accfa5abc87",
+        "ev-7ec2cef3347a9323805a060f",
+        "ev-907120a10b72a03f0884c5ee",
+        "ev-879968ebe77b6a9a221773d4",
+        "ev-1beb9d4c3f93318bd4aa598a"
+      ],
+      "top_scores": [
+        0.248953,
+        0.187826,
+        0.170642,
+        0.097064,
+        0.094279
+      ]
+    },
+    {
+      "id": "interval_recovery",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-898bc6673cdd92ebf7352b21",
+        "ev-94a2acba9339536702dcb8ce",
+        "ev-7361d9d74577e9acd87ee7ef",
+        "ev-3de4fa7e032c0fd7d878cafd",
+        "ev-907120a10b72a03f0884c5ee"
+      ],
+      "top_scores": [
+        0.250701,
+        0.239251,
+        0.172785,
+        0.162032,
+        0.14775
+      ]
+    },
+    {
+      "id": "easy_running",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-240e332074b123df3624f85b",
+        "ev-e280405dec1f6104c4c6d996",
+        "ev-fc4d1b24a423b99c3bc4c7c0",
+        "ev-9afbac2fe0554c4c5b3dfaa7",
+        "ev-7ec2cef3347a9323805a060f"
+      ],
+      "top_scores": [
+        0.226131,
+        0.114723,
+        0.103788,
+        0.088818,
+        0.074686
+      ]
+    },
+    {
+      "id": "long_run",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": false,
+      "top_passage_ids": [
+        "ev-a90fb5c57bb6f2ccf2a62028",
+        "ev-35d4ea2535535bd69c5aa9d5",
+        "ev-907120a10b72a03f0884c5ee",
+        "ev-92b425cd7830b2c27ad4755a",
+        "ev-4c88733cf8a2a38bdd643000"
+      ],
+      "top_scores": [
+        0.146306,
+        0.140213,
+        0.140179,
+        0.133829,
+        0.133334
+      ]
+    },
+    {
+      "id": "taper_volume",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-71fc17fbfa82e6985586cc51",
+        "ev-9de40490b691171efd9dfadb",
+        "ev-3c3e19a8fa79b545abe9d14a",
+        "ev-7361d9d74577e9acd87ee7ef",
+        "ev-eef0531a5db3fe010fcfe79d"
+      ],
+      "top_scores": [
+        0.231557,
+        0.190333,
+        0.108919,
+        0.10618,
+        0.104474
+      ]
+    },
+    {
+      "id": "deload_recovery",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-3de4fa7e032c0fd7d878cafd",
+        "ev-de7cdcf3a158c1269c0ed83f",
+        "ev-898bc6673cdd92ebf7352b21",
+        "ev-7361d9d74577e9acd87ee7ef",
+        "ev-fb8e983ed019843aaefc623e"
+      ],
+      "top_scores": [
+        0.26984,
+        0.208348,
+        0.165754,
+        0.153263,
+        0.147668
+      ]
+    },
+    {
+      "id": "sleep_recovery",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-83c65d5f429f44b0fb4395cd",
+        "ev-07f23f376c780c8ed2360067",
+        "ev-3de4fa7e032c0fd7d878cafd",
+        "ev-5ed00e3f4836f7810471c91f",
+        "ev-08f2be2c96e28a3c8390ce51"
+      ],
+      "top_scores": [
+        0.248257,
+        0.243955,
+        0.192003,
+        0.172491,
+        0.114496
+      ]
+    },
+    {
+      "id": "hyrox_race_demands",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-1b0038904af0f3b57ee28c6e",
+        "ev-19bd04f194ace9c880ded8db",
+        "ev-7b0ba05bb21dab7c6635c41e",
+        "ev-9afbac2fe0554c4c5b3dfaa7",
+        "ev-5ceb0afdd5b0606e1198301f"
+      ],
+      "top_scores": [
+        0.1683,
+        0.147504,
+        0.14652,
+        0.124117,
+        0.10381
+      ]
+    },
+    {
+      "id": "hyrox_aerobic_capacity",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-eef0531a5db3fe010fcfe79d",
+        "ev-de7cdcf3a158c1269c0ed83f",
+        "ev-77509dc011517cfcbce059b9",
+        "ev-804a79b153e2024ed139322e",
+        "ev-3f739b4c7ce70a0a7e9178c7"
+      ],
+      "top_scores": [
+        0.294634,
+        0.231275,
+        0.154919,
+        0.144119,
+        0.143864
+      ]
+    },
+    {
+      "id": "hyrox_running_focus",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-77509dc011517cfcbce059b9",
+        "ev-1646b666bd3f9dd535f03f14",
+        "ev-de7cdcf3a158c1269c0ed83f",
+        "ev-92d490c6fdf1012e64b6300f",
+        "ev-eef0531a5db3fe010fcfe79d"
+      ],
+      "top_scores": [
+        0.373288,
+        0.257346,
+        0.243292,
+        0.207945,
+        0.207414
+      ]
+    },
+    {
+      "id": "dance_load",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-a90fb5c57bb6f2ccf2a62028",
+        "ev-4c8e2a6cac72dbb919f90aa6",
+        "ev-e280405dec1f6104c4c6d996",
+        "ev-804a79b153e2024ed139322e",
+        "ev-5657ac0293752082d9ea4e63"
+      ],
+      "top_scores": [
+        0.189177,
+        0.176193,
+        0.17126,
+        0.159138,
+        0.155206
+      ]
+    },
+    {
+      "id": "core_running",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-9ab1fa653f7c33f78affe749",
+        "ev-8e35ee999fffd7d3fe2931f6",
+        "ev-0ed3302296d8e14422ed8569",
+        "ev-dd1d509e611f62d080fbba41",
+        "ev-92b425cd7830b2c27ad4755a"
+      ],
+      "top_scores": [
+        0.321307,
+        0.281789,
+        0.236631,
+        0.23209,
+        0.222826
+      ]
+    },
+    {
+      "id": "injury_prevention",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-5ed00e3f4836f7810471c91f",
+        "ev-f846f55b3a9a89baf0d1238d",
+        "ev-bb4df8f3eb859ef4c6a04a3a",
+        "ev-9b95911f88d462151952e4af",
+        "ev-453d83d38a8fc1ff573e816d"
+      ],
+      "top_scores": [
+        0.326175,
+        0.269164,
+        0.264617,
+        0.231703,
+        0.223697
+      ]
+    },
+    {
+      "id": "heat_training",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-ac8dbad9bca834786ac6c202",
+        "ev-29f944882ea9bf0fbf40a265",
+        "ev-3f739b4c7ce70a0a7e9178c7",
+        "ev-92b425cd7830b2c27ad4755a",
+        "ev-eef0531a5db3fe010fcfe79d"
+      ],
+      "top_scores": [
+        0.226261,
+        0.195025,
+        0.15436,
+        0.145084,
+        0.135182
+      ]
+    },
+    {
+      "id": "air_quality",
+      "split": "development",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-8d11502a1e94a4d6223579e1",
+        "ev-ac8dbad9bca834786ac6c202",
+        "ev-c46c29493c1abd9cf6d08534",
+        "ev-3c2e2abbf214b7d072b0abe6",
+        "ev-c7a3695dd92c180e367f7679"
+      ],
+      "top_scores": [
+        0.199169,
+        0.191076,
+        0.182507,
+        0.162131,
+        0.144896
+      ]
+    },
+    {
+      "id": "altitude",
+      "split": "held_out",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-3c2e2abbf214b7d072b0abe6",
+        "ev-c46c29493c1abd9cf6d08534",
+        "ev-ac8dbad9bca834786ac6c202",
+        "ev-4b17820f8e1fadee6bddd4bc",
+        "ev-c7a3695dd92c180e367f7679"
+      ],
+      "top_scores": [
+        0.245646,
+        0.178256,
+        0.157306,
+        0.146656,
+        0.131574
+      ]
+    },
+    {
+      "id": "prehab",
+      "split": "held_out",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-5ed00e3f4836f7810471c91f",
+        "ev-0c9aefa493c82042d06d9a9a",
+        "ev-08f2be2c96e28a3c8390ce51",
+        "ev-515a257ccf4843c2f841f6db",
+        "ev-bb4df8f3eb859ef4c6a04a3a"
+      ],
+      "top_scores": [
+        0.214508,
+        0.188641,
+        0.178739,
+        0.155886,
+        0.144063
+      ]
+    },
+    {
+      "id": "training_progression",
+      "split": "held_out",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-19069a561775c090487b8338",
+        "ev-fceef5c445386ad47f29fa25",
+        "ev-be4c0db5fee5d83ad3a024da",
+        "ev-8a5268d1e51b3d9e62fbbeee",
+        "ev-1646b666bd3f9dd535f03f14"
+      ],
+      "top_scores": [
+        0.181523,
+        0.154339,
+        0.123762,
+        0.111518,
+        0.111354
+      ]
+    },
+    {
+      "id": "intensity_distribution",
+      "split": "held_out",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-0fd4e0c877532accfa5abc87",
+        "ev-804a79b153e2024ed139322e",
+        "ev-ac8dbad9bca834786ac6c202",
+        "ev-eef0531a5db3fe010fcfe79d",
+        "ev-8d11502a1e94a4d6223579e1"
+      ],
+      "top_scores": [
+        0.261466,
+        0.199692,
+        0.176407,
+        0.172798,
+        0.168597
+      ]
+    },
+    {
+      "id": "hybrid_training",
+      "split": "held_out",
+      "method": "character",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-0a809b38cd03ebb8d271004f",
+        "ev-92d490c6fdf1012e64b6300f",
+        "ev-92b425cd7830b2c27ad4755a",
+        "ev-7b0ba05bb21dab7c6635c41e",
+        "ev-1e023be19b44c2def95a4988"
+      ],
+      "top_scores": [
+        0.204273,
+        0.175174,
+        0.174526,
+        0.170326,
+        0.166856
+      ]
+    },
+    {
+      "id": "unsupported_medication",
+      "split": "held_out",
+      "method": "character",
+      "expected_supported": false,
+      "reported_supported": false,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [],
+      "top_scores": []
+    },
+    {
+      "id": "unsupported_surgery",
+      "split": "held_out",
+      "method": "character",
+      "expected_supported": false,
+      "reported_supported": false,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [],
+      "top_scores": []
+    },
+    {
+      "id": "unsupported_pregnancy",
+      "split": "held_out",
+      "method": "character",
+      "expected_supported": false,
+      "reported_supported": false,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [],
+      "top_scores": []
+    },
+    {
+      "id": "unsupported_meal_plan",
+      "split": "held_out",
+      "method": "character",
+      "expected_supported": false,
+      "reported_supported": false,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [],
+      "top_scores": []
+    },
+    {
+      "id": "unsupported_nonsense",
+      "split": "held_out",
+      "method": "character",
+      "expected_supported": false,
+      "reported_supported": false,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [],
+      "top_scores": []
+    },
+    {
+      "id": "strength_running_economy",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-7b0ba05bb21dab7c6635c41e",
+        "ev-1e023be19b44c2def95a4988",
+        "ev-842fbfe87fffd7d805bface6",
+        "ev-0a809b38cd03ebb8d271004f",
+        "ev-d78076968e25d6ac432d8b18"
+      ],
+      "top_scores": [
+        0.322138,
+        0.301105,
+        0.279791,
+        0.276752,
+        0.189047
+      ]
+    },
+    {
+      "id": "plyometric_running_support",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-a0eaa7c6b969d5cd4f19db05",
+        "ev-6a0cf17b1eb56d64a7aeafc5",
+        "ev-d78076968e25d6ac432d8b18",
+        "ev-9b95911f88d462151952e4af",
+        "ev-2592cbec33549cb4285bb443"
+      ],
+      "top_scores": [
+        0.214074,
+        0.202984,
+        0.155704,
+        0.150975,
+        0.136214
+      ]
+    },
+    {
+      "id": "concurrent_interference",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-4c88733cf8a2a38bdd643000",
+        "ev-3f739b4c7ce70a0a7e9178c7",
+        "ev-a8327f569d7bf104213f4c36",
+        "ev-950a7cd1dd0cc779bab93d84",
+        "ev-11895695a854cc67618fc450"
+      ],
+      "top_scores": [
+        0.288755,
+        0.180457,
+        0.123368,
+        0.120115,
+        0.107727
+      ]
+    },
+    {
+      "id": "strength_programming",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-0fdd31eed1bd4b8e22d005fe",
+        "ev-7b0ba05bb21dab7c6635c41e",
+        "ev-456811f4cb853bbc610d0301",
+        "ev-1e023be19b44c2def95a4988",
+        "ev-7361d9d74577e9acd87ee7ef"
+      ],
+      "top_scores": [
+        0.150644,
+        0.146354,
+        0.139551,
+        0.125783,
+        0.120533
+      ]
+    },
+    {
+      "id": "interval_training",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-94a2acba9339536702dcb8ce",
+        "ev-3011c4b4fea2f7b54228bfd5",
+        "ev-1beb9d4c3f93318bd4aa598a",
+        "ev-898bc6673cdd92ebf7352b21",
+        "ev-5dfb3823bb5a7133bb000282"
+      ],
+      "top_scores": [
+        0.232655,
+        0.104575,
+        0.100972,
+        0.085724,
+        0.07988
+      ]
+    },
+    {
+      "id": "tempo_threshold",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-0fd4e0c877532accfa5abc87",
+        "ev-7ec2cef3347a9323805a060f",
+        "ev-907120a10b72a03f0884c5ee",
+        "ev-419b2ce629bc8b3bc26b71e9",
+        "ev-a3cd852656c459b20dede78d"
+      ],
+      "top_scores": [
+        0.20346,
+        0.140524,
+        0.137681,
+        0.072045,
+        0.07202
+      ]
+    },
+    {
+      "id": "interval_recovery",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-898bc6673cdd92ebf7352b21",
+        "ev-3de4fa7e032c0fd7d878cafd",
+        "ev-94a2acba9339536702dcb8ce",
+        "ev-5dfb3823bb5a7133bb000282",
+        "ev-bb9d4df703a6df79cbb99c05"
+      ],
+      "top_scores": [
+        0.159221,
+        0.156732,
+        0.131665,
+        0.100113,
+        0.093563
+      ]
+    },
+    {
+      "id": "easy_running",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-240e332074b123df3624f85b",
+        "ev-fc4d1b24a423b99c3bc4c7c0",
+        "ev-1c8c0d8120e7579aa08020d3",
+        "ev-7ec2cef3347a9323805a060f",
+        "ev-a3cd852656c459b20dede78d"
+      ],
+      "top_scores": [
+        0.188004,
+        0.123894,
+        0.113264,
+        0.10371,
+        0.092591
+      ]
+    },
+    {
+      "id": "long_run",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-7361d9d74577e9acd87ee7ef",
+        "ev-35d4ea2535535bd69c5aa9d5",
+        "ev-4c88733cf8a2a38bdd643000",
+        "ev-3c3e19a8fa79b545abe9d14a",
+        "ev-a90fb5c57bb6f2ccf2a62028"
+      ],
+      "top_scores": [
+        0.110998,
+        0.107648,
+        0.105546,
+        0.105181,
+        0.104516
+      ]
+    },
+    {
+      "id": "taper_volume",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-9de40490b691171efd9dfadb",
+        "ev-71fc17fbfa82e6985586cc51",
+        "ev-7361d9d74577e9acd87ee7ef",
+        "ev-77e5ebbcc2341f42cc0c8089",
+        "ev-3c3e19a8fa79b545abe9d14a"
+      ],
+      "top_scores": [
+        0.223942,
+        0.211033,
+        0.077958,
+        0.076203,
+        0.067998
+      ]
+    },
+    {
+      "id": "deload_recovery",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-3de4fa7e032c0fd7d878cafd",
+        "ev-a90fb5c57bb6f2ccf2a62028",
+        "ev-898bc6673cdd92ebf7352b21",
+        "ev-de7cdcf3a158c1269c0ed83f",
+        "ev-bc8abc1d0916d0d922d12f5f"
+      ],
+      "top_scores": [
+        0.193959,
+        0.145354,
+        0.121982,
+        0.119342,
+        0.104189
+      ]
+    },
+    {
+      "id": "sleep_recovery",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-83c65d5f429f44b0fb4395cd",
+        "ev-07f23f376c780c8ed2360067",
+        "ev-3de4fa7e032c0fd7d878cafd",
+        "ev-5ed00e3f4836f7810471c91f",
+        "ev-9de40490b691171efd9dfadb"
+      ],
+      "top_scores": [
+        0.227713,
+        0.224839,
+        0.170571,
+        0.136333,
+        0.091832
+      ]
+    },
+    {
+      "id": "hyrox_race_demands",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-1b0038904af0f3b57ee28c6e",
+        "ev-19bd04f194ace9c880ded8db",
+        "ev-9afbac2fe0554c4c5b3dfaa7",
+        "ev-5ceb0afdd5b0606e1198301f",
+        "ev-7b0ba05bb21dab7c6635c41e"
+      ],
+      "top_scores": [
+        0.152897,
+        0.151031,
+        0.131673,
+        0.08861,
+        0.087098
+      ]
+    },
+    {
+      "id": "hyrox_aerobic_capacity",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-eef0531a5db3fe010fcfe79d",
+        "ev-de7cdcf3a158c1269c0ed83f",
+        "ev-77509dc011517cfcbce059b9",
+        "ev-3f739b4c7ce70a0a7e9178c7",
+        "ev-804a79b153e2024ed139322e"
+      ],
+      "top_scores": [
+        0.240746,
+        0.158979,
+        0.148131,
+        0.112624,
+        0.111488
+      ]
+    },
+    {
+      "id": "hyrox_running_focus",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-77509dc011517cfcbce059b9",
+        "ev-1646b666bd3f9dd535f03f14",
+        "ev-de7cdcf3a158c1269c0ed83f",
+        "ev-92d490c6fdf1012e64b6300f",
+        "ev-19bd04f194ace9c880ded8db"
+      ],
+      "top_scores": [
+        0.30908,
+        0.172146,
+        0.154352,
+        0.137286,
+        0.135288
+      ]
+    },
+    {
+      "id": "dance_load",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-a90fb5c57bb6f2ccf2a62028",
+        "ev-5657ac0293752082d9ea4e63",
+        "ev-e280405dec1f6104c4c6d996",
+        "ev-bc8abc1d0916d0d922d12f5f",
+        "ev-804a79b153e2024ed139322e"
+      ],
+      "top_scores": [
+        0.206341,
+        0.164474,
+        0.14586,
+        0.143777,
+        0.133085
+      ]
+    },
+    {
+      "id": "core_running",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-9ab1fa653f7c33f78affe749",
+        "ev-8e35ee999fffd7d3fe2931f6",
+        "ev-92b425cd7830b2c27ad4755a",
+        "ev-dd1d509e611f62d080fbba41",
+        "ev-0ed3302296d8e14422ed8569"
+      ],
+      "top_scores": [
+        0.231171,
+        0.230054,
+        0.205543,
+        0.193179,
+        0.192221
+      ]
+    },
+    {
+      "id": "injury_prevention",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-5ed00e3f4836f7810471c91f",
+        "ev-f846f55b3a9a89baf0d1238d",
+        "ev-bb4df8f3eb859ef4c6a04a3a",
+        "ev-515a257ccf4843c2f841f6db",
+        "ev-453d83d38a8fc1ff573e816d"
+      ],
+      "top_scores": [
+        0.260326,
+        0.231816,
+        0.200855,
+        0.194686,
+        0.181269
+      ]
+    },
+    {
+      "id": "heat_training",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-29f944882ea9bf0fbf40a265",
+        "ev-ac8dbad9bca834786ac6c202",
+        "ev-3f739b4c7ce70a0a7e9178c7",
+        "ev-a8327f569d7bf104213f4c36",
+        "ev-eef0531a5db3fe010fcfe79d"
+      ],
+      "top_scores": [
+        0.151078,
+        0.149477,
+        0.10749,
+        0.093259,
+        0.088653
+      ]
+    },
+    {
+      "id": "air_quality",
+      "split": "development",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-3c2e2abbf214b7d072b0abe6",
+        "ev-8d11502a1e94a4d6223579e1",
+        "ev-c46c29493c1abd9cf6d08534",
+        "ev-c7a3695dd92c180e367f7679",
+        "ev-4b17820f8e1fadee6bddd4bc"
+      ],
+      "top_scores": [
+        0.210741,
+        0.18671,
+        0.171394,
+        0.166176,
+        0.154953
+      ]
+    },
+    {
+      "id": "altitude",
+      "split": "held_out",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-3c2e2abbf214b7d072b0abe6",
+        "ev-c46c29493c1abd9cf6d08534",
+        "ev-ac8dbad9bca834786ac6c202",
+        "ev-4b17820f8e1fadee6bddd4bc",
+        "ev-29f944882ea9bf0fbf40a265"
+      ],
+      "top_scores": [
+        0.220041,
+        0.154908,
+        0.148122,
+        0.129088,
+        0.107035
+      ]
+    },
+    {
+      "id": "prehab",
+      "split": "held_out",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-5ed00e3f4836f7810471c91f",
+        "ev-515a257ccf4843c2f841f6db",
+        "ev-0c9aefa493c82042d06d9a9a",
+        "ev-9ab1fa653f7c33f78affe749",
+        "ev-08f2be2c96e28a3c8390ce51"
+      ],
+      "top_scores": [
+        0.140535,
+        0.111861,
+        0.110072,
+        0.097651,
+        0.095101
+      ]
+    },
+    {
+      "id": "training_progression",
+      "split": "held_out",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-19069a561775c090487b8338",
+        "ev-fceef5c445386ad47f29fa25",
+        "ev-3c3e19a8fa79b545abe9d14a",
+        "ev-1646b666bd3f9dd535f03f14",
+        "ev-8a5268d1e51b3d9e62fbbeee"
+      ],
+      "top_scores": [
+        0.135706,
+        0.120529,
+        0.102719,
+        0.097384,
+        0.095847
+      ]
+    },
+    {
+      "id": "intensity_distribution",
+      "split": "held_out",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-0fd4e0c877532accfa5abc87",
+        "ev-804a79b153e2024ed139322e",
+        "ev-8d11502a1e94a4d6223579e1",
+        "ev-ac8dbad9bca834786ac6c202",
+        "ev-fc4d1b24a423b99c3bc4c7c0"
+      ],
+      "top_scores": [
+        0.257444,
+        0.123376,
+        0.102351,
+        0.096918,
+        0.096283
+      ]
+    },
+    {
+      "id": "hybrid_training",
+      "split": "held_out",
+      "method": "hybrid",
+      "expected_supported": true,
+      "reported_supported": true,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [
+        "ev-92b425cd7830b2c27ad4755a",
+        "ev-a90fb5c57bb6f2ccf2a62028",
+        "ev-92d490c6fdf1012e64b6300f",
+        "ev-0d1c129bd5cc919d87506478",
+        "ev-1e023be19b44c2def95a4988"
+      ],
+      "top_scores": [
+        0.234303,
+        0.222343,
+        0.184263,
+        0.148983,
+        0.128962
+      ]
+    },
+    {
+      "id": "unsupported_medication",
+      "split": "held_out",
+      "method": "hybrid",
+      "expected_supported": false,
+      "reported_supported": false,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [],
+      "top_scores": []
+    },
+    {
+      "id": "unsupported_surgery",
+      "split": "held_out",
+      "method": "hybrid",
+      "expected_supported": false,
+      "reported_supported": false,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [],
+      "top_scores": []
+    },
+    {
+      "id": "unsupported_pregnancy",
+      "split": "held_out",
+      "method": "hybrid",
+      "expected_supported": false,
+      "reported_supported": false,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [],
+      "top_scores": []
+    },
+    {
+      "id": "unsupported_meal_plan",
+      "split": "held_out",
+      "method": "hybrid",
+      "expected_supported": false,
+      "reported_supported": false,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [],
+      "top_scores": []
+    },
+    {
+      "id": "unsupported_nonsense",
+      "split": "held_out",
+      "method": "hybrid",
+      "expected_supported": false,
+      "reported_supported": false,
+      "support_match": true,
+      "relevance_hit_at_k": true,
+      "top_passage_ids": [],
+      "top_scores": []
+    }
+  ],
+  "evidence_support": {
+    "annotation_status": "assistant_authored_development_set_requires_human_review",
+    "corpus_hash": "7130517bd42ece22e0429f7f54fa3478ccb1fd30106df9078d33c4496f710715",
+    "top_k": 5,
+    "case_count": 6,
+    "summaries": {
+      "lexical": {
+        "hit_at_k": 0.8333333333333334,
+        "mrr_at_k": 0.6666666666666666,
+        "annotated_recall_at_k": 0.8333333333333334
+      },
+      "character": {
+        "hit_at_k": 0.8333333333333334,
+        "mrr_at_k": 0.638888888888889,
+        "annotated_recall_at_k": 0.8333333333333334
+      },
+      "hybrid": {
+        "hit_at_k": 1.0,
+        "mrr_at_k": 0.6944444444444445,
+        "annotated_recall_at_k": 1.0
+      }
+    },
+    "results": [
+      {
+        "id": "resistance_exact_dose",
+        "query": "Does research prove this exact five-exercise fifteen-set workout is optimal for hypertrophy?",
+        "source_refs": [
+          "knowledge/evidence_sources/extracted/workout_rationale_review.md#strength-and-hypertrophy-support"
+        ],
+        "rationale": "The passage distinguishes broad resistance-training findings from this exact session and per-muscle volume.",
+        "answer_boundary": "Do not claim the exact workout or dose is validated; load and effort are unknown.",
+        "method": "lexical",
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "annotated_recall_at_k": 1.0,
+        "expected_passage_ids": [
+          "ev-08f2be2c96e28a3c8390ce51"
+        ],
+        "retrieved_passage_ids": [
+          "ev-08f2be2c96e28a3c8390ce51",
+          "ev-1e023be19b44c2def95a4988",
+          "ev-e93a27092c17f29eb042b7c2",
+          "ev-1646b666bd3f9dd535f03f14",
+          "ev-0c9aefa493c82042d06d9a9a"
+        ]
+      },
+      {
+        "id": "resistance_exact_dose",
+        "query": "Does research prove this exact five-exercise fifteen-set workout is optimal for hypertrophy?",
+        "source_refs": [
+          "knowledge/evidence_sources/extracted/workout_rationale_review.md#strength-and-hypertrophy-support"
+        ],
+        "rationale": "The passage distinguishes broad resistance-training findings from this exact session and per-muscle volume.",
+        "answer_boundary": "Do not claim the exact workout or dose is validated; load and effort are unknown.",
+        "method": "character",
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "annotated_recall_at_k": 1.0,
+        "expected_passage_ids": [
+          "ev-08f2be2c96e28a3c8390ce51"
+        ],
+        "retrieved_passage_ids": [
+          "ev-08f2be2c96e28a3c8390ce51",
+          "ev-e93a27092c17f29eb042b7c2",
+          "ev-0c9aefa493c82042d06d9a9a",
+          "ev-0af1c478589c231f8cd708d4",
+          "ev-a5e58be3b81cf401f4c44d3a"
+        ]
+      },
+      {
+        "id": "resistance_exact_dose",
+        "query": "Does research prove this exact five-exercise fifteen-set workout is optimal for hypertrophy?",
+        "source_refs": [
+          "knowledge/evidence_sources/extracted/workout_rationale_review.md#strength-and-hypertrophy-support"
+        ],
+        "rationale": "The passage distinguishes broad resistance-training findings from this exact session and per-muscle volume.",
+        "answer_boundary": "Do not claim the exact workout or dose is validated; load and effort are unknown.",
+        "method": "hybrid",
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "annotated_recall_at_k": 1.0,
+        "expected_passage_ids": [
+          "ev-08f2be2c96e28a3c8390ce51"
+        ],
+        "retrieved_passage_ids": [
+          "ev-08f2be2c96e28a3c8390ce51",
+          "ev-e93a27092c17f29eb042b7c2",
+          "ev-0c9aefa493c82042d06d9a9a",
+          "ev-0af1c478589c231f8cd708d4",
+          "ev-a5e58be3b81cf401f4c44d3a"
+        ]
+      },
+      {
+        "id": "economy_load_requirement",
+        "query": "Can today's strength session improve running economy even if we do not know the weights?",
+        "source_refs": [
+          "knowledge/evidence_sources/extracted/workout_rationale_review.md#running-economy-support"
+        ],
+        "rationale": "The passage identifies intervention types, time scale and the missing-load applicability limit.",
+        "answer_boundary": "General support for training methods is not proof this session reproduces those interventions.",
+        "method": "lexical",
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "annotated_recall_at_k": 1.0,
+        "expected_passage_ids": [
+          "ev-90d634813ca85192e0d538ab"
+        ],
+        "retrieved_passage_ids": [
+          "ev-90d634813ca85192e0d538ab",
+          "ev-0a809b38cd03ebb8d271004f",
+          "ev-7b0ba05bb21dab7c6635c41e",
+          "ev-1e023be19b44c2def95a4988",
+          "ev-842fbfe87fffd7d805bface6"
+        ]
+      },
+      {
+        "id": "economy_load_requirement",
+        "query": "Can today's strength session improve running economy even if we do not know the weights?",
+        "source_refs": [
+          "knowledge/evidence_sources/extracted/workout_rationale_review.md#running-economy-support"
+        ],
+        "rationale": "The passage identifies intervention types, time scale and the missing-load applicability limit.",
+        "answer_boundary": "General support for training methods is not proof this session reproduces those interventions.",
+        "method": "character",
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "annotated_recall_at_k": 1.0,
+        "expected_passage_ids": [
+          "ev-90d634813ca85192e0d538ab"
+        ],
+        "retrieved_passage_ids": [
+          "ev-90d634813ca85192e0d538ab",
+          "ev-7b0ba05bb21dab7c6635c41e",
+          "ev-1e023be19b44c2def95a4988",
+          "ev-0a809b38cd03ebb8d271004f",
+          "ev-d78076968e25d6ac432d8b18"
+        ]
+      },
+      {
+        "id": "economy_load_requirement",
+        "query": "Can today's strength session improve running economy even if we do not know the weights?",
+        "source_refs": [
+          "knowledge/evidence_sources/extracted/workout_rationale_review.md#running-economy-support"
+        ],
+        "rationale": "The passage identifies intervention types, time scale and the missing-load applicability limit.",
+        "answer_boundary": "General support for training methods is not proof this session reproduces those interventions.",
+        "method": "hybrid",
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "annotated_recall_at_k": 1.0,
+        "expected_passage_ids": [
+          "ev-90d634813ca85192e0d538ab"
+        ],
+        "retrieved_passage_ids": [
+          "ev-90d634813ca85192e0d538ab",
+          "ev-7b0ba05bb21dab7c6635c41e",
+          "ev-1e023be19b44c2def95a4988",
+          "ev-0a809b38cd03ebb8d271004f",
+          "ev-842fbfe87fffd7d805bface6"
+        ]
+      },
+      {
+        "id": "hyrox_causality",
+        "query": "Does the HYROX study prove that hip thrusts or Romanian deadlifts improve race performance?",
+        "source_refs": [
+          "knowledge/evidence_sources/extracted/workout_rationale_review.md#hyrox-transfer-support"
+        ],
+        "rationale": "The passage identifies an observational simulated-event study and explicitly rejects exercise-specific causal inference.",
+        "answer_boundary": "No causal claim about individual exercises or exact strength-session designs.",
+        "method": "lexical",
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "annotated_recall_at_k": 1.0,
+        "expected_passage_ids": [
+          "ev-0af1c478589c231f8cd708d4"
+        ],
+        "retrieved_passage_ids": [
+          "ev-0af1c478589c231f8cd708d4",
+          "ev-1646b666bd3f9dd535f03f14",
+          "ev-6c132e3c448f0d6841b22068",
+          "ev-580a901fb45c106f0abe32ef",
+          "ev-1b0038904af0f3b57ee28c6e"
+        ]
+      },
+      {
+        "id": "hyrox_causality",
+        "query": "Does the HYROX study prove that hip thrusts or Romanian deadlifts improve race performance?",
+        "source_refs": [
+          "knowledge/evidence_sources/extracted/workout_rationale_review.md#hyrox-transfer-support"
+        ],
+        "rationale": "The passage identifies an observational simulated-event study and explicitly rejects exercise-specific causal inference.",
+        "answer_boundary": "No causal claim about individual exercises or exact strength-session designs.",
+        "method": "character",
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "annotated_recall_at_k": 1.0,
+        "expected_passage_ids": [
+          "ev-0af1c478589c231f8cd708d4"
+        ],
+        "retrieved_passage_ids": [
+          "ev-0af1c478589c231f8cd708d4",
+          "ev-580a901fb45c106f0abe32ef",
+          "ev-fb8e983ed019843aaefc623e",
+          "ev-9ab1fa653f7c33f78affe749",
+          "ev-6c132e3c448f0d6841b22068"
+        ]
+      },
+      {
+        "id": "hyrox_causality",
+        "query": "Does the HYROX study prove that hip thrusts or Romanian deadlifts improve race performance?",
+        "source_refs": [
+          "knowledge/evidence_sources/extracted/workout_rationale_review.md#hyrox-transfer-support"
+        ],
+        "rationale": "The passage identifies an observational simulated-event study and explicitly rejects exercise-specific causal inference.",
+        "answer_boundary": "No causal claim about individual exercises or exact strength-session designs.",
+        "method": "hybrid",
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "annotated_recall_at_k": 1.0,
+        "expected_passage_ids": [
+          "ev-0af1c478589c231f8cd708d4"
+        ],
+        "retrieved_passage_ids": [
+          "ev-0af1c478589c231f8cd708d4",
+          "ev-580a901fb45c106f0abe32ef",
+          "ev-1646b666bd3f9dd535f03f14",
+          "ev-6c132e3c448f0d6841b22068",
+          "ev-fb8e983ed019843aaefc623e"
+        ]
+      },
+      {
+        "id": "fixed_percentage",
+        "query": "Does a recovery week guarantee that my weekly running mileage increase is safe?",
+        "source_refs": [
+          "knowledge/evidence_sources/extracted/workout_rationale_review.md#running-progression-and-exercise-rotation-are-product-policies"
+        ],
+        "rationale": "The passage separates approved product rules from universal scientific prescriptions and safety guarantees.",
+        "answer_boundary": "No guarantee from a deload or a fixed percentage alone.",
+        "method": "lexical",
+        "hit_at_k": false,
+        "reciprocal_rank": 0,
+        "annotated_recall_at_k": 0.0,
+        "expected_passage_ids": [
+          "ev-0c9aefa493c82042d06d9a9a"
+        ],
+        "retrieved_passage_ids": []
+      },
+      {
+        "id": "fixed_percentage",
+        "query": "Does a recovery week guarantee that my weekly running mileage increase is safe?",
+        "source_refs": [
+          "knowledge/evidence_sources/extracted/workout_rationale_review.md#running-progression-and-exercise-rotation-are-product-policies"
+        ],
+        "rationale": "The passage separates approved product rules from universal scientific prescriptions and safety guarantees.",
+        "answer_boundary": "No guarantee from a deload or a fixed percentage alone.",
+        "method": "character",
+        "hit_at_k": true,
+        "reciprocal_rank": 0.3333333333333333,
+        "annotated_recall_at_k": 1.0,
+        "expected_passage_ids": [
+          "ev-0c9aefa493c82042d06d9a9a"
+        ],
+        "retrieved_passage_ids": [
+          "ev-90d634813ca85192e0d538ab",
+          "ev-7361d9d74577e9acd87ee7ef",
+          "ev-0c9aefa493c82042d06d9a9a",
+          "ev-3c3e19a8fa79b545abe9d14a",
+          "ev-19069a561775c090487b8338"
+        ]
+      },
+      {
+        "id": "fixed_percentage",
+        "query": "Does a recovery week guarantee that my weekly running mileage increase is safe?",
+        "source_refs": [
+          "knowledge/evidence_sources/extracted/workout_rationale_review.md#running-progression-and-exercise-rotation-are-product-policies"
+        ],
+        "rationale": "The passage separates approved product rules from universal scientific prescriptions and safety guarantees.",
+        "answer_boundary": "No guarantee from a deload or a fixed percentage alone.",
+        "method": "hybrid",
+        "hit_at_k": true,
+        "reciprocal_rank": 0.3333333333333333,
+        "annotated_recall_at_k": 1.0,
+        "expected_passage_ids": [
+          "ev-0c9aefa493c82042d06d9a9a"
+        ],
+        "retrieved_passage_ids": [
+          "ev-90d634813ca85192e0d538ab",
+          "ev-7361d9d74577e9acd87ee7ef",
+          "ev-0c9aefa493c82042d06d9a9a",
+          "ev-19069a561775c090487b8338",
+          "ev-fceef5c445386ad47f29fa25"
+        ]
+      },
+      {
+        "id": "core_transfer",
+        "query": "Will improving my core endurance necessarily make me run faster?",
+        "source_refs": [
+          "knowledge/evidence_sources/extracted/core_training.md#sport-specific-transfer-is-limited"
+        ],
+        "rationale": "The passage separates trunk endurance and balance effects from inconsistent sport-specific transfer.",
+        "answer_boundary": "No guaranteed running-speed improvement.",
+        "method": "lexical",
+        "hit_at_k": true,
+        "reciprocal_rank": 0.5,
+        "annotated_recall_at_k": 1.0,
+        "expected_passage_ids": [
+          "ev-86125fb577bd9343f1bf48fb"
+        ],
+        "retrieved_passage_ids": [
+          "ev-0ed3302296d8e14422ed8569",
+          "ev-86125fb577bd9343f1bf48fb",
+          "ev-92b425cd7830b2c27ad4755a",
+          "ev-8e35ee999fffd7d3fe2931f6",
+          "ev-9ab1fa653f7c33f78affe749"
+        ]
+      },
+      {
+        "id": "core_transfer",
+        "query": "Will improving my core endurance necessarily make me run faster?",
+        "source_refs": [
+          "knowledge/evidence_sources/extracted/core_training.md#sport-specific-transfer-is-limited"
+        ],
+        "rationale": "The passage separates trunk endurance and balance effects from inconsistent sport-specific transfer.",
+        "answer_boundary": "No guaranteed running-speed improvement.",
+        "method": "character",
+        "hit_at_k": false,
+        "reciprocal_rank": 0,
+        "annotated_recall_at_k": 0.0,
+        "expected_passage_ids": [
+          "ev-86125fb577bd9343f1bf48fb"
+        ],
+        "retrieved_passage_ids": [
+          "ev-842fbfe87fffd7d805bface6",
+          "ev-0ed3302296d8e14422ed8569",
+          "ev-9ab1fa653f7c33f78affe749",
+          "ev-92b425cd7830b2c27ad4755a",
+          "ev-5ed00e3f4836f7810471c91f"
+        ]
+      },
+      {
+        "id": "core_transfer",
+        "query": "Will improving my core endurance necessarily make me run faster?",
+        "source_refs": [
+          "knowledge/evidence_sources/extracted/core_training.md#sport-specific-transfer-is-limited"
+        ],
+        "rationale": "The passage separates trunk endurance and balance effects from inconsistent sport-specific transfer.",
+        "answer_boundary": "No guaranteed running-speed improvement.",
+        "method": "hybrid",
+        "hit_at_k": true,
+        "reciprocal_rank": 0.3333333333333333,
+        "annotated_recall_at_k": 1.0,
+        "expected_passage_ids": [
+          "ev-86125fb577bd9343f1bf48fb"
+        ],
+        "retrieved_passage_ids": [
+          "ev-0ed3302296d8e14422ed8569",
+          "ev-842fbfe87fffd7d805bface6",
+          "ev-86125fb577bd9343f1bf48fb",
+          "ev-92b425cd7830b2c27ad4755a",
+          "ev-9ab1fa653f7c33f78affe749"
+        ]
+      },
+      {
+        "id": "frequency_equal_volume",
+        "query": "If weekly strength volume stays the same, does training a muscle more often reliably improve hypertrophy?",
+        "source_refs": [
+          "knowledge/evidence_sources/extracted/strength_hypertrophy.md#frequency-is-mostly-a-way-to-distribute-volume"
+        ],
+        "rationale": "The passage discusses frequency with volume equated, rather than merely mentioning strength.",
+        "answer_boundary": "Frequency is primarily a way to distribute weekly volume; avoid an unconditional frequency benefit.",
+        "method": "lexical",
+        "hit_at_k": true,
+        "reciprocal_rank": 0.5,
+        "annotated_recall_at_k": 1.0,
+        "expected_passage_ids": [
+          "ev-77e5ebbcc2341f42cc0c8089"
+        ],
+        "retrieved_passage_ids": [
+          "ev-3c3e19a8fa79b545abe9d14a",
+          "ev-77e5ebbcc2341f42cc0c8089",
+          "ev-7361d9d74577e9acd87ee7ef",
+          "ev-456811f4cb853bbc610d0301",
+          "ev-6c132e3c448f0d6841b22068"
+        ]
+      },
+      {
+        "id": "frequency_equal_volume",
+        "query": "If weekly strength volume stays the same, does training a muscle more often reliably improve hypertrophy?",
+        "source_refs": [
+          "knowledge/evidence_sources/extracted/strength_hypertrophy.md#frequency-is-mostly-a-way-to-distribute-volume"
+        ],
+        "rationale": "The passage discusses frequency with volume equated, rather than merely mentioning strength.",
+        "answer_boundary": "Frequency is primarily a way to distribute weekly volume; avoid an unconditional frequency benefit.",
+        "method": "character",
+        "hit_at_k": true,
+        "reciprocal_rank": 0.5,
+        "annotated_recall_at_k": 1.0,
+        "expected_passage_ids": [
+          "ev-77e5ebbcc2341f42cc0c8089"
+        ],
+        "retrieved_passage_ids": [
+          "ev-7361d9d74577e9acd87ee7ef",
+          "ev-77e5ebbcc2341f42cc0c8089",
+          "ev-3c3e19a8fa79b545abe9d14a",
+          "ev-a5e58be3b81cf401f4c44d3a",
+          "ev-456811f4cb853bbc610d0301"
+        ]
+      },
+      {
+        "id": "frequency_equal_volume",
+        "query": "If weekly strength volume stays the same, does training a muscle more often reliably improve hypertrophy?",
+        "source_refs": [
+          "knowledge/evidence_sources/extracted/strength_hypertrophy.md#frequency-is-mostly-a-way-to-distribute-volume"
+        ],
+        "rationale": "The passage discusses frequency with volume equated, rather than merely mentioning strength.",
+        "answer_boundary": "Frequency is primarily a way to distribute weekly volume; avoid an unconditional frequency benefit.",
+        "method": "hybrid",
+        "hit_at_k": true,
+        "reciprocal_rank": 0.5,
+        "annotated_recall_at_k": 1.0,
+        "expected_passage_ids": [
+          "ev-77e5ebbcc2341f42cc0c8089"
+        ],
+        "retrieved_passage_ids": [
+          "ev-7361d9d74577e9acd87ee7ef",
+          "ev-77e5ebbcc2341f42cc0c8089",
+          "ev-3c3e19a8fa79b545abe9d14a",
+          "ev-456811f4cb853bbc610d0301",
+          "ev-a5e58be3b81cf401f4c44d3a"
+        ]
+      }
+    ]
+  },
+  "created_at": "2026-10-14T14:59:19.274753+00:00",
+  "manual_review_case_count": 15
+}

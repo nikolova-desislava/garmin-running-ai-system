@@ -1,4 +1,4 @@
-"""Compact saved planning baseline and recurring Other commitments."""
+"""Compact saved planning baseline and recurring commitments."""
 
 from datetime import date, timedelta
 from uuid import uuid4
@@ -39,26 +39,66 @@ def _commitment_fields(item, prefix):
                          placeholder="Dance class, climbing, cycling…")
     weekday = st.selectbox("Every", range(7), index=item.weekday if item else 0,
                            format_func=lambda day: DAYS[day], key=f"{key}_weekday")
-    duration = st.number_input(
-        "Duration in minutes (optional)", min_value=1.0,
-        value=getattr(item.workout, "duration_min", None) if item else None,
-        key=f"{key}_duration",
-    )
+    original_kind = item.workout.activity_type if item else "other"
+    kind = "other" if original_kind == "dance" else original_kind
+    if item and kind != "other":
+        st.caption("Workout type: " + ("HYROX" if getattr(item.workout, "subtype", None) == "hyrox"
+                                      else kind.replace("_", " ").title()))
+    duration = None
+    distance = None
+    subtype = None
+    if kind == "run":
+        subtype = st.selectbox(
+            "Run type", ("easy", "long", "intervals", "tempo"),
+            index=("easy", "long", "intervals", "tempo").index(item.workout.subtype or "easy"),
+            format_func=lambda value: value.title(), key=f"{key}_subtype",
+        )
+        distance = st.number_input(
+            "Distance in km (optional)", min_value=0.1,
+            value=getattr(item.workout, "distance_km", None), step=0.5,
+            key=f"{key}_distance",
+        )
+    else:
+        if kind == "strength":
+            subtype = st.selectbox(
+                "Strength focus", ("lower_body", "upper_body", "full_body", "hyrox"),
+                index=("lower_body", "upper_body", "full_body", "hyrox").index(
+                    item.workout.subtype or "full_body"
+                ),
+                format_func=lambda value: "HYROX" if value == "hyrox" else value.replace("_", " ").title(),
+                key=f"{key}_subtype",
+            )
+        duration = st.number_input(
+            "Duration in minutes (optional)", min_value=1.0,
+            value=getattr(item.workout, "duration_min", None) if item else None,
+            key=f"{key}_duration",
+        )
     starts = st.date_input("Starts", value=item.starts_on if item else date.today(), key=f"{key}_start")
     ends = st.date_input("Ends (optional)", value=item.ends_on if item else None, key=f"{key}_end")
-    intensities = ["easy", "moderate", "hard"]
+    intensities = (["easy", "moderate", "hard"] if kind == "other"
+                   else [None, "very_easy", "easy", "moderate", "hard", "variable"])
     old = getattr(item.workout, "intensity", None) if item else None
     intensity = st.selectbox(
         "Intensity", intensities, index=intensities.index(old) if old in intensities else 1,
-        format_func=lambda value: {"easy": "Easy", "moderate": "Moderate", "hard": "High"}[value],
+        format_func=lambda value: ({"hard": "High", None: "Unspecified"}.get(
+            value, value.replace("_", " ").title() if value else "Unspecified"
+        )),
         key=f"{key}_intensity",
     )
     if remove or (item is None and not name.strip()):
         return None
+    if kind == "run":
+        workout = {"activity_type": "run", "subtype": subtype,
+                   "distance_km": distance, "intensity": intensity}
+    elif kind == "strength":
+        workout = {"activity_type": "strength", "subtype": subtype,
+                   "duration_min": duration, "intensity": intensity}
+    else:
+        workout = {"activity_type": "other", "description": name,
+                   "duration_min": duration, "intensity": intensity}
     return {
         "id": item.id if item else uuid4(), "name": name, "weekday": weekday,
-        "workout": {"activity_type": "other", "description": name,
-                    "duration_min": duration, "intensity": intensity},
+        "workout": workout,
         "starts_on": starts, "ends_on": ends,
     }
 
@@ -121,7 +161,7 @@ def _render_editor(session_factory, saved, week_start):
         )
 
         st.markdown("### Recurring commitments")
-        st.caption("External activities use one common Other category. Their intensity helps the plan coordinate demand.")
+        st.caption("Runs and Strength/HYROX commitments keep their workout details. Other activities use one shared category and an intensity estimate.")
         commitments = []
         for item in (*original.commitments, None):
             with st.container(border=True):

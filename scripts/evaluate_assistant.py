@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from garmin_training.assistant_evaluation import (
-    evaluate_retrieval, load_assistant_review_cases, load_assistant_scenarios,
+    evaluate_retrieval, evaluate_evidence_support, load_assistant_review_cases, load_assistant_scenarios,
 )
 
 
@@ -38,6 +38,14 @@ def _report(result: dict) -> str:
     )
     if not failures:
         lines.append("- None in this annotated set.")
+    support = result['evidence_support']
+    lines.extend(['', '## Exact evidence-passage retrieval', '',
+                  'Assistant-authored development annotations; human review pending. These test whether a relevant supporting or limiting passage is retrieved, not whether a generated answer entails it.',
+                  '', '| Method | Cases | Annotated hit@5 | MRR@5 |', '| --- | ---: | ---: | ---: |'])
+    for method, summary in support['summaries'].items():
+        lines.append(f"| {method} | {support['case_count']} | {summary['hit_at_k']:.1%} | {summary['mrr_at_k']:.3f} |")
+    lines.extend(['', 'Missed annotated passages:'])
+    lines.extend(f"- {row['method']} / {row['id']}" for row in support['results'] if not row['hit_at_k'])
     return "\n".join(lines) + "\n"
 
 
@@ -50,6 +58,7 @@ def main():
     scenarios = load_assistant_scenarios()
     review_cases = load_assistant_review_cases()
     result = evaluate_retrieval(scenarios)
+    result['evidence_support'] = evaluate_evidence_support()
     result["created_at"] = datetime.now(timezone.utc).isoformat()
     result["manual_review_case_count"] = len(review_cases)
     args.output_dir.mkdir(parents=True)

@@ -1,0 +1,19 @@
+# Tested direct dependencies for the planner, assistant, demo and Streamlit UI.
+# Python 3.12. This pins direct dependencies; it is not a transitive lockfile.
+pandas==3.0.5
+numpy==2.5.3
+matplotlib==3.11.1
+seaborn==0.13.2
+scikit-learn==1.9.0
+joblib==1.6.0
+openai==3.13.0
+python-dotenv==1.2.3
+PyYAML==6.0.3
+streamlit==1.64.0
+streamlit-calendar==1.4.0
+SQLAlchemy==2.0.54
+alembic==1.20.0
+psycopg[binary]==3.3.6
+pydantic==2.13.5
+jsonschema==4.26.0
+langgraph==1.2.14

@@ -1,12 +1,12 @@
 # Recurring classes on the calendar
 
-Recurring commitments in **Profile → Edit baseline and commitments** now create
-ordinary dated calendar requests. Save an external activity as a named `Other`
-commitment with its weekday, intensity, optional duration and first/last eligible dates. Saving applies it to the
+Recurring commitments create ordinary dated calendar requests. The guided plan
+can save typed runs, Strength/HYROX sessions, or a named `Other` activity with its
+weekday and relevant optional details. Saving applies it to the
 selected current/future week; opening another current/future Training week or
 starting plan generation applies that week's occurrences before loading inputs.
 
-The commitment counts toward the existing Other/external workload context. A
+An Other commitment counts toward the existing external workload context. A
 Friday class does not invent a dance category or create an additional AI-scheduled
 dance day. Existing conflict validation reports incompatible targets before a
 paid generation call.

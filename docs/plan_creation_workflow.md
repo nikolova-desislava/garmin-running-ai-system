@@ -14,11 +14,13 @@ Plan → **Create plan**:
    for the running baseline and recurring commitments.
 2. Choose a supported primary goal, optional secondary goal, and
    one run/strength rhythm for all four weeks. Auto remains null in the plan
-   configuration; its initial recommendation is two days per category, bounded
-   by commitments and remaining dates. Exact numbers (including zero) are never
+   configuration. Auto starts from 2 runs + 1 supporting strength session for a
+   running-primary plan, 2 runs + 1 HYROX + 1 supporting strength session for a
+   HYROX-primary plan, and 3 strength sessions for a strength-primary plan. Fixed
+   commitments and remaining dates bound those defaults. Exact numbers (including zero) are never
    silently reduced.
-3. Review existing commitments and add named Other activities with Easy,
-   Moderate or High intensity and optional duration. One-off commitments can be
+3. Review existing commitments and add a typed run (style and optional distance),
+   Strength (lower/upper/full-body), HYROX, or named Other activity. One-off commitments can be
    removed directly, a recurring date can be skipped without recreation, and a
    recurring series can be removed. Accepted removals use the existing versioned
    calendar lifecycle; completed work remains protected.
@@ -42,6 +44,36 @@ It resolves defaults/overrides once into `WeeklyTargets`, supplies those inputs
 to the existing builders, and uses their existing concrete-session adapters for
 every week. The selected plan goal supplies the builders' goal context; saved
 long-term goals remain unchanged and provide initial UI suggestions.
+
+`joint_schedule.py` then coordinates the already-composed running and hybrid
+intentions. It enumerates bounded candidate arrangements, rejects candidates that
+violate fixed dates, recovery/unavailable dates, completed history or the approved
+same-day rules, and ranks the remainder by explicit recovery-shape penalties. Long
+runs carry medium lower-body demand (high for progressive/hotspot variants), while
+quality runs carry high lower-body and high-intensity demand. Tempo and interval
+sessions can share a date only with upper-body strength. HYROX can share a date only with a
+user-added easy/very-easy Other commitment. Other generated pairings are rejected.
+The score discourages consecutive high-intensity sessions, consecutive medium/high
+lower-body demand, a long run adjacent to quality/HYROX/lower-body strength, category
+streaks and avoidable two-session days. These are transparent planning heuristics,
+not a calibrated fatigue model.
+
+The broad strength-frequency default is bounded by the 2026 ACSM position stand
+(all major muscle groups at least twice weekly) and the earlier ACSM progression
+model (2–3 days for novice resistance training). Concurrent-training evidence
+supports treating high-intensity endurance plus lower-body resistance work
+cautiously, but it does not prove these exact calendar penalties or pairings. The
+pair rules and penalty weights therefore remain reviewable application policy:
+https://pubmed.ncbi.nlm.nih.gov/41843416/,
+https://pubmed.ncbi.nlm.nih.gov/19204579/,
+https://pubmed.ncbi.nlm.nih.gov/29658408/.
+
+When an API key is configured, one structured model call chooses only among the
+validator-passed candidates for all four weeks. It cannot edit workouts, counts,
+dates outside a candidate, or fixed commitments. The chosen candidate IDs are
+frozen in the preview and reused during acceptance, so acceptance makes no second
+model call. Missing/failed model access falls back to the lowest-penalty validated
+candidate and is disclosed in the preview.
 
 Before acceptance, weekly target records and plan records are unchanged.
 The UI uses the existing recurring ledger to materialize explicitly saved classes
@@ -73,7 +105,7 @@ single-current-outlook pointer. Legacy overlapping multiweek accepted windows
 require a non-overlapping start; no fuzzy lineage merge or historical rewrite is
 performed.
 
-## Other activities and retained history
+## Typed commitments and retained history
 
 New dance/classes are named Other activities. Existing `dance` records keep their
 stored category and remain editable. New commitment intensity uses existing
@@ -82,6 +114,11 @@ commitments enter the same conservative running coordination check as existing
 hard dance/strength commitments. These are prescribed demands, not measured
 fatigue. A completed accepted Other workout keeps its explicit category without
 inventing duration, distance or exertion.
+
+Run and Strength/HYROX commitments reuse the existing typed calendar contract and
+the same recurring occurrence ledger. They are composed by the running or hybrid
+builder and count toward the selected weekly rhythm; they are not added again as
+generic sessions.
 
 ## Verification and limits
 
@@ -98,8 +135,13 @@ No application workout records or paid calls are used in verification.
 
 Eight/twelve-week horizons and goal-specific race strategies remain future work.
 This release intentionally uses the current four-week workout policies. Auto is
-a simple capacity recommendation, not a learned optimizer or fitness assessment.
+a goal-specific product default, not a learned optimizer or fitness assessment.
 Advanced legacy weekly planning remains available for compatibility.
+
+Shared-scheduler verification on 2026-10-15: the synthetic core release check
+passed 319 tests, including plan acceptance/reconstruction, assistant context,
+calendar lifecycle, running/hybrid composition and joint-schedule constraints.
+No paid model call or application record was used.
 
 ## Interface and navigation
 

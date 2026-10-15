@@ -76,7 +76,7 @@ def _workout(item, outcome, lookup) -> WorkoutView:
         distance_km=distance, purpose=item.purpose, fallback=item.fallback,
         run_format=item.run_format,
         exercises=tuple(_exercise_view(raw, lookup) for raw in item.exercises),
-        fixed=item.is_fixed,
+        fixed=item.is_fixed, calendar_request_id=item.calendar_request_id,
         completed=bool(outcome and outcome.status in {"completed", "modified"}),
         outcome=outcome_data,
         source_refs=(f"plan_version:{item.plan_version_id}", f"planned_session:{item.id}"),
@@ -112,10 +112,17 @@ def load_week_context(
     state = build_athlete_state_snapshot(
         session, cutoff=as_of, commitment_start=start, commitment_end=start + timedelta(days=27),
     )
-    goals = tuple({
-        "id": str(goal.id), "title": goal.title, "focus_key": goal.focus_key,
-        "intent": goal.intent, "priority": goal.priority, "deadline": goal.deadline.isoformat() if goal.deadline else None,
-    } for goal in state.goals if goal.status == "active")
+    names = {f"calendar_request:{request.id}": view.recurring_names.get(request.id)
+             or getattr(request.workout, "description", None) for request in view.requests}
+    commitments = tuple(item.model_copy(update={"name": names[item.commitment_id]})
+                        if not item.name and names.get(item.commitment_id) else item
+                        for item in state.future_commitments)
+    saved_goals = tuple(goal.model_dump(mode="json") for goal in state.goals if goal.status == "active")
+    goals = saved_goals
+    if guided.get("configuration"):
+        from garmin_training.plan_workflow import PlanConfiguration, configuration_goals
+        goals = tuple(goal.model_dump(mode="json") for goal in configuration_goals(
+            PlanConfiguration.model_validate(guided["configuration"])))
     recovery = tuple(item.model_dump(mode="json") for item in state.recovery_observations)
     missing = tuple(item.message for item in state.missing_data)
     raw = {
@@ -126,13 +133,19 @@ def load_week_context(
         "baseline": [item.model_dump(mode="json") for item in state.declared_baseline],
         "actual_history": [item.model_dump(mode="json") for item in state.actual_exposures],
         "profile": state.profile.model_dump(mode="json") if state.profile else {},
+        "as_of": as_of.isoformat(), "saved_goals": saved_goals,
+        "weekly_targets": view.targets.model_dump(mode="json"),
+        "calendar_validation": view.validation.model_dump(mode="json"),
+        "future_commitments": [item.model_dump(mode="json") for item in commitments],
     }
     fingerprint = sha256(json.dumps(raw, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     context = WeekView(
-        week_start=start, week_end=start + timedelta(days=6),
+        week_start=start, week_end=start + timedelta(days=6), as_of=as_of,
         plan_version_id=view.accepted.id if view.accepted else None,
         plan_focus=view.accepted.focus if view.accepted else None,
         workouts=workouts, goals=goals, recovery=recovery, missing_data=missing,
+        saved_goals=saved_goals, weekly_targets=view.targets,
+        calendar_validation=view.validation, future_commitments=commitments,
         source_fingerprint=fingerprint,
         outlook=outlook_summary(outlook),
         athlete_baseline=tuple(item.model_dump(mode="json") for item in state.declared_baseline),
@@ -174,7 +187,8 @@ def preview_context(preview, week_index: int) -> WeekView:
         duration_min=raw.get("duration_min"), distance_km=(raw.get("workout") or {}).get("distance_km"),
         purpose=raw.get("purpose", ""), fallback=raw.get("fallback", ""), run_format=raw.get("run_format"),
         exercises=tuple(_exercise_view(e, lookup) for e in raw.get("exercises", [])),
-        fixed=bool(raw.get("is_fixed")), source_refs=(f"preview:{preview.id}",),
+        fixed=bool(raw.get("is_fixed")), calendar_request_id=raw.get("calendar_request_id"),
+        source_refs=(f"preview:{preview.id}",),
         completed=factual_outcome(raw) is not None, outcome=factual_outcome(raw),
         rationale=recorded_rationale(raw, outlook, originals),
     ) for index, raw in enumerate(plan["sessions"]))
@@ -182,6 +196,8 @@ def preview_context(preview, week_index: int) -> WeekView:
     fingerprint = sha256(preview.model_dump_json().encode()).hexdigest()
     return WeekView(
         week_start=date.fromisoformat(plan["week_start"]), week_end=date.fromisoformat(plan["week_end"]),
+        as_of=preview.cutoff, weekly_targets=preview.resolved_targets[week_index],
+        future_commitments=state.future_commitments,
         context_kind="preview", context_id=str(preview.id), plan_focus=plan.get("focus"),
         workouts=workouts, outlook=outlook_summary(outlook), source_fingerprint=fingerprint,
         goals=tuple(g.model_dump(mode="json") for g in state.goals),

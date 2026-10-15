@@ -24,7 +24,7 @@ def total(week):
 
 
 def test_one_cycle_builds_then_holds_until_baseline_review():
-    assert [week_distance(18.0, i) for i in range(8)] == [18, 20, 22.5, 18, 22.5, 22.5, 22.5, 18]
+    assert [week_distance(18.0, i) for i in range(8)] == [18, 19, 21, 19, 21, 21, 21, 19]
     assert week_distance(18.0, 2, hold=True) == 18
     assert week_distance(None, 2) is None
     assert week_distance(0.0, 2) == 0
@@ -225,7 +225,7 @@ def test_planned_hyrox_conditioning_reduces_quality_without_cutting_easy_baselin
     hybrid = build_hybrid_outlook(state, value.horizon, weeks, result)
     assert any(x.family == "hyrox_conditioning" for x in hybrid.weeks[2].sessions)
     assert result.weeks[2].long_run_variant == "comfortable"
-    assert total(result.weeks[2]) == 22.5
+    assert total(result.weeks[2]) == 21
     quality = next(x for x in result.weeks[2].sessions if x.structure.primary_role == "quality")
     assert quality.structure.prescribed_running_distance_km() <= 4.5
     # Ordinary strength in the opening week does not reduce the running baseline.
@@ -246,7 +246,8 @@ def test_fixed_fractional_quality_distance_is_preserved_by_composed_workout(outl
     assert all(x.distance_metres % 100 == 0 for x in fixed.structure.segments if x.kind == "work")
 
 
-def test_new_policy_claims_resolve_sources_and_do_not_relabel_old_plans():
+@pytest.mark.parametrize("policy_version", ["running-allocation-v1", "running-allocation-v2"])
+def test_new_policy_claims_resolve_sources_and_do_not_relabel_old_plans(policy_version):
     from uuid import uuid4
     from garmin_training.assistant_contracts import WorkoutView, WorkoutRationale
     from garmin_training.planning_claims import workout_planning_claims
@@ -257,7 +258,7 @@ def test_new_policy_claims_resolve_sources_and_do_not_relabel_old_plans():
     )
     old = workout_planning_claims(workout)
     new = workout_planning_claims(workout.model_copy(update={"rationale": WorkoutRationale(
-        status="recorded", decisions=({"policy_refs": ["running-allocation-v1"]},),
+        status="recorded", decisions=({"policy_refs": [policy_version]},),
     )}))
     assert not any("running_policy_research_2026_10" in ref for claim in old for ref in claim.evidence_refs)
     linked = [claim for claim in new if any("running_policy_research_2026_10" in ref for ref in claim.evidence_refs)]
@@ -287,5 +288,6 @@ def test_recovery_uses_achievable_composed_peak_when_session_limits_bind(outlook
     result = build_running_trajectory(value.model_copy(update={
         "state": value.state.model_copy(update={"declared_baseline": observations})}))
     peak = max(total(w) for w in result.weeks[:3])
-    assert total(result.weeks[3]) == pytest.approx(peak * 0.8)
+    recovery_target = round(peak * 0.9 * 2) / 2
+    assert recovery_target - 0.5 <= total(result.weeks[3]) <= recovery_target
     assert any("composed peak" in r for d in result.weeks[3].decisions for r in d.reasons)

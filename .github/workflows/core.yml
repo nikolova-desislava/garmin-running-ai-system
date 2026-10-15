@@ -1,0 +1,31 @@
+name: Core planner and assistant
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  synthetic-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      OPENAI_API_KEY: ""
+      ASSISTANT_LANGFUSE_ENABLED: "false"
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-dev.txt
+            requirements-core.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python scripts/check_core.py
+      - run: python scripts/evaluate_assistant.py --output-dir artifacts/ci-assistant-evaluation
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: offline-assistant-evaluation
+          path: artifacts/ci-assistant-evaluation

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from sqlalchemy import func, select
 
-from garmin_training.db.models import CalendarWorkoutRequest, PlannedSession, PlanVersion, SessionOutcome, TrainingPlan
+from garmin_training.db.models import CalendarWorkoutRequest, PlannedSession, PlanVersion, SessionOutcome
 
 
 def request_completion_dates(session, request_ids=None, *, as_of=None):
@@ -72,9 +72,10 @@ def complete_workout_request(
         return existing[request_id]
     # A prescribed workout already has a feedback record location. Reuse it so
     # performed prescriptions remain protected and facts are not duplicated.
-    planned = session.scalars(select(PlannedSession).join(PlanVersion).join(TrainingPlan).where(
-        PlannedSession.calendar_request_id == request_id, PlanVersion.status == "accepted",
-        TrainingPlan.status == "active")).all()
+    # Other accepted weeks remain authoritative after the active-week pointer
+    # moves. Reuse their feedback record instead of creating a direct completion.
+    planned = session.scalars(select(PlannedSession).join(PlanVersion).where(
+        PlannedSession.calendar_request_id == request_id, PlanVersion.status == "accepted")).all()
     if len(planned) > 1:
         raise ValueError("More than one accepted workout links to this request; record feedback on its card.")
     if planned:

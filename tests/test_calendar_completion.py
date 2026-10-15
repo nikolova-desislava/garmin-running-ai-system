@@ -146,6 +146,41 @@ def test_linked_workout_uses_existing_feedback_and_counts_once(engine):
             undo_request_completion(session, request.id)
 
 
+def test_completion_links_to_previous_accepted_week_after_active_week_changes(engine):
+    from garmin_training.athlete_state import build_athlete_state_snapshot
+    from garmin_training.manual_planning import change_accepted_workout
+    with Session(engine) as session:
+        request, payload = requested_plan(session)
+        original = create_plan_draft(session, payload, rendered_markdown='')
+        accept_plan_version(session, original.id)
+        next_week = sample_plan()
+        next_week.update(week_start='2026-09-28', week_end='2026-10-04')
+        next_week['sessions'][0].update(date='2026-09-28')
+        latest = create_plan_draft(session, next_week, rendered_markdown='')
+        accept_plan_version(session, latest.id)
+        assert original.status == 'accepted'
+        assert original.training_plan.status == 'superseded'
+        complete_workout_request(session, request.id, actual_distance_km=5.2, actual_difficulty='harder')
+        complete_workout_request(session, request.id)
+        identity, workout_id = request.id, original.sessions[0].id
+        session.commit()
+    with Session(engine) as session:
+        assert session.get(CalendarWorkoutRequest, identity).completed_on is None
+        outcomes = session.scalars(select(SessionOutcome)).all()
+        assert len(outcomes) == 1
+        assert outcomes[0].planned_session_id == workout_id
+        assert outcomes[0].actual_distance_km == 5.2
+        assert outcomes[0].difficulty == 'harder'
+        assert outcomes[0].actual_duration_min is None
+        state = build_athlete_state_snapshot(session, cutoff=TODAY,
+                                             commitment_start=MONDAY, commitment_end=SUNDAY)
+        assert len(state.actual_exposures) == 1
+        assert state.actual_exposures[0].actual.distance_km == 5.2
+        assert validate_saved_week(session, MONDAY, as_of=TODAY).progress['run'].accounted_days == 1
+        with pytest.raises(ValueError, match='protected'):
+            change_accepted_workout(session, workout_id, delete=True, as_of=TODAY)
+
+
 def test_existing_feedback_is_not_overwritten_by_completion_click(engine):
     with Session(engine) as session:
         request, payload = requested_plan(session)

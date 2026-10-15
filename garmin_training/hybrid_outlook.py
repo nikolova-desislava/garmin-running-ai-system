@@ -10,6 +10,7 @@ unmeasured completion facts.
 from __future__ import annotations
 
 from datetime import date, timedelta
+from itertools import combinations
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Annotated, Literal
 from uuid import UUID, uuid5
@@ -30,14 +31,20 @@ if TYPE_CHECKING:
     from garmin_training.training_outlook import RollingPlanningHorizon
 
 
-HYBRID_OUTLOOK_VERSION = "hybrid-outlook-v1"
+HYBRID_OUTLOOK_VERSION = "hybrid-outlook-v2"
 _IDENTITY_NAMESPACE = UUID("f2c8889c-0e6f-4c28-9b62-b2cf3ca9a7b0")
+_AUTO_STRENGTH_DAYS = {
+    "running.performance": 1,
+    "hyrox.performance": 2,
+    "strength.general": 3,
+}
 
 HybridFamily = Literal[
     "lower_body_strength",
     "upper_body_strength",
     "full_body_hybrid_strength",
     "hyrox_station_support",
+    "hyrox_strength_endurance",
     "hyrox_conditioning",
 ]
 HybridAction = Literal["introduce", "repeat", "maintain", "replace", "reduce", "needs_clarification"]
@@ -202,6 +209,10 @@ _FAMILY_CONFIG = MappingProxyType({
         "archetype": "hyrox", "blueprint": "hyrox_strength_station", "stimulus": "hyrox_conditioning", "quality": "hyrox_conditioning",
         "template": "hyrox_station_support", "body": "full_body",
     },
+    "hyrox_strength_endurance": {
+        "archetype": "hyrox", "blueprint": "hyrox_strength_station", "stimulus": "strength_endurance",
+        "quality": "strength_endurance", "template": "hyrox_station_support", "body": "full_body",
+    },
     "hyrox_conditioning": {
         "archetype": "hyrox", "blueprint": "hyrox_conditioning", "stimulus": "hyrox_conditioning", "quality": "hyrox_conditioning",
         "template": "hyrox_conditioning", "body": "full_body",
@@ -249,20 +260,42 @@ def _excluded_exercises(state: AthleteStateSnapshot) -> tuple[str, ...]:
     return tuple(sorted(excluded))
 
 
-def _family_sequence(*, count: int, hyrox_goal: bool, conditioning: bool) -> tuple[HybridFamily, ...]:
+def _family_sequence(
+    *, count: int, goal_focus: str | None, conditioning: bool = False,
+    existing: tuple[HybridFamily, ...] = (),
+) -> tuple[HybridFamily, ...]:
     if count <= 0:
         return ()
-    if count == 1:
-        return ("full_body_hybrid_strength",)
-    values: list[HybridFamily] = ["lower_body_strength"]
-    if hyrox_goal:
-        values.append("hyrox_conditioning" if conditioning else "hyrox_station_support")
-    else:
-        values.append("upper_body_strength")
-    if count >= 3:
-        values.append("full_body_hybrid_strength")
-    if count >= 4:
-        values.append("upper_body_strength" if hyrox_goal else "hyrox_station_support")
+    if goal_focus == "hyrox.performance":
+        # HYROX Auto plans contain one actual HYROX session and one supporting
+        # strength session. A typed fixed commitment can satisfy either slot.
+        desired: list[HybridFamily] = [
+            "hyrox_conditioning" if conditioning else "hyrox_strength_endurance",
+            "lower_body_strength", "upper_body_strength",
+            "full_body_hybrid_strength",
+        ]
+        remaining = list(existing)
+        values = []
+        for family in desired:
+            equivalent = next((item for item in remaining if
+                               item == family or item.startswith("hyrox") and family.startswith("hyrox")), None)
+            if equivalent is not None:
+                remaining.remove(equivalent)
+            else:
+                values.append(family)
+        return tuple(values[:count])
+    desired = (["lower_body_strength"] if goal_focus == "running.performance" else
+               ["full_body_hybrid_strength"]) if count == 1 and not existing else [
+        "lower_body_strength", "upper_body_strength", "full_body_hybrid_strength",
+        "upper_body_strength",
+    ]
+    remaining = list(existing)
+    values = []
+    for family in desired:
+        if family in remaining:
+            remaining.remove(family)
+        else:
+            values.append(family)
     return tuple(values[:count])
 
 
@@ -298,8 +331,10 @@ def _rotation_plan(family: HybridFamily, week_index: int) -> tuple[int, tuple[st
         # Keep the first station (normally sled work, subject to preferences)
         # as the anchor and rotate the secondary station exposure.
         return (week_index - 1, ("hyrox_station",))
+    if family == "hyrox_strength_endurance" and week_index >= 2:
+        return (week_index - 1, ("hyrox_station",))
     if family == "hyrox_conditioning":
-        return (1, ("hyrox_conditioning_station",))
+        return (week_index - 1, ("hyrox_conditioning_station",) if week_index >= 2 else ())
     return (0, ())
 
 
@@ -325,7 +360,7 @@ def _candidate_dates(
     week_input: WeekValidationInput,
     *,
     running_dates: set[date],
-    occupied: set[date],
+    strength_dates: set[date],
     as_of: date,
     preferred_weekdays: tuple[int, ...] | None,
     count: int,
@@ -337,35 +372,64 @@ def _candidate_dates(
     available = [
         day for day in days
         if day >= as_of
-        and day not in occupied
+        # Running dates are provisional until the shared scheduler coordinates
+        # both domains. Keep only same-category facts/commitments unavailable
+        # here so the composer can build every requested hybrid intention.
+        and day not in strength_dates
         and day not in removed
         and day not in week_input.day_policy.unavailable_dates
         and day not in week_input.day_policy.recovery_dates
     ]
-    available.sort(key=lambda day: (
-        int(day in running_dates),
-        preferred.get(day.weekday(), len(preferred) + day.weekday()),
-        day,
-    ))
-    selected = list(available[:count])
-    if len(selected) < count:
-        fallback = [
-            day for day in days
-            if day >= as_of
-            and day not in occupied
-            and day not in removed
-            and day not in week_input.day_policy.unavailable_dates
-            and day not in week_input.day_policy.recovery_dates
-        ]
-        selected.extend(day for day in fallback if day not in selected[:])
-    return tuple(selected[:count])
+    if count <= 0:
+        return ()
+    if len(available) < count:
+        return tuple(available)
+
+    def score(selection: tuple[date, ...]):
+        all_strength = strength_dates | set(selection)
+        kinds = []
+        for day in sorted(running_dates | all_strength):
+            if day in running_dates and day in all_strength:
+                kinds.append("mixed")
+            elif day in running_dates:
+                kinds.append("run")
+            else:
+                kinds.append("strength")
+        streak = longest = 0
+        previous = None
+        same_type_transitions = 0
+        for kind in kinds:
+            if kind == previous and kind != "mixed":
+                streak += 1
+                same_type_transitions += 1
+            else:
+                streak = 1
+            longest = max(longest, streak)
+            previous = kind
+        adjacent_strength = sum(
+            (later - earlier).days == 1
+            for earlier, later in zip(sorted(all_strength), sorted(all_strength)[1:])
+        )
+        preference_cost = sum(
+            preferred.get(day.weekday(), len(preferred) + day.weekday())
+            for day in selection
+        )
+        return (
+            longest,
+            same_type_transitions,
+            adjacent_strength,
+            preference_cost,
+            selection,
+        )
+
+    return min(combinations(available, count), key=score)
 
 
 def _commitment_family(commitment: FutureCommitment, *, hyrox_goal: bool) -> HybridFamily | None:
     if commitment.activity_type not in {"strength", "hyrox"}:
         return None
     if commitment.activity_type == "hyrox" or commitment.prescribed.subtype == "hyrox":
-        return "hyrox_station_support"
+        return "hyrox_strength_endurance"
     return {
         "lower_body": "lower_body_strength",
         "upper_body": "upper_body_strength",
@@ -398,7 +462,7 @@ def build_hybrid_outlook(
         "Strength/HYROX intentions use the saved Strength/HYROX day target; they do not add calendar requests.",
         "A 12-set floor and 15-set target apply to strength-oriented templates; loads remain unknown until explicitly supplied.",
         "General strength exercises can support running and HYROX; station work is rotated rather than repeated in every session.",
-        "Full HYROX conditioning is treated as an occasional high-demand family and is not automatically used every week.",
+        "A HYROX-primary Auto plan allocates one HYROX session and one supporting strength session each week.",
     }
     for week_index, (week, week_input) in enumerate(zip(horizon.weeks, weeks), start=1):
         target = week_input.targets.strength_days
@@ -409,17 +473,16 @@ def build_hybrid_outlook(
             and item.activity_type in {"strength", "hyrox"}
         )
         commitment_dates = {item.scheduled_date for item in commitments}
-        recommended = target if target is not None else 2
+        recommended = target if target is not None else _AUTO_STRENGTH_DAYS.get(active_goal, 2)
         remaining = max(0, recommended - len(performed_dates) - len(commitment_dates))
         running_dates = {
             item.scheduled_date for item in (running_trajectory.weeks[week_index - 1].sessions
                                               if running_trajectory is not None else ())
         }
-        occupied = set(running_dates) | commitment_dates | performed_dates
         dates = _candidate_dates(
             week_input,
             running_dates=running_dates,
-            occupied=occupied,
+            strength_dates=commitment_dates | performed_dates,
             as_of=state.cutoff_date,
             preferred_weekdays=state.profile.available_weekdays if state.profile else None,
             count=remaining,
@@ -429,19 +492,20 @@ def build_hybrid_outlook(
             global_unknowns.add(
                 f"Week {week_index} could not place all recommended Strength/HYROX sessions without a calendar conflict."
             )
-        adverse = _adverse_recovery(state)
-        use_conditioning = plans_conditioning(
-            state, week_input, week_index,
-            progression_anchor=running_trajectory.progression_anchor_date if running_trajectory else None,
-        )
-        generated_families = _family_sequence(
-            count=len(dates), hyrox_goal=hyrox_goal, conditioning=use_conditioning,
-        )
         fixed = []
         for commitment in commitments:
             family = _commitment_family(commitment, hyrox_goal=hyrox_goal)
             if family is not None:
                 fixed.append((commitment.scheduled_date, family, commitment))
+        use_conditioning = plans_conditioning(
+            state, week_input, week_index,
+            progression_anchor=running_trajectory.progression_anchor_date if running_trajectory else None,
+        )
+        generated_families = _family_sequence(
+            count=len(dates), goal_focus=active_goal,
+            conditioning=use_conditioning,
+            existing=tuple(family for _, family, _ in fixed),
+        )
         assignments = fixed + [
             (day, family, None) for day, family in zip(dates, generated_families)
         ]
@@ -454,11 +518,8 @@ def build_hybrid_outlook(
                 "Preserve explicit fixed Strength/HYROX commitments and fill only the remaining target days.",
                 "Use general strength as the base with purposeful station emphasis for a HYROX goal."
                 if hyrox_goal else "Use general lower, upper, or full-body strength families for hybrid support.",
-                *((
-                    "Keep the high-demand conditioning family out of this preview because recovery context is adverse.",
-                ) if adverse else ()),
             ),
-            conditions=("High-demand conditioning is reserved for a selected build week when recovery context is not adverse.",),
+            conditions=("HYROX sessions are coordinated with running and strength demand by the shared scheduler.",),
             policy_refs=(HYBRID_OUTLOOK_VERSION, "docs/workout_planning_architecture.md"),
             unknowns=(
                 ("Strength/HYROX target is Auto and therefore a recommendation.",)
@@ -521,7 +582,7 @@ def build_hybrid_outlook(
                 excluded_exercise_keys=_excluded_exercises(state),
                 minimum_exercises=5 if family in {
                     "lower_body_strength", "upper_body_strength", "full_body_hybrid_strength",
-                    "hyrox_station_support", "hyrox_conditioning",
+                    "hyrox_station_support", "hyrox_strength_endurance", "hyrox_conditioning",
                 } else 0,
             )
             composition = compose_workout(request)
@@ -562,9 +623,12 @@ def build_hybrid_outlook(
             last_by_family[family] = intention_id
         assumptions = []
         if target is None:
-            assumptions.append("Auto Strength/HYROX target represented as a separate two-day recommendation for this preview.")
-        if use_conditioning:
-            assumptions.append("Controlled HYROX conditioning is placed once in this four-week preview as an occasional high-demand exposure.")
+            assumptions.append(
+                f"Auto Strength/HYROX target represented as a separate {recommended}-day "
+                "goal-specific recommendation for this preview."
+            )
+        if hyrox_goal:
+            assumptions.append("The HYROX allocation uses strength-endurance or controlled conditioning, not a technique-only family.")
         hybrid_weeks.append(HybridWeekOutlook(
             index=week_index,
             start_date=week.start_date,

@@ -1,6 +1,9 @@
 # Evidence-grounded planning assistant
 
-Updated: 2026-10-10. Status: contextual assistant v3; live-model quality review remains pending.
+Updated: 2026-10-14. Status: contextual assistant v3 with Phase 1 reliability fixes
+and an initial budgeted live smoke evaluation. Independent quality review remains
+pending; see [results and limitations](assistant_evaluation_results.md). Release scope is tracked in
+[the v1.0 checklist](v1_release_plan.md).
 
 The shared assistant panel in Training and Plan discusses the selected week or workout, including an unaccepted plan preview. It reads
 current typed application state, retrieves passages from the reviewed local evidence
@@ -9,6 +12,19 @@ also propose a bounded exercise substitution, a reviewed session reduction, or a
 between remaining workouts. A proposal changes nothing until the user accepts it.
 
 ## Authority and flow
+
+Prompt version `planning-assistant-v3.2` keeps routing context focused on saved
+facts, goals, exercises, calendar and feedback. Detailed outlook rationale and claim
+records remain available to answer and candidate-selection calls. This avoids
+duplicating the full rationale in routing; it does not change training policies.
+Confirmed usable equipment is distinguished from unavailable equipment. Before
+building substitution candidates, the service now checks whether the current
+catalogue exercise already supports the requested equipment; if so, it explains
+that no replacement is needed and creates no proposal.
+For symptom guidance, the orchestration asks at most one consolidated safety
+clarification. A semantically valid execution/steps answer is normalized to the
+workout-adjustment UI shape before considering a paid repair; its wording and claims
+are not rewritten, and invalid citations still require correction.
 
 ```mermaid
 flowchart LR
@@ -32,6 +48,12 @@ or select an existing candidate ID; it cannot invent a persisted workout change.
 `assistant_context.py` exposes current accepted sessions, goals, recovery observations,
 outcomes, exact catalogue matches, provenance IDs, missing-data statements and a stable
 source fingerprint. Planned quantities and explicit actual quantities remain separate.
+The context includes the factual cutoff, saved weekly targets (Auto remains null),
+calendar validation/progress, and the existing athlete-state projection of future
+commitments. Explicit lineage and request IDs identify overlapping representations;
+these must not be summed as separate training. Named Other/recurring commitments
+remain visible in the selected week. Guided-plan goals are the plan's own priorities;
+separately saved long-term goals remain available as `saved_goals`.
 
 `assistant_rationale.py` resolves saved `outlook_session_links` to original intentions.
 It exposes intent, blueprint, selection reasons, decisions, dose and original prescription.
@@ -55,6 +77,10 @@ routes for previews. Conversation keys include fingerprint, week and workout. Ac
 context is re-read before every call; stale UI context is rejected, and old model history
 is cleared when facts change. Guided-plan adjustment acceptance retains rationale metadata
 separately from generation snapshots, which must not be reused as fresh validation inputs.
+Cleared history stays cleared on subsequent turns. Each persisted assistant message
+links to its exact run, so rapid turns with identical database timestamps do not
+restore an older conversation memory. A new date, changed targets, or changed
+commitments also invalidate a pending proposal's fingerprint.
 
 `evidence_rag.py` chunks reviewed Markdown by heading, assigns stable passage and content
 hashes, labels the source/access type, and uses word plus character TF-IDF. The normal
@@ -101,9 +127,15 @@ identifiers rather than health or conversation content.
 - limited-time and ordinary-fatigue variants only alter catalogue-matched accessories
   and retain at least 12 known sets;
 - weekly changes swap two remaining editable generated sessions and re-run plan and
-  same-day validation;
-- fixed, linked, completed and modified work is protected;
+  same-day validation against current commitments and explicit actual training,
+  deduplicating links and respecting manual exclusions on the affected dates;
+- past, fixed, linked and recorded work is protected, including feedback inherited
+  through a previous plan version; unsupported edits return an explanation;
 - stale proposals expire, and repeated acceptance returns the already accepted version.
+
+Acceptance takes the existing plan-level lock, checks the current fingerprint and
+adjustment-policy version, and rechecks editable scope and schedule constraints.
+These are integrity checks, not new training prescriptions or an optimizer.
 
 This is a narrow local policy. Shared movement patterns do not prove identical loading,
 and planned demand is not measured fatigue. Pain, illness, rehabilitation and medical
@@ -137,6 +169,9 @@ interval description, and whether it felt easier, as expected, or harder. All fi
 are optional. The system never copies prescribed distance or interval quantities into
 actuals. These facts are available to athlete-state and assistant context without a
 Garmin or Strava connection.
+Completing a linked calendar request also reuses the accepted workout's outcome
+when a different week is globally active. It does not create a second direct
+completion record or silently reactivate the older week.
 
 The assistant requires `OPENAI_API_KEY` only when a user submits a chat question. The
 model defaults to `OPENAI_ASSISTANT_MODEL`, then `OPENAI_MODEL`, then `gpt-6-luna`.

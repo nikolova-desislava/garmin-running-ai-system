@@ -30,10 +30,14 @@ cutoff and stores the full source-qualified state with the outlook revision.
 - The saved recent self-reported mileage is the full first-week distance basis,
   subject to feasible session sizes. Missing optional inputs and demanding future
   commitments do not apply a blanket 70% multiplier.
-- A confirmed baseline supports one cycle: establish, approximately +10%, +12%,
-  then recovery at 20% below the peak. Half-kilometre rounding can allow up to 15%
+- A confirmed baseline supports one cycle: establish, approximately +6%, +10%,
+  then recovery at 10% below the peak. For an 18 km baseline this produces
+  18 → 19 → 21 → 19 km. Half-kilometre rounding can allow up to 15%
   growth. Subsequent cycles hold the peak until the dated baseline is updated in
   Profile; prescriptions and completion ticks do not prove actual mileage.
+- A fresh guided plan anchors its opening full week to the currently saved baseline;
+  it does not silently inherit the middle of an older preview's cycle. A persisted
+  rolling-outlook refresh still preserves overlapping intention lineage.
 - A partial opening week is a bridge; the first full week establishes the baseline.
   Completed roles are retained. Explicit actual distances reconcile once; otherwise
   remaining prescriptions retain their own known distances and full-week actual

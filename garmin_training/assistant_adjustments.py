@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from garmin_training.assistant_contracts import AdjustmentCandidate, WeekView, WorkoutView
-from garmin_training.db.models import AssistantProposal, AssistantRun, PlannedSession
+from garmin_training.db.models import AssistantProposal, AssistantRun, AssistantThread, PlannedSession, TrainingPlan
 from garmin_training.manual_planning import render_manual_plan
 from garmin_training.planning import validate_plan_json_content
 from garmin_training.planning_lifecycle import (
@@ -24,10 +24,11 @@ from garmin_training.planning_lifecycle import (
 )
 from garmin_training.scheduling_policy import scheduling_advisories, validate_same_day
 from garmin_training.training_profile import get_training_profile
+from garmin_training.training_feedback import get_session_outcome
 from garmin_training.workout_architecture import WORKOUT_BLUEPRINTS, default_exercise_catalog
 
 
-ADJUSTMENT_POLICY_VERSION = "assistant-adjustments-v1"
+ADJUSTMENT_POLICY_VERSION = "assistant-adjustments-v2"
 TEMPLATE_BLUEPRINTS = {
     "lower_strength_glute": "lower_strength",
     "upper_core_prehab": "upper_strength",
@@ -42,21 +43,45 @@ def _normalized(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
 
 
+def _equipment_key(value: str) -> str:
+    """Normalize catalogue spelling without guessing equipment equivalence."""
+    normalized = _normalized(value).replace(" ", "_")
+    return {
+        "dumbbell": "dumbbells",
+        "kettlebell": "kettlebells",
+        "band": "bands",
+    }.get(normalized, normalized)
+
+
 def _candidate_id(kind: str, payload: dict) -> str:
     digest = sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:24]
     return f"{kind}-{digest}"
 
 
-def _raw_session(session: Session, workout: WorkoutView) -> PlannedSession:
+def workout_adjustment_blocker(workout: WorkoutView, *, as_of: date) -> str | None:
+    """Explain immutable boundaries before offering an adjustment or calling selection."""
+    if workout.completed or workout.outcome:
+        return "This workout already has recorded feedback. Use feedback to correct the record."
+    if workout.date < as_of:
+        return "Past prescriptions cannot be rewritten. Record feedback or use the calendar to reschedule."
+    if workout.fixed or workout.calendar_request_id is not None:
+        return "This workout is a fixed or linked calendar commitment. Use the manual editor to change it."
+    return None
+
+
+def _raw_session(session: Session, workout: WorkoutView, *, as_of: date) -> PlannedSession:
     stored = session.get(PlannedSession, workout.session_id)
     if stored is None or stored.plan_version_id != workout.version_id:
         raise ValueError("The selected workout is no longer available")
     if stored.plan_version.status != "accepted":
         raise ValueError("The selected workout is no longer in the accepted plan")
-    if workout.completed:
-        raise ValueError("Completed or changed workouts cannot be adjusted")
-    if workout.fixed:
-        raise ValueError("This workout is fixed. Use the manual editor to change it")
+    # Re-read stored facts: the view can predate feedback or a manual edit.
+    if get_session_outcome(session, stored) is not None:
+        raise ValueError("Workouts with recorded feedback cannot be adjusted")
+    if stored.scheduled_date < as_of:
+        raise ValueError("Past prescriptions cannot be adjusted")
+    if stored.is_fixed or stored.calendar_request_id is not None:
+        raise ValueError("This workout is fixed or linked. Use the manual editor to change it")
     return stored
 
 
@@ -69,7 +94,7 @@ def substitution_candidates(
     requested_equipment: tuple[str, ...] = (),
     limit: int = 4,
 ) -> tuple[AdjustmentCandidate, ...]:
-    stored = _raw_session(session, workout)
+    stored = _raw_session(session, workout, as_of=week.as_of or date.today())
     catalog = default_exercise_catalog()
     lookup = {_normalized(key): item for key, item in catalog.items()}
     lookup.update({_normalized(item.label): item for item in catalog.values()})
@@ -89,8 +114,8 @@ def substitution_candidates(
         _normalized(value)
         for value in ((*saved.profile.avoided_exercises, *saved.profile.excluded_movements) if saved else ())
     }
-    unavailable = set(saved.profile.unavailable_equipment if saved else ())
-    required_equipment = set(requested_equipment)
+    unavailable = {_equipment_key(item) for item in (saved.profile.unavailable_equipment if saved else ())}
+    required_equipment = {_equipment_key(item) for item in requested_equipment}
     existing = {_normalized(str(item.get("name", ""))) for item in stored.exercises}
     alternatives = []
     for exercise in catalog.values():
@@ -100,9 +125,10 @@ def substitution_candidates(
             continue
         if _normalized(exercise.label) in avoided or _normalized(exercise.exercise_key) in avoided:
             continue
-        if unavailable and set(exercise.equipment) and set(exercise.equipment).issubset(unavailable):
+        exercise_equipment = {_equipment_key(item) for item in exercise.equipment}
+        if unavailable and exercise_equipment and exercise_equipment.issubset(unavailable):
             continue
-        if required_equipment and set(exercise.equipment).isdisjoint(required_equipment):
+        if required_equipment and exercise_equipment.isdisjoint(required_equipment):
             continue
         overlap = len(set(current.movement_patterns) & set(exercise.movement_patterns))
         goal_overlap = len(set(current.goal_tags) & set(exercise.goal_tags))
@@ -140,6 +166,48 @@ def substitution_candidates(
     return tuple(candidates)
 
 
+def compatible_equipment_message(
+    session: Session,
+    week: WeekView,
+    workout: WorkoutView,
+    *,
+    target_exercise: str,
+    requested_equipment: tuple[str, ...] = (),
+) -> str | None:
+    """Explain when the existing exercise already supports the requested equipment.
+
+    This is a catalogue fact and creates no plan mutation. It is deliberately narrow:
+    no requested equipment means the user may want a substitution for another reason.
+    """
+    if not requested_equipment:
+        return None
+    stored = _raw_session(session, workout, as_of=week.as_of or date.today())
+    target = next(
+        (item for item in stored.exercises
+         if _normalized(str(item.get("name", ""))) == _normalized(target_exercise)),
+        None,
+    )
+    if target is None:
+        raise ValueError("Choose an exercise exactly as it appears in this workout")
+    catalog = default_exercise_catalog()
+    lookup = {_normalized(key): item for key, item in catalog.items()}
+    lookup.update({_normalized(item.label): item for item in catalog.values()})
+    current = lookup.get(_normalized(str(target.get("name", ""))))
+    if current is None:
+        raise ValueError("This exercise is not linked to the reviewed exercise catalogue")
+    supported = {_equipment_key(item) for item in current.equipment}
+    requested = {_equipment_key(item) for item in requested_equipment}
+    usable = sorted(supported & requested)
+    if not usable:
+        return None
+    equipment = ", ".join(item.replace("_", " ") for item in usable)
+    return (
+        f"No exercise substitution is needed for this equipment issue: {current.label} is already "
+        f"catalogued for {equipment}. Keep its prescribed sets and repetitions, use that equipment, "
+        "and choose the load separately; no plan change was created."
+    )
+
+
 def _numeric_sets(exercises: list[dict]) -> int | None:
     values = []
     for item in exercises:
@@ -170,7 +238,7 @@ def session_adjustment_candidates(
     *,
     reason: str,
 ) -> tuple[AdjustmentCandidate, ...]:
-    stored = _raw_session(session, workout)
+    stored = _raw_session(session, workout, as_of=week.as_of or date.today())
     if reason not in {"limited_time", "ordinary_fatigue"}:
         raise ValueError("This adjustment reason is not supported by the reviewed policy")
     if stored.session_type not in {"strength", "hyrox", "mixed", "prehab"}:
@@ -242,6 +310,49 @@ def session_adjustment_candidates(
     return tuple(candidates)
 
 
+def _validate_schedule_swap(session: Session, week: WeekView, version, payload: dict,
+                            swaps: dict[str, str], *, as_of: date) -> None:
+    """Use existing scheduling rules with explicit links, commitments and actuals."""
+    from garmin_training.planning_inputs import TYPE_CATEGORY
+
+    changed = {item.id: item for item in version.sessions if str(item.id) in swaps}
+    if len(changed) != 2 or len(swaps) != 2:
+        raise ValueError("A schedule adjustment must swap exactly two workouts")
+    if sorted(swaps.values()) != sorted(item.scheduled_date.isoformat() for item in changed.values()):
+        raise ValueError("A schedule adjustment must preserve the original pair of dates")
+    for item in changed.values():
+        if (not week.week_start <= item.scheduled_date <= week.week_end
+                or item.scheduled_date < as_of or item.is_fixed or item.calendar_request_id is not None
+                or get_session_outcome(session, item) is not None):
+            raise ValueError("Only future editable workouts without feedback can be swapped")
+
+    affected = set(swaps.values())
+    entries = []
+    represented_sessions = {str(item.id) for item in version.sessions}
+    represented_requests = {f"calendar_request:{item.calendar_request_id}" for item in version.sessions if item.calendar_request_id}
+    for raw, stored in zip(payload["sessions"], sorted(
+            version.sessions, key=lambda row: (row.scheduled_date, row.scheduled_time or time.min))):
+        if raw["date"] not in affected or get_session_outcome(session, stored) is not None:
+            continue
+        if str(stored.id) in swaps and {"date": raw["date"], "category": TYPE_CATEGORY[raw["type"]]} in version.planner_metadata.get("manual_removed", []):
+            raise ValueError("The proposed date contains a manual exclusion for this activity")
+        entries.append((raw["date"], TYPE_CATEGORY[raw["type"]], str(stored.id) not in swaps))
+    for commitment in week.future_commitments:
+        if commitment.scheduled_date.isoformat() not in affected:
+            continue
+        if represented_sessions.intersection(map(str, commitment.lineage_session_ids)):
+            continue
+        if commitment.commitment_id in represented_requests:
+            continue
+        entries.append((commitment.scheduled_date.isoformat(),
+                        TYPE_CATEGORY.get(commitment.activity_type, commitment.activity_type), True))
+    for exposure in week.actual_history:
+        if exposure["performed_on"] in affected:
+            activity = exposure.get("performed_activity_type")
+            entries.append((exposure["performed_on"], TYPE_CATEGORY.get(activity, "unknown"), True))
+    validate_same_day(entries)
+
+
 def week_schedule_candidates(
     session: Session,
     week: WeekView,
@@ -252,11 +363,13 @@ def week_schedule_candidates(
     if week.plan_version_id is None:
         return ()
     version = get_plan_version(session, week.plan_version_id)
+    if version.status != "accepted":
+        return ()
     editable = [
         item for item in version.sessions
         if week.week_start <= item.scheduled_date <= week.week_end
         and item.scheduled_date >= as_of and not item.is_fixed and item.calendar_request_id is None
-        and not (item.outcome and item.outcome.status in {"completed", "modified"})
+        and get_session_outcome(session, item) is None
     ]
     candidates = []
     for index, first in enumerate(editable):
@@ -274,12 +387,8 @@ def week_schedule_candidates(
                     item.update(date=destination.isoformat(), day=destination.strftime("%A"), is_fixed=True)
             try:
                 validate_plan_json_content(payload)
-                validate_same_day([
-                    (date.fromisoformat(item["date"]),
-                     "strength" if item["type"] == "hyrox" else item["type"],
-                     bool(item.get("is_fixed")) and item.get("source_session_id") not in mapping)
-                    for item in payload["sessions"]
-                ])
+                _validate_schedule_swap(session, week, version, payload,
+                    {key: value.isoformat() for key, value in mapping.items()}, as_of=as_of)
             except ValueError:
                 continue
             demanding = [{"date": item["date"], "intensity": item["intensity"],
@@ -317,15 +426,26 @@ def accept_assistant_proposal(session: Session, proposal_id: UUID, *, as_of: dat
             return get_plan_version(session, proposal.accepted_version_id)
         raise ValueError("Assistant proposal is no longer pending")
     version = get_plan_version(session, proposal.source_version_id)
+    # Serialize acceptance with the existing manual editor's plan-level lock.
+    session.scalar(select(TrainingPlan).where(TrainingPlan.id == version.training_plan_id)
+                   .with_for_update().execution_options(populate_existing=True))
+    session.refresh(version)
     if version.status != "accepted":
         proposal.status = "expired"
         session.flush()
         return None
     from garmin_training.assistant_context import load_week_context
-    current, _ = load_week_context(session, version.training_plan.start_date, as_of=as_of,
+    thread = session.get(AssistantThread, proposal.thread_id)
+    if thread is None:
+        raise ValueError("Assistant conversation no longer exists")
+    current, _ = load_week_context(session, thread.selected_week, as_of=as_of,
                                    selected_session_id=proposal.source_session_id,
                                    accepted_plan_id=version.training_plan_id)
     if current.source_fingerprint != proposal.source_fingerprint:
+        proposal.status = "expired"
+        session.flush()
+        return None
+    if proposal.payload.get("features", {}).get("policy") != ADJUSTMENT_POLICY_VERSION:
         proposal.status = "expired"
         session.flush()
         return None
@@ -340,19 +460,26 @@ def accept_assistant_proposal(session: Session, proposal_id: UUID, *, as_of: dat
     for item, stored in zip(payload["sessions"], ordered_sessions):
         item["source_session_id"] = str(stored.id)
     if proposal.kind in {"exercise_substitution", "session_adjustment"}:
+        selected = next((item for item in current.workouts if item.session_id == proposal.source_session_id), None)
+        if selected is None:
+            raise ValueError("The proposal target is no longer in the selected week")
+        _raw_session(session, selected, as_of=as_of)
         target = next((item for item in payload["sessions"]
                        if item.get("source_session_id") == str(proposal.source_session_id)), None)
         if target is None:
             raise ValueError("The proposal target is no longer in the accepted plan")
         target.update(deepcopy(proposal.payload["changes"]))
         target["is_fixed"] = True
-    else:
+    elif proposal.kind == "week_schedule":
         swaps = proposal.payload["changes"]["date_swaps"]
         for item in payload["sessions"]:
             destination = swaps.get(item.get("source_session_id"))
             if destination:
                 day = date.fromisoformat(destination)
                 item.update(date=destination, day=day.strftime("%A"), is_fixed=True)
+        _validate_schedule_swap(session, current, version, payload, swaps, as_of=as_of)
+    else:
+        raise ValueError("Unsupported assistant proposal kind")
     validate_plan_json_content(payload)
     draft = create_plan_draft(
         session, payload, rendered_markdown=render_manual_plan(payload),
@@ -389,6 +516,7 @@ def reject_assistant_proposal(session: Session, proposal_id: UUID) -> None:
 
 
 __all__ = [
-    "ADJUSTMENT_POLICY_VERSION", "accept_assistant_proposal", "reject_assistant_proposal",
+    "ADJUSTMENT_POLICY_VERSION", "accept_assistant_proposal", "compatible_equipment_message",
+    "reject_assistant_proposal",
     "session_adjustment_candidates", "substitution_candidates", "week_schedule_candidates",
 ]

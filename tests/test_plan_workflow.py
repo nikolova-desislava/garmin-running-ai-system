@@ -18,6 +18,9 @@ from garmin_training.plan_workflow import (
     PlanConfiguration, WeeklyRhythm, WeekOverride, build_plan_preview,
     accept_plan_preview, remove_fixed_commitment, saved_plan_configuration,
 )
+from garmin_training.joint_schedule import (
+    ScheduleSelection, WeekScheduleChoice, running_session_demand,
+)
 from garmin_training.recurring_calendar import sync_recurring_week
 from garmin_training.planning_lifecycle import plan_version_to_json
 from garmin_training.training_profile import save_training_profile
@@ -48,7 +51,7 @@ def test_auto_preview_is_read_only_and_accepts_all_weeks_once(session):
     config = PlanConfiguration(start_date=START)
     preview = build_plan_preview(session, config)
     assert preview.configuration.rhythm.run_days is None
-    assert all(t.run_days == t.strength_days == 2 for t in preview.resolved_targets)
+    assert all((t.run_days, t.strength_days) == (2, 1) for t in preview.resolved_targets)
     assert session.scalar(select(func.count()).select_from(PlanVersion)) == 0
     assert session.scalar(select(func.count()).select_from(WeeklyTrainingTargets)) == 0
     ids = accept_plan_preview(session, preview)
@@ -58,8 +61,149 @@ def test_auto_preview_is_read_only_and_accepts_all_weeks_once(session):
     for index in range(4):
         view = load_training_week(session, START + timedelta(days=index * 7), as_of=date.today())
         assert view.accepted.id == ids[index]
-        assert len(view.accepted.sessions) == 4
+        assert len(view.accepted.sessions) == 3
         assert saved_plan_configuration(session, view.week_start) == config
+        selection = view.accepted.planner_metadata["guided_plan"]["schedule_selection"]
+        assert selection["candidate_id"] == preview.schedule_choice_ids[index]
+        assert selection["source"] == "deterministic_policy"
+
+
+@pytest.mark.parametrize(
+    ("goal", "expected"),
+    (("hyrox.performance", (2, 2)), ("strength.general", (0, 3))),
+)
+def test_auto_counts_follow_the_primary_goal(session, goal, expected):
+    preview = build_plan_preview(session, PlanConfiguration(start_date=START, primary_goal=goal))
+    assert all((item.run_days, item.strength_days) == expected for item in preview.resolved_targets)
+    if goal == "hyrox.performance":
+        for week in preview.outlook.hybrid_outlook.weeks:
+            assert "lower_body_strength" in {item.family for item in week.sessions}
+            assert sum(item.family in {"hyrox_strength_endurance", "hyrox_conditioning"}
+                       for item in week.sessions) == 1
+            assert all(item.family != "hyrox_station_support" for item in week.sessions)
+
+
+def test_model_selector_can_only_choose_supplied_validated_candidates(session):
+    class SyntheticSelector:
+        model_name = "synthetic-selector"
+
+        def select(self, *, candidates, state):
+            return ScheduleSelection(choices=tuple(
+                WeekScheduleChoice(
+                    week_start=week[0].week_start,
+                    candidate_id=week[-1].candidate_id,
+                    rationale="Synthetic bounded choice.",
+                )
+                for week in candidates
+            ))
+
+    preview = build_plan_preview(
+        session, PlanConfiguration(start_date=START), schedule_selector=SyntheticSelector(),
+    )
+    assert preview.schedule_selection_source == "llm:synthetic-selector"
+    assert len(preview.schedule_choice_ids) == 4
+
+
+def test_fixed_hyrox_and_generated_quality_run_are_not_combined(session):
+    from garmin_training.training_profile import get_training_profile
+
+    saved = get_training_profile(session)
+    content = saved.profile.model_dump(mode="json")
+    content.update({
+        "mileage": {"average_km_per_week": 18.0, "period_end": date.today().isoformat()},
+        "recent_run_frequency": {"runs_per_week": 3, "period_end": date.today().isoformat()},
+        "longest_run": {"distance_km": 8.0, "performed_on": date.today().isoformat()},
+    })
+    save_training_profile(session, content, expected_revision=saved.revision)
+    request = create_workout_request(session, {
+        "week_start": START, "request_date": START + timedelta(days=2),
+        "workout": {"activity_type": "strength", "subtype": "hyrox", "intensity": "hard"},
+    })
+    session.commit()
+    preview = build_plan_preview(session, PlanConfiguration(
+        start_date=START, primary_goal="hyrox.performance",
+        rhythm=WeeklyRhythm(run_days=3, strength_days=2),
+    ))
+    run_week = preview.outlook.running_trajectory.weeks[0]
+    quality = next(item for item in run_week.sessions if item.structure.primary_role == "quality")
+    long_run = next(item for item in run_week.sessions if item.structure.primary_role == "long")
+    assert running_session_demand(quality, run_week.long_run_variant).lower_body_load == "high"
+    assert running_session_demand(long_run, run_week.long_run_variant).lower_body_load in {"medium", "high"}
+    linked = next(item for item in preview.plans[0]["sessions"]
+                  if item.get("calendar_request_id") == str(request.id))
+    assert quality.scheduled_date.isoformat() != linked["date"]
+
+
+def test_only_quality_and_upper_body_can_share_when_exact_counts_require_pairing(session):
+    from garmin_training.training_profile import get_training_profile
+
+    saved = get_training_profile(session)
+    content = saved.profile.model_dump(mode="json")
+    content.update({
+        "mileage": {"average_km_per_week": 24.0, "period_end": date.today().isoformat()},
+        "recent_run_frequency": {"runs_per_week": 4, "period_end": date.today().isoformat()},
+        "longest_run": {"distance_km": 10.0, "performed_on": date.today().isoformat()},
+    })
+    save_training_profile(session, content, expected_revision=saved.revision)
+    create_workout_request(session, {
+        "week_start": START, "request_date": START,
+        "workout": {
+            "activity_type": "run", "subtype": "intervals",
+            "distance_km": 6.0, "intensity": "hard",
+        },
+    })
+    create_workout_request(session, {
+        "week_start": START, "request_date": START + timedelta(days=6),
+        "workout": {"activity_type": "recovery"},
+    })
+    session.commit()
+    preview = build_plan_preview(session, PlanConfiguration(
+        start_date=START, primary_goal="hyrox.performance",
+        rhythm=WeeklyRhythm(run_days=4, strength_days=3),
+    ))
+    run_week = preview.outlook.running_trajectory.weeks[0]
+    hybrid_week = preview.outlook.hybrid_outlook.weeks[0]
+    by_date = {}
+    for item in run_week.sessions:
+        by_date.setdefault(item.scheduled_date, []).append(("run", item.structure.primary_role))
+    for item in hybrid_week.sessions:
+        by_date.setdefault(item.scheduled_date, []).append(("hybrid", item.family))
+    paired = [items for items in by_date.values() if len(items) == 2]
+    assert paired == [[("run", "quality"), ("hybrid", "upper_body_strength")]]
+
+
+def test_fresh_guided_plan_starts_from_current_baseline_and_interleaves_categories(session):
+    from garmin_training.training_profile import get_training_profile
+
+    saved = get_training_profile(session)
+    content = saved.profile.model_dump(mode="json")
+    content.update({
+        "mileage": {"average_km_per_week": 18.0, "period_end": date.today().isoformat()},
+        "recent_run_frequency": {"runs_per_week": 3, "period_end": date.today().isoformat()},
+        "longest_run": {"distance_km": 8.0, "performed_on": date.today().isoformat()},
+        # A legacy preference must not compress all runs onto adjacent days.
+        "available_weekdays": [3, 4, 5],
+    })
+    save_training_profile(session, content, expected_revision=saved.revision)
+    session.commit()
+
+    rhythm = WeeklyRhythm(run_days=3, strength_days=3)
+    first = build_plan_preview(session, PlanConfiguration(start_date=START, rhythm=rhythm))
+    accept_plan_preview(session, first)
+    session.commit()
+
+    later = START + timedelta(days=28)
+    preview = build_plan_preview(session, PlanConfiguration(start_date=later, rhythm=rhythm))
+    assert preview.outlook.running_trajectory.progression_anchor_date == later
+    totals = [sum(
+        item["workout"].get("distance_km") or 0
+        for item in plan["sessions"] if item["type"] == "run"
+    ) for plan in preview.plans]
+    assert totals == [18, 19, 21, 19]
+    for plan in preview.plans:
+        categories = ["run" if item["type"] == "run" else "strength"
+                      for item in sorted(plan["sessions"], key=lambda item: item["date"])]
+        assert all(left != right for left, right in zip(categories, categories[1:]))
 
 
 def test_partial_start_date_preserves_calendar_weeks_and_blocks_earlier_generated_work(session):
@@ -83,6 +227,27 @@ def test_current_day_run_commitment_is_composed_without_a_backend_error(session)
     assert len(linked) == 1
 
 
+def test_strength_and_hyrox_commitments_reuse_typed_composers(session):
+    requests = [
+        create_workout_request(session, {
+            "week_start": START, "request_date": START,
+            "workout": {"activity_type": "strength", "subtype": "lower_body"},
+        }),
+        create_workout_request(session, {
+            "week_start": START, "request_date": START + timedelta(days=2),
+            "workout": {"activity_type": "strength", "subtype": "hyrox"},
+        }),
+    ]
+    preview = build_plan_preview(
+        session,
+        PlanConfiguration(start_date=START, rhythm=WeeklyRhythm(run_days=2, strength_days=2)),
+    )
+    linked = {item.get("calendar_request_id"): item for item in preview.plans[0]["sessions"]}
+    assert linked[str(requests[0].id)]["workout"]["subtype"] == "lower_body"
+    assert linked[str(requests[1].id)]["workout"]["subtype"] == "hyrox"
+    assert linked[str(requests[1].id)]["type"] == "hyrox"
+
+
 def test_other_commitment_is_preserved_and_no_dance_is_invented(session):
     request = create_workout_request(session, dict(week_start=START, request_date=START,
         workout=dict(activity_type='other', description='Dance class', intensity='hard', duration_min=60)))
@@ -95,7 +260,7 @@ def test_other_commitment_is_preserved_and_no_dance_is_invented(session):
     assert all(p['type'] != 'dance' for plan in preview.plans for p in plan['sessions'])
     ids = accept_plan_preview(session, preview)
     session.commit()
-    assert len(session.get(PlanVersion, ids[0]).sessions) == 5
+    assert len(session.get(PlanVersion, ids[0]).sessions) == 4
 
 
 def test_changed_inputs_reject_acceptance_without_partial_writes(session):

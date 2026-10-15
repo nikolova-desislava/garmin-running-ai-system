@@ -10,11 +10,12 @@ from langgraph.graph import END, START, StateGraph
 from sqlalchemy import select
 
 from garmin_training.assistant_adjustments import (
-    session_adjustment_candidates, substitution_candidates, week_schedule_candidates,
+    compatible_equipment_message, session_adjustment_candidates, substitution_candidates, week_schedule_candidates,
+    workout_adjustment_blocker,
 )
 from garmin_training.assistant_context import load_week_context
 from garmin_training.assistant_contracts import (
-    AdjustmentCandidate, AssistantAnswer, AssistantDecision, AssistantTurnResult,
+    AdjustmentCandidate, AssistantAnswer, AssistantDecision, AssistantSection, AssistantTurnResult,
     CandidateSelection, Citation, ConversationMemory, ConversationFact, WeekView, WorkoutView,
 )
 from garmin_training.assistant_model import AssistantModel, OpenAIAssistantModel, PROMPT_VERSION
@@ -44,6 +45,7 @@ class GraphState(TypedDict, total=False):
     accepted_plan_id: UUID | None
     expected_fingerprint: str | None
     memory: ConversationMemory
+    candidate_message: str | None
 
 
 def _event(state: GraphState, name: str, **values) -> tuple[dict, ...]:
@@ -78,6 +80,18 @@ def _validate_answer_shape(answer: AssistantAnswer, action: str) -> str | None:
     if required_section and not (required_section & {item.kind for item in answer.sections}):
         return f"Response for {action} requires one of these sections: {sorted(required_section)}."
     return None
+
+
+def _normalize_answer_shape(answer: AssistantAnswer, action: str) -> AssistantAnswer:
+    """Normalize semantically valid symptom guidance before spending a repair call."""
+    if action != "symptom_guidance":
+        return answer
+    sections = answer.sections
+    if not any(item.kind == "recommendation" for item in sections):
+        sections = (AssistantSection(
+            kind="recommendation", heading="Workout handling", content=answer.answer,
+        ), *sections)
+    return answer.model_copy(update={"response_type": "workout_adjustment", "sections": sections})
 
 
 def _merge_memory(memory: ConversationMemory, decision: AssistantDecision) -> tuple[ConversationMemory, AssistantDecision]:
@@ -129,10 +143,16 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
                 )
             if state.get("expected_fingerprint") and state["expected_fingerprint"] != context.source_fingerprint:
                 raise ValueError("Training context changed. Reopen the assistant and ask again.")
-            previous = session.scalar(select(AssistantRun).where(
-                AssistantRun.thread_id == state["thread_id"], AssistantRun.id != state["run_id"],
-                AssistantRun.status.in_(("completed", "awaiting_approval")),
-            ).order_by(AssistantRun.created_at.desc()).limit(1))
+            # Use the persisted message/run link: database timestamps can tie
+            # for successive turns, especially in the synthetic SQLite demo.
+            previous_id = next((item["run_id"] for item in reversed(state["history"])
+                                if item.get("role") == "assistant" and item.get("run_id")), None)
+            previous = session.get(AssistantRun, UUID(previous_id)) if previous_id else None
+            if previous is None:
+                previous = session.scalar(select(AssistantRun).where(
+                    AssistantRun.thread_id == state["thread_id"], AssistantRun.id != state["run_id"],
+                    AssistantRun.status.in_(("completed", "awaiting_approval")),
+                ).order_by(AssistantRun.created_at.desc(), AssistantRun.id.desc()).limit(1))
             same_context = not previous or previous.state.get("source_fingerprint") == context.source_fingerprint
             history = state["history"] if same_context else ()
             memory = ConversationMemory.model_validate(
@@ -180,6 +200,16 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
                 "asked_slots": tuple(dict.fromkeys((*memory.asked_slots, "target_workout"))),
                 "clarification_rounds": memory.clarification_rounds + 1,
             })
+        if decision.action in {"propose_substitution", "propose_session_adjustment"} and state.get("selected"):
+            blocked = workout_adjustment_blocker(state["selected"], as_of=as_of)
+            if blocked:
+                decision = AssistantDecision(action="boundary", clarification=blocked)
+        if (decision.action == "propose_session_adjustment"
+                and decision.adjustment_reason not in {"limited_time", "ordinary_fatigue"}):
+            decision = AssistantDecision(action="boundary", clarification=(
+                "Whole-workout adjustments currently support limited time or ordinary fatigue. "
+                "For an equipment issue or preference, name the exercise you want to replace."
+            ))
         return {"decision": decision, "memory": memory,
                 "trace": _event(state, "model_route", action=decision.action)}
 
@@ -195,7 +225,8 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
         answer = AssistantAnswer(
             answer=state["decision"].clarification or "Please clarify your request.",
             response_type="general" if boundary else "clarification",
-            headline="Preview is read-only" if boundary else "One detail needed",
+            headline=("Preview is read-only" if state["context"].context_kind == "preview"
+                      else "Change unavailable") if boundary else "One detail needed",
         )
         return {"answer": answer, "trace": _event(state, "clarification")}
 
@@ -221,6 +252,7 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
             state.get("evidence", ()), state["history"], action=state["decision"].action,
             memory=state["memory"],
         )
+        result = _normalize_answer_shape(result, state["decision"].action)
         issue = _validate_citations(result, state.get("evidence", ())) or _validate_answer_shape(
             result, state["decision"].action,
         )
@@ -230,6 +262,7 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
                 state.get("evidence", ()), state["history"], action=state["decision"].action,
                 memory=state["memory"], correction=issue,
             )
+            result = _normalize_answer_shape(result, state["decision"].action)
             issue = _validate_citations(result, state.get("evidence", ())) or _validate_answer_shape(
                 result, state["decision"].action,
             )
@@ -240,13 +273,17 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
 
     def candidates(state):
         decision, selected = state["decision"], state.get("selected")
+        candidate_message = None
         with session_factory() as session:
             if decision.action == "propose_substitution":
-                values = substitution_candidates(
+                candidate_message = compatible_equipment_message(
                     session, state["context"], selected,
                     target_exercise=decision.target_exercise or "",
                     requested_equipment=decision.requested_equipment,
                 )
+                values = () if candidate_message else substitution_candidates(
+                    session, state["context"], selected, target_exercise=decision.target_exercise or "",
+                    requested_equipment=decision.requested_equipment)
             elif decision.action == "propose_session_adjustment":
                 values = session_adjustment_candidates(
                     session, state["context"], selected,
@@ -254,13 +291,15 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
                 )
             else:
                 values = week_schedule_candidates(session, state["context"], as_of=as_of)
-        return {"candidates": values,
+        return {"candidates": values, "candidate_message": candidate_message,
                 "trace": _event(state, "build_candidates", count=len(values),
                                 kind=decision.action)}
 
     def select_candidate(state):
         values = state.get("candidates", ())
-        if not values:
+        if state.get("candidate_message"):
+            selection = CandidateSelection(action="no_change", rationale=state["candidate_message"])
+        elif not values:
             selection = CandidateSelection(
                 action="no_change", rationale="No supported valid alternative is available for this request."
             )
@@ -279,7 +318,17 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
             return {"answer": AssistantAnswer(answer=selection.clarification or selection.rationale),
                     "trace": _event(state, "proposal_clarification")}
         if selection.action == "no_change":
-            return {"answer": AssistantAnswer(answer=selection.rationale),
+            compatible = bool(state.get("candidate_message"))
+            answer = AssistantAnswer(
+                answer=selection.rationale,
+                response_type="workout_adjustment" if compatible else "general",
+                headline="No plan change needed" if compatible else None,
+                sections=(AssistantSection(
+                    kind="recommendation", heading="Use the current exercise",
+                    content=selection.rationale,
+                ),) if compatible else (),
+            )
+            return {"answer": answer,
                     "trace": _event(state, "no_change")}
         candidate = next(item for item in state["candidates"] if item.candidate_id == selection.candidate_id)
         evidence_refs = [item.passage.passage_id for item in state.get("evidence", ())]
@@ -402,9 +451,12 @@ def run_assistant_turn(
                          "provider_attempts": list(getattr(resolved_model, "attempts", ()))}
             run.trace = list(trace)
             run.usage = dict(resolved_model.usage)
-            thread.messages = [*thread.messages,
+            # Persist only the history admitted for this context. Otherwise old
+            # context reappears on the second turn after a fingerprint change.
+            thread.messages = [*result["history"],
                                {"role": "user", "content": question},
                                {"role": "assistant", "content": answer.answer,
+                                "run_id": str(run_id),
                                 "response_type": answer.response_type,
                                 "headline": answer.headline,
                                 "sections": [item.model_dump(mode="json") for item in answer.sections],

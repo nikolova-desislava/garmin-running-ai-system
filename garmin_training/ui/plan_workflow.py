@@ -10,10 +10,11 @@ from garmin_training.calendar_completion import complete_workout_request, reques
 from garmin_training.calendar_component import COLORS
 from garmin_training.goals import list_goals
 from garmin_training.plan_workflow import (
-    GOALS, PlanConfiguration, PlanPreview, WeeklyRhythm, WeekOverride,
+    AUTO_RHYTHMS, GOALS, PlanConfiguration, PlanPreview, WeeklyRhythm, WeekOverride,
     accept_plan_preview, build_plan_preview, remove_fixed_commitment,
     saved_plan_configuration,
 )
+from garmin_training.joint_schedule import OpenAIScheduleSelector
 from garmin_training.planning_lifecycle import plan_version_to_json
 from garmin_training.recurring_calendar import (
     recurring_occurrences, save_profile_and_sync_calendar, sync_recurring_week,
@@ -84,6 +85,20 @@ def _intensity_text(value):
     )
 
 
+def _commitment_name(workout, recurring_name=None):
+    if recurring_name:
+        return recurring_name
+    if workout.activity_type == "run":
+        return f"{workout.subtype.replace('_', ' ').title()} run" if workout.subtype else "Run"
+    if workout.activity_type == "strength":
+        if workout.subtype == "hyrox":
+            return "HYROX"
+        return (f"{workout.subtype.replace('_', ' ').title()} strength"
+                if workout.subtype else "Strength")
+    return (getattr(workout, "description", None)
+            or workout.activity_type.replace("_", " ").title())
+
+
 def _configuration_summary(config):
     secondary = f" + {GOALS[config.secondary_goal]}" if config.secondary_goal else ""
     st.markdown(
@@ -105,8 +120,14 @@ def _preview(factory, config, *, changed_week=None):
             ))
     for notice in dict.fromkeys(notices):
         st.info(notice)
+    try:
+        schedule_selector = OpenAIScheduleSelector()
+    except RuntimeError:
+        schedule_selector = None
     with factory() as session:
-        preview = build_plan_preview(session, config, changed_week=changed_week)
+        preview = build_plan_preview(
+            session, config, changed_week=changed_week, schedule_selector=schedule_selector,
+        )
     st.session_state.plan_preview = preview.model_dump(mode="json")
     st.session_state.plan_config = config.model_dump(mode="json")
     _advance(3)
@@ -187,7 +208,12 @@ def _rhythm(factory, selected_week):
             value = getattr(config.rhythm, field)
             choice = column.selectbox(label, options, index=options.index("Auto" if value is None else value))
             counts[field] = None if choice == "Auto" else choice
-        st.caption("Auto starts from two of each and adapts to fixed commitments and remaining capacity. Exact 0 means none.")
+        defaults = AUTO_RHYTHMS[goal]
+        st.caption(
+            f"Auto starts from {defaults['run']} run(s) and {defaults['strength']} Strength/HYROX "
+            "session(s) for the primary goal, then preserves fixed commitments and adapts to remaining capacity. "
+            "Exact 0 means none."
+        )
         submitted = st.form_submit_button("Continue to commitments", type="primary")
     if submitted:
         config = PlanConfiguration(
@@ -284,17 +310,18 @@ def _commitments(factory):
         st.info("No dated commitments yet. Add one below, or continue with an open schedule.")
     for request in requests:
         reference = occurrence_refs.get(request.id)
-        name = getattr(request.workout, "description", None) or (
-            reference.name if reference else request.workout.activity_type.replace("_", " ").title()
-        )
+        name = _commitment_name(request.workout, reference.name if reference else None)
         intensity = _intensity_text(getattr(request.workout, "intensity", None))
         duration = getattr(request.workout, "duration_min", None)
+        distance = getattr(request.workout, "distance_km", None)
         with st.container(border=True):
             details, action = st.columns([5, 1.25], vertical_alignment="center")
             details.markdown(f"**{name}**")
             line = f"{request.request_date:%a, %d %b} · {intensity}"
             if duration is not None:
                 line += f" · {duration:g} min"
+            if distance is not None:
+                line += f" · {distance:g} km"
             details.caption(line)
             tag = "Recurring occurrence" if reference else "Fixed commitment"
             details.markdown(f'<span class="gt-pill fixed">{tag}</span>', unsafe_allow_html=True)
@@ -311,36 +338,73 @@ def _commitments(factory):
 
     with st.container(border=True):
         st.markdown("#### Add a commitment")
-        st.caption("Add a one-off activity, or repeat it weekly for this plan.")
-        with st.form("plan_other_commitment", clear_on_submit=True):
-            name = st.text_input("Other activity name", placeholder="Dance class, climbing, cycling…")
+        st.caption("Choose a planned workout or add another activity. It can be one-off or weekly for this plan.")
+        commitment_type = st.selectbox(
+            "Commitment type",
+            ("other", "run", "strength", "hyrox"),
+            format_func=lambda value: {
+                "other": "Other activity", "run": "Run", "strength": "Strength", "hyrox": "HYROX",
+            }[value],
+            key="plan_commitment_type",
+        )
+        with st.form("plan_commitment", clear_on_submit=True):
+            name = (st.text_input("Other activity name", placeholder="Dance class, climbing, cycling…")
+                    if commitment_type == "other" else "")
+            run_subtype = None
+            strength_subtype = None
+            distance = None
+            if commitment_type == "run":
+                run_subtype = st.selectbox(
+                    "Run type", ("easy", "long", "intervals", "tempo"),
+                    format_func=lambda value: value.title(),
+                )
+                distance = st.number_input(
+                    "Distance in km (optional)", min_value=0.1, value=None, step=0.5,
+                )
+            elif commitment_type == "strength":
+                strength_subtype = st.selectbox(
+                    "Strength focus", ("lower_body", "upper_body", "full_body"),
+                    format_func=lambda value: value.replace("_", " ").title(),
+                )
             date_col, intensity_col, duration_col = st.columns(3)
             day = date_col.date_input(
                 "Activity date", value=max(date.today(), config.start_date),
                 min_value=config.start_date, max_value=config.end_date,
             )
             intensity = intensity_col.selectbox(
-                "Activity intensity", ["easy", "moderate", "hard"],
-                format_func=lambda value: {"easy": "Easy", "moderate": "Moderate", "hard": "High"}[value],
+                "Activity intensity", (["easy", "moderate", "hard"] if commitment_type == "other"
+                                       else [None, "very_easy", "easy", "moderate", "hard", "variable"]),
+                format_func=lambda value: _intensity_text(value),
             )
-            duration = duration_col.number_input("Duration in minutes (optional)", min_value=1.0, value=None)
+            duration = (duration_col.number_input("Duration in minutes (optional)", min_value=1.0, value=None)
+                        if commitment_type != "run" else None)
             repeat = st.checkbox("Repeat weekly during this plan")
             add = st.form_submit_button("Save commitment")
         if add:
-            if not name.strip():
+            if commitment_type == "other" and not name.strip():
                 st.error("Add a short name for this commitment.")
                 return
-            workout = {
-                "activity_type": "other", "description": name.strip(),
-                "intensity": intensity, "duration_min": duration,
-            }
+            if commitment_type == "run":
+                workout = {"activity_type": "run", "subtype": run_subtype,
+                           "distance_km": distance, "intensity": intensity}
+                commitment_name = f"{run_subtype.title()} run"
+            elif commitment_type in {"strength", "hyrox"}:
+                subtype = "hyrox" if commitment_type == "hyrox" else strength_subtype
+                workout = {"activity_type": "strength", "subtype": subtype,
+                           "duration_min": duration, "intensity": intensity}
+                commitment_name = ("HYROX" if subtype == "hyrox" else
+                                   f"{subtype.replace('_', ' ').title()} strength")
+            else:
+                workout = {"activity_type": "other", "description": name.strip(),
+                           "intensity": intensity, "duration_min": duration}
+                commitment_name = name.strip()
             with factory.begin() as session:
                 if repeat:
                     current = get_training_profile(session)
                     profile = current.profile if current else TrainingProfile()
                     content = profile.model_dump(mode="json")
                     content["commitments"].append({
-                        "id": str(uuid4()), "name": name.strip(), "weekday": day.weekday(),
+                        "id": str(uuid4()), "name": commitment_name, "weekday": day.weekday(),
                         "workout": workout, "starts_on": day.isoformat(), "ends_on": config.end_date.isoformat(),
                     })
                     save_profile_and_sync_calendar(
@@ -491,6 +555,13 @@ def _review(factory):
     preview = PlanPreview.model_validate(st.session_state.plan_preview)
     st.subheader("Review the complete four-week plan")
     _configuration_summary(preview.configuration)
+    if preview.schedule_selection_source.startswith("llm:"):
+        st.caption(
+            "AI chose among schedules that already passed the deterministic constraints; "
+            "it could not change workout content, counts, or fixed commitments."
+        )
+    else:
+        st.caption("The lowest-penalty schedule that passed the deterministic constraints was used.")
     if preview.notes:
         st.caption("Auto counts were resolved separately for each week from completed work, commitments and remaining capacity.")
 

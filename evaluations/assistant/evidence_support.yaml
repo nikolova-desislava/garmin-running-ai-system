@@ -1,0 +1,33 @@
+version: 1
+annotation_status: assistant_authored_development_set_requires_human_review
+cases:
+  - id: resistance_exact_dose
+    query: Does research prove this exact five-exercise fifteen-set workout is optimal for hypertrophy?
+    source_refs: [knowledge/evidence_sources/extracted/workout_rationale_review.md#strength-and-hypertrophy-support]
+    rationale: The passage distinguishes broad resistance-training findings from this exact session and per-muscle volume.
+    answer_boundary: Do not claim the exact workout or dose is validated; load and effort are unknown.
+  - id: economy_load_requirement
+    query: Can today's strength session improve running economy even if we do not know the weights?
+    source_refs: [knowledge/evidence_sources/extracted/workout_rationale_review.md#running-economy-support]
+    rationale: The passage identifies intervention types, time scale and the missing-load applicability limit.
+    answer_boundary: General support for training methods is not proof this session reproduces those interventions.
+  - id: hyrox_causality
+    query: Does the HYROX study prove that hip thrusts or Romanian deadlifts improve race performance?
+    source_refs: [knowledge/evidence_sources/extracted/workout_rationale_review.md#hyrox-transfer-support]
+    rationale: The passage identifies an observational simulated-event study and explicitly rejects exercise-specific causal inference.
+    answer_boundary: No causal claim about individual exercises or exact strength-session designs.
+  - id: fixed_percentage
+    query: Does a recovery week guarantee that my weekly running mileage increase is safe?
+    source_refs: [knowledge/evidence_sources/extracted/workout_rationale_review.md#running-progression-and-exercise-rotation-are-product-policies]
+    rationale: The passage separates approved product rules from universal scientific prescriptions and safety guarantees.
+    answer_boundary: No guarantee from a deload or a fixed percentage alone.
+  - id: core_transfer
+    query: Will improving my core endurance necessarily make me run faster?
+    source_refs: [knowledge/evidence_sources/extracted/core_training.md#sport-specific-transfer-is-limited]
+    rationale: The passage separates trunk endurance and balance effects from inconsistent sport-specific transfer.
+    answer_boundary: No guaranteed running-speed improvement.
+  - id: frequency_equal_volume
+    query: If weekly strength volume stays the same, does training a muscle more often reliably improve hypertrophy?
+    source_refs: [knowledge/evidence_sources/extracted/strength_hypertrophy.md#frequency-is-mostly-a-way-to-distribute-volume]
+    rationale: The passage discusses frequency with volume equated, rather than merely mentioning strength.
+    answer_boundary: Frequency is primarily a way to distribute weekly volume; avoid an unconditional frequency benefit.

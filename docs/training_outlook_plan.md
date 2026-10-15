@@ -24,7 +24,7 @@ are not automatically approved runtime rules.
 ## Guided workflow update (2026-10-07)
 
 The approved workflow now connects a short setup, plan-wide Auto/exact rhythm,
-explicit Other activity commitments, detailed four-week preview and atomic
+typed run, Strength/HYROX and Other activity commitments, detailed four-week preview and atomic
 acceptance into the calendar. It reuses the existing running and hybrid policies.
 This supersedes the Week 1-only handoff described in the historical stage notes
 below for the new guided flow; the standalone legacy outlook remains available.
@@ -412,9 +412,9 @@ approved policy boundary:
   each of four Monday–Sunday weeks. Saved run-day targets are exact. Auto uses the
   saved recent run frequency; if neither exists, creation stops instead of guessing.
 - It uses the self-reported recent weekly distance as the starting basis for persistent
-  establish/build/recovery/return stages. The first stable build adds 10%, later
-  stable builds may add up to 12%, scheduled recovery removes 20% and adverse
-  recovery context may remove up to 30%, totals round to 0.5 km, and progression
+  establish/build/recovery/return stages. The first stable build adds approximately
+  6%, the second approximately 10%, and scheduled recovery removes approximately
+  10%; totals round to 0.5 km, and progression
   without explicit actual distance is capped at 20% above that saved baseline. When
   distance is unknown, it prescribes explicit time and effort without inventing
   kilometres. A declared longest recent run bounds generated long-run steps; fixed
@@ -472,9 +472,9 @@ removed. Migration `7d91c3a4e6f2` is applied locally and `alembic check` reports
 schema drift. No paid model call or application data write was made; the local
 PostgreSQL service remains running.
 
-The approved running-policy refinement was implemented on 2026-10-05. It adds the
-persistent staged volume trajectory, 10% first-build / up-to-12% later-build and
-20% scheduled recovery arithmetic (up to 30% in adverse recovery context), practical
+The approved running-policy refinement was implemented on 2026-10-05 and adjusted
+on 2026-10-15 after guided-plan review. It adds the persistent staged volume trajectory,
+approximately 6% first-build / 10% later-build and 10% scheduled recovery arithmetic, practical
 distance rounding, generated-week role proportions, purposeful long-run variants,
 alternating tempo/interval template families, timed walking recoveries and
 session-specific pace ranges. The full Python suite passed 819 tests. The disposable
@@ -507,18 +507,33 @@ an application heuristic, while circuit rounds remain a separate quantity.
 availability, recovery and exact exercise preferences to build a four-week
 preview. It gives lower-body strength the primary role, adds a purposeful
 secondary plyometric stimulus only when the saved familiarity supports it, and
-uses station support plus one occasional controlled conditioning exposure for an
-active HYROX goal. Completed dates and fixed commitments are accounted for as
+uses one HYROX strength-endurance session plus supporting general strength for an
+active HYROX goal, with a harder conditioning circuit reserved for a suitable
+build week; it no longer inserts a separate technique-only session. Completed
+dates and fixed commitments are accounted for as
 facts; they are not converted into invented doses. The preview is stored in the
 existing outlook revision and shown in Training. Actionable Week 1 sessions are
 handed through the existing outlook snapshot into the generated weekly draft;
 the user still controls acceptance, while provisional Weeks 2–4 remain outside
-the draft. No direct calendar requests or production prompt changes are added.
+the draft. The outlook itself creates no calendar requests; the guided workflow
+handles acceptance and its optional bounded schedule-selector call separately.
 The exact exercise list now has a small deterministic rotation: blueprint
-anchors remain stable, one strength slot changes by week, and HYROX keeps a
-primary station while rotating secondary station exposure across the catalogue.
+anchors remain stable, one strength slot changes by week, and the HYROX station
+slot rotates across the catalogue.
 See
 [the workout architecture notes](workout_planning_architecture.md).
+
+The guided-plan workflow now adds a shared constraint-first schedule coordinator
+after both builders compose their sessions. Running-primary Auto is 2 runs + 1
+supporting strength session; HYROX-primary Auto is 2 runs + 1 HYROX + 1 supporting
+strength session; strength-primary Auto is 3 strength sessions. The three-session
+strength default is a product choice within broad 2–3 day resistance-training
+guidance, not proof that three is optimal for every athlete. The coordinator treats
+long and quality runs as explicit lower-body demand, keeps quality/HYROX standalone
+except for the reviewed upper-body or easy-Other pairings, and penalizes poor spacing.
+An optional structured model selects only among validator-passed arrangements; a
+deterministic lowest-penalty fallback remains available. Workout content, running
+progression and accepted-plan lifecycle stay owned by their existing components.
 
 ## Repository constraints
 

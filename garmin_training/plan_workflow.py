@@ -18,6 +18,7 @@ from garmin_training.athlete_state import build_athlete_state_snapshot
 from garmin_training.calendar_requests import CalendarWorkoutRequest
 from garmin_training.db.models import PlanVersion, PlannedSession, TrainingPlan
 from garmin_training.hybrid_outlook import build_hybrid_outlook
+from garmin_training.joint_schedule import ScheduleSelector, coordinate_outlook_schedule
 from garmin_training.plan_rendering import render_plan_markdown
 from garmin_training.planning import validate_plan_json_content
 from garmin_training.planning_domain import Goal
@@ -27,7 +28,7 @@ from garmin_training.planning_inputs import (
 from garmin_training.planning_lifecycle import create_plan_draft, accept_plan_version
 from garmin_training.running_outlook_service import (
     OUTLOOK_BUILDER_VERSION, OutlookBuildInput, build_running_trajectory, actionable_plan_sessions,
-    actionable_hybrid_plan_sessions, get_current_training_outlook, _manual_removed,
+    actionable_hybrid_plan_sessions, _manual_removed,
 )
 from garmin_training.training_outlook import RollingPlanningHorizon, TrainingOutlookRevision, OutlookRevisionReference
 from garmin_training.weekly_targets import DayCount, WeeklyTargets, save_weekly_targets
@@ -35,7 +36,12 @@ from garmin_training.weekly_validation_service import load_week_validation_input
 
 GOALS = {"running.performance": "General running improvement", "hyrox.performance": "HYROX performance",
          "strength.general": "General strength and fitness"}
-WORKFLOW_VERSION = "guided-plan-v1"
+WORKFLOW_VERSION = "guided-plan-v2"
+AUTO_RHYTHMS = {
+    "running.performance": {"run": 2, "strength": 1},
+    "hyrox.performance": {"run": 2, "strength": 2},
+    "strength.general": {"run": 0, "strength": 3},
+}
 
 
 class Contract(BaseModel):
@@ -102,7 +108,7 @@ class PlanConfiguration(Contract):
 
 class PlanPreview(Contract):
     id: UUID = Field(default_factory=uuid4)
-    workflow_version: Literal["guided-plan-v1"] = WORKFLOW_VERSION
+    workflow_version: Literal["guided-plan-v2"] = WORKFLOW_VERSION
     configuration: PlanConfiguration
     cutoff: date
     changed_week: date | None = None
@@ -110,7 +116,16 @@ class PlanPreview(Contract):
     outlook: TrainingOutlookRevision
     resolved_targets: tuple[WeeklyTargets, ...]
     plans: tuple[dict, ...]
+    schedule_choice_ids: tuple[str, ...] = ()
+    schedule_selection_source: str = "deterministic_policy"
+    schedule_selection_rationales: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def complete_schedule_audit(self):
+        if len(self.schedule_choice_ids) != 4 or len(self.schedule_selection_rationales) != 4:
+            raise ValueError("A plan preview requires one audited schedule choice per week")
+        return self
 
 
 def configuration_goals(config: PlanConfiguration) -> tuple[Goal, ...]:
@@ -132,23 +147,11 @@ def _sources(session, config, cutoff):
     if any(plan.start_date.weekday() != 0 or plan.end_date != plan.start_date + timedelta(days=6)
            for plan in overlapping):
         raise ValueError("An older rolling accepted plan overlaps these dates. Choose a non-overlapping start date; its history will be preserved.")
-    prior = get_current_training_outlook(session)
+    # A guided plan is a reviewed four-week proposal from the currently saved
+    # baseline. Do not silently place its first week midway through an older
+    # rolling outlook. Changed-week rebuilds retain this same configuration and
+    # therefore the same anchor.
     anchor = config.start_date
-    if prior and prior.running_trajectory and prior.horizon.end_date + timedelta(days=7) >= config.start_date:
-        candidate = prior.running_trajectory.progression_anchor_date or prior.horizon.start_date
-        if candidate <= anchor:
-            anchor = candidate
-    prior_versions = session.scalars(select(PlanVersion).join(TrainingPlan).where(
-        PlanVersion.status == "accepted", TrainingPlan.end_date >= config.start_date - timedelta(days=7),
-        TrainingPlan.start_date <= config.end_date,
-    ).order_by(PlanVersion.created_at.desc(), PlanVersion.version_number.desc()))
-    for version in prior_versions:
-        guided = version.planner_metadata.get("guided_plan", {})
-        trajectory = guided.get("outlook", {}).get("running_trajectory") or {}
-        prior_anchor = trajectory.get("progression_anchor_date") or trajectory.get("start_date")
-        if prior_anchor and date.fromisoformat(prior_anchor) <= config.start_date:
-            anchor = date.fromisoformat(prior_anchor)
-            break
     payload = {"builder": OUTLOOK_BUILDER_VERSION, "state": state.model_dump(mode="json"), "snapshots": snapshots, "anchor": str(anchor)}
     fingerprint = sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return state, snapshots, anchor, fingerprint
@@ -177,7 +180,15 @@ def _commitment_session(request):
         is_fixed=True, calendar_request_id=request["id"], workout=workout)
 
 
-def build_plan_preview(session, config: PlanConfiguration, *, cutoff=None, changed_week=None) -> PlanPreview:
+def build_plan_preview(
+    session,
+    config: PlanConfiguration,
+    *,
+    cutoff=None,
+    changed_week=None,
+    schedule_selector: ScheduleSelector | None = None,
+    schedule_choice_ids: tuple[str, ...] | None = None,
+) -> PlanPreview:
     """Reuse existing dose/progression policies, overriding only the workflow inputs."""
     config = PlanConfiguration.model_validate(config.model_dump())
     cutoff = cutoff or date.today()
@@ -223,7 +234,8 @@ def build_plan_preview(session, config: PlanConfiguration, *, cutoff=None, chang
         for kind in ("run", "strength"):
             explicit = getattr(rhythm, f"{kind}_days")
             factual = len({p.performed_date for p in week.performed if p.category == kind})
-            recommended = max(len(fixed_dates[kind]), min(2, future_free + factual))
+            goal_default = AUTO_RHYTHMS[config.primary_goal][kind]
+            recommended = max(len(fixed_dates[kind]), min(goal_default, future_free + factual))
             requested = explicit if explicit is not None else recommended
             values[f"{kind}_days"] = max(requested, len(fixed_dates[kind]))
             if requested < len(fixed_dates[kind]):
@@ -257,7 +269,10 @@ def build_plan_preview(session, config: PlanConfiguration, *, cutoff=None, chang
                 )
         for kind in ("run", "strength"):
             if getattr(rhythm, f"{kind}_days") is None:
-                notes.append(f"Week of {start}: Auto recommends {values[f'{kind}_days']} {kind} days.")
+                notes.append(
+                    f"Week of {start}: Auto recommends {values[f'{kind}_days']} {kind} days "
+                    f"for the {GOALS[config.primary_goal].lower()} default."
+                )
         targets.append(WeeklyTargets(week_start=start, **values,
             dance_days=len(fixed_dates["dance"]), recovery_days=len(fixed_dates["recovery"])))
     builder_targets = []
@@ -282,6 +297,11 @@ def build_plan_preview(session, config: PlanConfiguration, *, cutoff=None, chang
                               manual_removed=tuple(sorted(manual_removed)), actionable_from=config.actionable_from)
     trajectory = build_running_trajectory(value, progression_anchor=anchor)
     hybrid = build_hybrid_outlook(state, horizon, weeks, trajectory, manual_removed=value.manual_removed)
+    trajectory, hybrid, selected_choices, selection_source, selection_rationales, schedule_notes = coordinate_outlook_schedule(
+        state, weeks, trajectory, hybrid, selector=schedule_selector, choice_ids=schedule_choice_ids,
+        manual_removed=value.manual_removed,
+    )
+    notes.extend(schedule_notes)
     outlook = TrainingOutlookRevision(reference=OutlookRevisionReference(), horizon=horizon,
         source_state=state, running_trajectory=trajectory, hybrid_outlook=hybrid)
     plans = []
@@ -308,7 +328,10 @@ def build_plan_preview(session, config: PlanConfiguration, *, cutoff=None, chang
             validate_proposal(plan, check)
         plans.append(plan)
     return PlanPreview(configuration=config, cutoff=cutoff, changed_week=changed_week, source_fingerprint=fingerprint,
-        outlook=outlook, resolved_targets=tuple(targets), plans=tuple(plans), notes=tuple(notes))
+        outlook=outlook, resolved_targets=tuple(targets), plans=tuple(plans),
+        schedule_choice_ids=selected_choices, schedule_selection_source=selection_source,
+        schedule_selection_rationales=selection_rationales,
+        notes=tuple(notes))
 
 
 def accept_plan_preview(session, preview: PlanPreview, *, as_of=None) -> tuple[UUID, ...]:
@@ -333,7 +356,10 @@ def accept_plan_preview(session, preview: PlanPreview, *, as_of=None) -> tuple[U
         if current != preview.source_fingerprint:
             raise ValueError("Profile, goals, calendar, targets or feedback changed. Build a fresh preview.")
         # Reconstruct from the frozen sources to reject altered preview payloads.
-        rebuilt = build_plan_preview(session, preview.configuration, cutoff=preview.cutoff, changed_week=preview.changed_week)
+        rebuilt = build_plan_preview(
+            session, preview.configuration, cutoff=preview.cutoff, changed_week=preview.changed_week,
+            schedule_choice_ids=preview.schedule_choice_ids,
+        )
         if (rebuilt.plans != preview.plans or rebuilt.resolved_targets != preview.resolved_targets
                 or rebuilt.outlook.model_dump(exclude={"reference"}) != preview.outlook.model_dump(exclude={"reference"})):
             raise ValueError("Preview contents changed. Build a fresh preview before accepting.")
@@ -355,6 +381,11 @@ def accept_plan_preview(session, preview: PlanPreview, *, as_of=None) -> tuple[U
                     "preview_id": str(preview.id), "configuration": preview.configuration.model_dump(mode="json"),
                     "source_fingerprint": preview.source_fingerprint, "workflow_version": WORKFLOW_VERSION,
                     "outlook": preview.outlook.model_dump(mode="json"),
+                    "schedule_selection": {
+                        "source": preview.schedule_selection_source,
+                        "candidate_id": preview.schedule_choice_ids[index],
+                        "rationale": preview.schedule_selection_rationales[index],
+                    },
                 }})
             accept_plan_version(session, version.id, activate_plan=not versions and preview.changed_week is None)
             versions.append(version.id)

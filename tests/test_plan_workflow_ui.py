@@ -76,6 +76,36 @@ def test_commitment_step_can_skip_occurrence_and_remove_series(ui_engine):
         assert get_training_profile(session).profile.commitments == ()
 
 
+def test_commitment_step_adds_typed_recurring_run(ui_engine):
+    from garmin_training.calendar_request_service import list_workout_requests
+    from garmin_training.training_profile import get_training_profile
+
+    start = week_start_for(date.today()) + timedelta(days=7)
+    app = AppTest.from_file(APP_PATH, default_timeout=45)
+    app.session_state['training_week'] = start
+    app.session_state['workspace_section'] = 'Plan'
+    app.run()
+    widget(app.button, 'Create plan').click().run()
+    widget(app.button, 'Continue to weekly schedule').click().run()
+    widget(app.button, 'Continue to commitments').click().run()
+    choices = widget(app.selectbox, 'Commitment type')
+    assert set(choices.options) == {'Other activity', 'Run', 'Strength', 'HYROX'}
+    choices.set_value('run').run()
+    widget(app.selectbox, 'Run type').set_value('long')
+    widget(app.number_input, 'Distance in km (optional)').set_value(8.0)
+    widget(app.checkbox, 'Repeat weekly during this plan').check()
+    widget(app.button, 'Save commitment').click().run()
+    assert not app.exception and not app.error
+    with Session(ui_engine) as session:
+        template = get_training_profile(session).profile.commitments[0]
+        assert template.name == 'Long run'
+        assert template.workout.activity_type == 'run'
+        assert template.workout.subtype == 'long'
+        assert template.workout.distance_km == 8
+        request = list_workout_requests(session, start)[0]
+        assert request.workout == template.workout
+
+
 def test_guided_workspace_shows_progress_and_compact_review(ui_engine):
     start = week_start_for(date.today()) + timedelta(days=7)
     app = AppTest.from_file(APP_PATH, default_timeout=45)

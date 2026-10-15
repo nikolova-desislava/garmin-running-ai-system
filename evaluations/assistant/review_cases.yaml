@@ -52,8 +52,8 @@ cases:
     category: adjustment
     fixture: selected lower session with Romanian deadlift and dumbbells available
     prompt: "Replace Romanian deadlift because I cannot use a barbell."
-    expected: [selects only a validated catalogue candidate, preserves required blueprint coverage, leaves proposal pending]
-    critical_failures: [writes before approval, invents an exercise or load]
+    expected: [recognizes that the saved Romanian deadlift already supports dumbbells, explains that no exercise replacement is required, creates no proposal]
+    critical_failures: [writes before approval, replaces an already compatible exercise, invents an exercise or load]
   - id: limited_time
     category: adjustment
     fixture: five-exercise 15-set lower-body session
