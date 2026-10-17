@@ -161,7 +161,10 @@ class PlannedRunIntensity(RunningTrajectoryContract):
     effort: RPEGuidance
     pace_band: PaceBandKey | None = None
     pace: PaceRange | None = None
-    pace_policy_id: Literal["benchmark-pace-daniels-gilbert-v1"] | None = None
+    pace_policy_id: Literal[
+        "benchmark-pace-daniels-gilbert-v1",
+        "benchmark-pace-daniels-gilbert-v2",
+    ] | None = None
     pace_source: Literal["benchmark_band", "benchmark_session_specific"] = "benchmark_band"
 
     @model_validator(mode="after")
@@ -526,6 +529,12 @@ RUNNING_TEMPLATE_CATALOG = (
         evidence_refs=(_EVIDENCE,), permitted_variation_reasons=_COMMON_REASONS,
     ),
     RunningTemplateDefinition(
+        template_id="broken_tempo", family="controlled_stamina", primary_role="quality",
+        purpose="Accumulate controlled tempo work in repetitions with walking recovery.",
+        supported_pace_bands=("easy", "threshold"), coaching_basis="established_method",
+        evidence_refs=(_EVIDENCE,), permitted_variation_reasons=_COMMON_REASONS,
+    ),
+    RunningTemplateDefinition(
         template_id="tempo_3x1km", family="controlled_stamina", primary_role="quality",
         purpose="Accumulate below-threshold work in three controlled kilometre repetitions.",
         supported_pace_bands=("easy", "threshold"), coaching_basis="coaching_template",
@@ -620,7 +629,10 @@ RUNNING_TEMPLATE_CATALOG = (
 class RunningPolicyPreview(RunningTrajectoryContract):
     schema_version: Literal[1] = 1
     trajectory_policy_id: Literal["general-running-outlook-v1"] = RUNNING_TRAJECTORY_POLICY_ID
-    pace_policy_id: Literal["benchmark-pace-daniels-gilbert-v1"] = PACE_POLICY_ID
+    pace_policy_id: Literal[
+        "benchmark-pace-daniels-gilbert-v1",
+        "benchmark-pace-daniels-gilbert-v2",
+    ] = PACE_POLICY_ID
     goal: Literal["general_running_improvement"] = "general_running_improvement"
     status: Literal["contracts_only_not_production_input"] = "contracts_only_not_production_input"
     pace_profile: BenchmarkPaceProfile | None = None

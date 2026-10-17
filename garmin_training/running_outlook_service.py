@@ -61,7 +61,7 @@ from garmin_training.weekly_validation import WeekValidationInput, describe_conf
 from garmin_training.weekly_validation_service import load_week_validation_input
 
 
-OUTLOOK_BUILDER_VERSION = "running-outlook-builder-v9"
+OUTLOOK_BUILDER_VERSION = "running-outlook-builder-v10"
 _IDENTITY_NAMESPACE = UUID("e2a9d67d-7144-4e4b-a49f-3799471803fb")
 LONG_RUN_REVIEW_RATIO = 1.10
 
@@ -313,8 +313,7 @@ def _walking_recovery_intensity(
     return PlannedRunIntensity(effort=easy.effort)
 
 
-def _quality_family_index(offset: int, emphasis: str) -> int:
-    ordinal = offset - ((offset + 1) // 4)
+def _quality_family_index_for_ordinal(ordinal: int, emphasis: str) -> int:
     if emphasis == "tempo":
         return max(0, ordinal // 2)
     return max(0, (ordinal - 1) // 2)
@@ -332,10 +331,12 @@ def _quality_intensity(
         return base
     band = next(item for item in profile.bands if item.key == key)
     if key == "threshold":
-        # Narrow the broad model band and move toward its faster end as the
-        # tempo family progresses. This remains slower than the interval band.
+        # Longer continuous work stays near the modeled threshold band, while
+        # broken repetitions can use its faster side. Tempo remains distinct
+        # from true interval pace.
         faster_shift = min(family_index * 2, 4)
-        fastest = band.pace.fastest_seconds_per_km - 5 - faster_shift
+        distance_delta = 0 if distance_km >= 3.0 else 5 if distance_km >= 1.5 else 10
+        fastest = band.pace.fastest_seconds_per_km - distance_delta - faster_shift
         slowest = fastest + 10
     elif key == "interval":
         # Intervals should be clearly faster than tempo while remaining controlled.
@@ -401,10 +402,12 @@ def _stage(offset: int) -> str:
     return policy_stage(offset)
 
 
-def _quality_template(offset: int, forced_subtype: str | None = None) -> _QualityTemplate:
-    # Recovery weeks do not consume a family position, so tempo and intervals each
-    # progress when that family next appears rather than from one calendar week to the next.
-    ordinal = offset - ((offset + 1) // 4)
+def _quality_template_for_ordinal(
+    ordinal: int,
+    forced_subtype: str | None = None,
+) -> _QualityTemplate:
+    """Select from the visible quality sequence without consuming skipped weeks."""
+
     candidates = _QUALITY_SEQUENCE
     if forced_subtype in {"tempo", "intervals"}:
         candidates = tuple(item for item in candidates if item.emphasis == forced_subtype)
@@ -448,7 +451,7 @@ def _long_structure(
         )
 
     moderate = (
-        max(1.0, _round_half(amount * 0.25)) if unit == "km"
+        max(1.0, _floor_half(amount * 0.25)) if unit == "km"
         else max(5.0, float(int(round(amount * 0.25 / 5) * 5)))
     )
     moderate = min(moderate, amount - (1.0 if unit == "km" else 10.0))
@@ -674,7 +677,7 @@ def _distance_quality_structure(
         template_id = f"intervals_{len(work)}x{int(round(work[0] * 1000))}m"
     return RunWorkoutStructure(
         template_id=(
-            "cruise_intervals" if adapted and spec.emphasis == "tempo" else
+            "broken_tempo" if adapted and spec.emphasis == "tempo" else
             "faster_aerobic_intervals" if adapted else
             template_id
         ),
@@ -857,10 +860,24 @@ def _amounts(
     return tuple(result)
 
 
-def _long_variant(offset: int, *, stage: str, adverse_recovery: bool) -> str:
-    if stage == "recovery" or adverse_recovery or offset % 4 != 2:
+def _long_variant(
+    offset: int,
+    *,
+    stage: str,
+    adverse_recovery: bool,
+    allow_second: bool,
+) -> str:
+    """Offer one or two moderate long-run variants in each reviewed cycle."""
+
+    if stage == "recovery" or adverse_recovery:
         return "comfortable"
-    return "progressive" if (offset // 4) % 2 == 0 else "hotspot"
+    cycle_position = offset % 4
+    if cycle_position not in {0, 2} or (cycle_position == 2 and not allow_second):
+        return "comfortable"
+    progressive_first = (offset // 4) % 2 == 0
+    if cycle_position == 0:
+        return "progressive" if progressive_first else "hotspot"
+    return "hotspot" if progressive_first else "progressive"
 
 
 def _completed_roles(state, completed_days, full_roles):
@@ -930,6 +947,7 @@ def build_running_trajectory(
         "Build targets use approximately 6% then 10%, with practical half-kilometre rounding capped at 15%; these are coaching heuristics, not measured fitness gains or proven injury limits.",
         "Scheduled recovery reduces the latest supported peak by 10%; a demanding commitment alone does not reduce the running baseline.",
         "Quality sessions use 1-2 km warm-ups, exactly 1 km cooldowns and timed walking recoveries excluded from running distance.",
+        "One or two non-recovery long runs per reviewed cycle may contain a controlled progressive finish or middle section; their total distance and the separate quality prescription remain unchanged.",
         "Run-frequency shares are preferences; individual-session limits and explicit fixed quantities take priority.",
         "Future growth is conditional on preceding training; planned sessions never become actual exposure.",
         "After one build cycle, update recent mileage and longest run in Profile before further volume increases. Completion alone does not confirm distance.",
@@ -950,11 +968,14 @@ def build_running_trajectory(
     basis = _basis(state)
     last_by_role: dict[str, UUID] = {}
     weeks = []
+    quality_ordinal: int | None = None
     removed = {day for day, category in value.manual_removed if category == "run"}
     for week_index, (week, week_input, target_days) in enumerate(
         zip(horizon.weeks, value.weeks, counts), start=1
     ):
         offset = (week.start_date - progression_anchor).days // 7
+        if quality_ordinal is None:
+            quality_ordinal = max(0, offset - ((offset + 1) // 4))
         progression_stage = _stage(offset)
         completed_days = {
             item.performed_date for item in week_input.performed if item.category == "run"
@@ -978,11 +999,12 @@ def build_running_trajectory(
         if adverse_recovery:
             progression_stage = "recovery"
         quality_allowed = (not adverse_recovery and not new_runner and baseline_km is not None
-                           and baseline_km >= max(6.0, 2.0 * target_days)
-                           and not (target_days == 2 and demanding))
+                           and baseline_km >= max(6.0, 2.0 * target_days))
         full_roles = _roles(target_days, quality=quality_allowed)
+        if target_days == 1 and quality_allowed and progression_stage != "recovery":
+            full_roles = ["quality" if offset % 2 == 0 else "long"]
         completed_roles, roles = _completed_roles(state, completed_days, full_roles)
-        quality_template = _quality_template(max(0, offset))
+        quality_template = _quality_template_for_ordinal(quality_ordinal)
         by_date = {day: [item for item in run_commitments if item.scheduled_date == day]
                    for day in commitment_dates}
         assignments: list[tuple[date, str, FutureCommitment | None]] = []
@@ -1059,8 +1081,7 @@ def build_running_trajectory(
         amounts_all = _amounts(
             allocation_roles, [*([None] * len(completed_roles)), *assignment_commitments], weekly_km,
             state.profile.preferred_session_minutes if state.profile else None, cap,
-            quality_template=quality_template,
-            stage="recovery" if demanding else progression_stage,
+            quality_template=quality_template, stage=progression_stage,
             offset=cycle_offset, notes=week_notes,
         )
         amounts = amounts_all[len(completed_roles):]
@@ -1087,29 +1108,48 @@ def build_running_trajectory(
             else:
                 unknowns.append(f"The week of {week.start_date} contains completed running without explicit actual distance; the actual weekly total remains unknown, while remaining prescriptions retain their own distances.")
         elif demanding:
-            week_notes.append("Demanding commitments reduce quality exposure and suppress faster long-run sections; they do not prove poor recovery or impose a 30% mileage cut.")
+            week_notes.append("Demanding commitments influence spacing without erasing the weekly running stimulus, changing the mileage target or proving poor recovery.")
         if conservative:
             week_notes.append("Hold volume and use easy running for the dated recovery concern; later weeks remain conditional, not evidence of recovery.")
         week_notes = list(dict.fromkeys(week_notes))
-        week_variant = _long_variant(offset, stage=progression_stage,
-                                     adverse_recovery=adverse_recovery or demanding)
+        extra_commitment_days = {
+            item.scheduled_date for item in commitments
+            if item.activity_type in {"dance", "other", "mixed"}
+        }
+        hard_non_run_days = {
+            item.scheduled_date for item in commitments
+            if item.activity_type != "run" and _demanding(item)
+        }
+        active_goal = next((goal.focus_key for goal in state.goals if goal.status == "active"), None)
+        strength_days = week_input.targets.strength_days
+        if strength_days is None:
+            strength_days = {
+                "running.performance": 1,
+                "hyrox.performance": 2,
+                "strength.general": 3,
+            }.get(active_goal, 2)
+        planned_week_load = (
+            target_days
+            + strength_days
+            + len(extra_commitment_days)
+        )
+        allow_second_variant = planned_week_load <= 5 and len(hard_non_run_days) <= 1
+        week_variant = _long_variant(
+            offset,
+            stage=progression_stage,
+            adverse_recovery=adverse_recovery,
+            allow_second=allow_second_variant,
+        )
+        if target_days == 1 and "long" in assignment_roles and progression_stage != "recovery":
+            week_variant = "progressive" if (offset // 2) % 2 == 0 else "hotspot"
         long_amounts = [amount for i, (role, (amount, unit)) in enumerate(zip(assignment_roles, amounts))
                         if role == "long" and unit == "km" and assignment_commitments[i] is None]
-        if recent_longest is None or not long_amounts or any(x > recent_longest for x in long_amounts):
+        if recent_longest is None or not long_amounts:
             week_variant = "comfortable"
         if week_variant != "comfortable":
-            # Add faster exposure without simultaneously increasing long-run size.
-            previous_longs = [item.structure.prescribed_running_distance_km()
-                              for item in weeks[-1].sessions if item.structure.primary_role == "long"] if weeks else []
-            previous_long = max((x for x in previous_longs if x is not None), default=None)
-            adjusted = list(amounts)
-            for i, role in enumerate(assignment_roles):
-                if role == "long" and assignment_commitments[i] is None and previous_long is not None:
-                    adjusted[i] = (min(amounts[i][0], previous_long), amounts[i][1])
-                if role == "quality" and assignment_commitments[i] is None and amounts[i][1] == "km":
-                    adjusted[i] = (max(3.0, _floor_half(amounts[i][0] * 0.75)), "km")
-            amounts = tuple(adjusted)
-            week_notes.append("Hold long-run distance within the preceding prescription and recent experience while adding controlled faster sections; reduce separate quality distance rather than stacking both full doses.")
+            week_notes.append(
+                "Keep weekly and long-run distance unchanged while placing one controlled faster section inside the long run; shared scheduling separates it from other demanding lower-body work where possible."
+            )
         frequency_decision = TrajectoryDecision(
             decision_id=_identity("decision", week.start_date, "frequency"),
             dimension="frequency",
@@ -1171,15 +1211,15 @@ def build_running_trajectory(
             role_ordinals[role] += 1
             forced_subtype = commitment.prescribed.subtype if commitment else None
             selected_quality_template = (
-                _quality_template(max(0, offset), forced_subtype)
+                _quality_template_for_ordinal(quality_ordinal, forced_subtype)
                 if forced_subtype in {"tempo", "intervals"}
                 else quality_template
             )
             structure = _structure(
                 role, amount, unit, pace_profile,
                 quality_template=selected_quality_template,
-                quality_family_index=_quality_family_index(
-                    max(0, offset), selected_quality_template.emphasis,
+                quality_family_index=_quality_family_index_for_ordinal(
+                    quality_ordinal, selected_quality_template.emphasis,
                 ),
                 conservative=conservative and commitment is None,
                 long_variant="comfortable" if commitment is not None else week_variant,
@@ -1257,6 +1297,8 @@ def build_running_trajectory(
             )
         elif target_days >= 3 or progression_stage == "recovery":
             actual_quality_emphasis = "reduced"
+        if (quality_sessions or "quality" in completed_roles) and progression_stage != "recovery":
+            quality_ordinal += 1
         long_sessions = [item for item in sessions if item.structure.primary_role == "long"]
         actual_long_variant = (
             long_sessions[0].structure.template_id.removesuffix("_long")

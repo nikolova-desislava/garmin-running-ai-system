@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from math import floor
 
 
-POLICY_VERSION = "running-allocation-v2"
+POLICY_VERSION = "running-allocation-v3"
 POLICY_REFS = (
     POLICY_VERSION,
     "docs/running_policy_revision_proposal.md",
@@ -105,6 +105,11 @@ def allocate_distance(
                     max(0.0, cap - result[i]))
         result[i] += extra
         remaining = round(remaining - extra, 6)
+
+    # A one-run week uses the reviewed single-session cap. The role changes its
+    # internal structure, not the amount the athlete has explicitly made room for.
+    if count == 1 and free:
+        add(free[0], min(target, cap))
 
     quality_indices = [i for i in free if session_roles[i] == "quality"]
     long_indices = [i for i in free if session_roles[i] == "long"]

@@ -48,12 +48,13 @@ def outlook_engine():
 
 def seed_profile_and_targets(
     session: Session, *, mileage=True, mileage_km=24.0, run_days=3, strength_days=0,
+    benchmark_seconds=1500,
 ):
     profile = {
         "recent_run_frequency": {"runs_per_week": 3, "period_end": "2026-10-03"},
         "longest_run": {"distance_km": 10.0, "performed_on": "2026-09-28"},
         "running_benchmark": {
-            "distance": "5k", "elapsed_seconds": 1500,
+            "distance": "5k", "elapsed_seconds": benchmark_seconds,
             "kind": "actual", "as_of": "2026-10-01",
         },
         "available_weekdays": [0, 1, 2, 3, 4, 5, 6],
@@ -74,6 +75,29 @@ def seed_profile_and_targets(
             dance_days=0,
             recovery_days=0,
         ))
+
+
+def test_five_k_pace_drives_faster_intervals_and_controlled_long_sections(outlook_engine):
+    with Session(outlook_engine) as session, session.begin():
+        seed_profile_and_targets(session, benchmark_seconds=5 * 327)
+        value = load_outlook_build_input(session, START, cutoff=CUTOFF)
+
+    trajectory = build_running_trajectory(value)
+    progressive = next(
+        item for item in trajectory.weeks[0].sessions
+        if item.structure.template_id == "progressive_long"
+    )
+    long_work = next(segment for segment in progressive.structure.segments if segment.kind == "work")
+    intervals = next(
+        item for item in trajectory.weeks[1].sessions
+        if item.structure.primary_role == "quality"
+    )
+    interval_work = next(segment for segment in intervals.structure.segments if segment.kind == "work")
+
+    assert (long_work.intensity.pace.fastest_seconds_per_km,
+            long_work.intensity.pace.slowest_seconds_per_km) == (350, 370)
+    assert (interval_work.intensity.pace.fastest_seconds_per_km,
+            interval_work.intensity.pace.slowest_seconds_per_km) == (295, 303)
 
 
 def response_for(contract: PlanOutput):
@@ -130,10 +154,10 @@ def test_create_persist_and_link_actionable_outlook_to_weekly_draft(outlook_engi
         for week in trajectory.weeks
     ]
     assert [item.structure.template_id if item else None for item in quality] == [
-        "tempo_3x1500m", "intervals_11x400m", "tempo_2x2800m", "cruise_intervals",
+        "tempo_3x1500m", "intervals_11x400m", "tempo_2x2800m", "intervals_3x800m",
     ]
     assert [week.long_run_variant for week in trajectory.weeks] == [
-        "comfortable", "comfortable", "comfortable", "comfortable",
+        "progressive", "comfortable", "hotspot", "comfortable",
     ]
     assert [
         (segment.repetitions, segment.distance_metres)

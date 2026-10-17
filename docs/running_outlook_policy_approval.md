@@ -372,22 +372,21 @@ Recommended first-version bands:
 | Segment purpose | Model intensity | Required effort cross-check | Use |
 | --- | --- | --- | --- |
 | Easy / warm-up / cool-down / comfortable long | 59–74% | RPE 2–4; conversational | Pace is a broad ceiling/range; do not force the faster end. |
-| Controlled steady/moderate | 75–82% | RPE 4–5; controlled | Progressive finishes and hotspot sections below threshold. |
+| Controlled steady/moderate | 80–86% | RPE 4–5; controlled | Progressive finishes and hotspot sections below threshold. |
 | Threshold / cruise intervals | 83–88% | RPE 6–7; controlled and sustainable | Continuous tempo or longer intervals. The lower end is preferred initially. |
 | Faster aerobic intervals | 97–100% | RPE 8; hard but not all-out | Work bouts generally lasting about 1–5 minutes with explicit recovery. Use conservatively because validation in recreational runners is limited. |
 | Short controlled repetitions | Current-model equivalent mile pace, not a percentage above a measured VO2max | RPE 8–9 with full recovery; relaxed form | Optional short segments. No maximal sprinting or fast-repetition category in v1. |
 
 The bands are Daniels-style coaching ranges, not individually measured physiological
-zones. The 75–82% steady/moderate band is this repository's conservative subset of
-the conventional marathon-intensity range, renamed because the first policy is for
-general improvement rather than marathon preparation. The model does not authorize
+zones. The 80–86% steady/moderate band is this repository's reviewed application
+range for purposeful long-run sections, not a measured threshold. The model does not authorize
 a workout or determine its dose; the template policy, baseline, recovery and combined
 week still do that. Do not present an exact pace to the second: round to a practical
 range, retain RPE, and prefer the easier end for an estimate rather than an actual
 benchmark.
 
 This implementation is named and versioned as the repository's
-`benchmark-pace-daniels-gilbert-v1` policy. It does not claim exact equivalence
+`benchmark-pace-daniels-gilbert-v2` policy. It does not claim exact equivalence
 with the current commercial V.O2 calculator, which has made later adjustments,
 including changes for lower performance-index values. Formula tests should use
 published equations and frozen examples rather than scraping or calling that site.

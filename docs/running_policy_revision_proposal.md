@@ -137,11 +137,11 @@ an established long run or force a quality template into an inadequate distance.
   before assuming faster fitness. Tempo is controlled, approximately near/below
   the estimated threshold; benchmark calculations do not measure lactate threshold.
   Update pace capability through new evidence or explicit review, not the week number.
-- Long runs remain predominantly comfortable. Initially offer **at most one**
-  progressive-finish or controlled-middle variant per four-week cycle, and only
-  when combined demanding exposure fits. Shorten/soften the separate quality
-  work where necessary. Do not increase long-run distance and faster exposure
-  simultaneously by default. This frequency is an approved application heuristic.
+- Long runs remain predominantly easy. Offer **one or two** progressive-finish or
+  controlled-middle variants per four-week cycle when the declared weekly load and
+  spacing fit. Preserve the weekly total, long-run distance and separate quality
+  prescription; use the shared schedule to avoid adjacent demanding lower-body
+  sessions where possible. This frequency is an approved application heuristic.
 
 Research: R03–R05 support the families and uncertainty; C03/C04 illustrate
 purposeful variety. They do not validate our exact rotation or one-variant quota.

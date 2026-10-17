@@ -63,7 +63,7 @@ def test_frequency_edges_build_exact_counts_without_invented_quality(outlook_eng
     for week in trajectory.weeks:
         assert len(week.sessions) == runs
         assert sum(x.structure.primary_role == "quality" for x in week.sessions) <= 1
-        if runs <= 1:
+        if runs == 0:
             assert all(x.structure.primary_role == "easy" for x in week.sessions)
         long = [x.structure.dose_summary().explicit_distance_km for x in week.sessions
                 if x.structure.primary_role == "long"]
@@ -74,14 +74,18 @@ def test_frequency_edges_build_exact_counts_without_invented_quality(outlook_eng
         assert volume.target.minimum == pytest.approx(total(week))
     if runs == 1:
         assert total(trajectory.weeks[0]) == 6  # recent usual session, not 18 km at once
+        assert [week.sessions[0].structure.primary_role for week in trajectory.weeks] == [
+            "quality", "long", "quality", "easy",
+        ]
+        assert trajectory.weeks[1].long_run_variant == "progressive"
     if runs == 2:
         assert any(x.structure.primary_role == "quality" for x in trajectory.weeks[0].sessions)
     if runs == 4:
         assert total(trajectory.weeks[0]) == 18  # adding frequency is not added mileage
 
 
-def test_hard_commitment_reduces_quality_not_baseline(outlook_engine):
-    value_for(outlook_engine)
+def test_hard_commitment_keeps_quality_and_baseline_for_two_run_week(outlook_engine):
+    value_for(outlook_engine, runs=2)
     with Session(outlook_engine) as session, session.begin():
         create_workout_request(session, {
             "week_start": START, "request_date": START + timedelta(days=2),
@@ -92,7 +96,7 @@ def test_hard_commitment_reduces_quality_not_baseline(outlook_engine):
     assert total(week) == 18
     assert week.progression_stage == "establish"
     quality = next(x for x in week.sessions if x.structure.primary_role == "quality")
-    assert quality.structure.dose_summary().explicit_distance_km < 5
+    assert quality.structure.dose_summary().explicit_distance_km == 7
 
 
 def test_missing_frequency_does_not_scale_down_saved_baseline(outlook_engine):
@@ -146,6 +150,10 @@ def test_completed_quality_keeps_its_role_and_actuals_are_optional(outlook_engin
     assert all(x.structure.dose_summary().distance_coverage == "complete" for x in week.sessions)
     assert total(week) <= (18 - actual_distance if actual_distance else 13)
     assert all(x.scheduled_date > START for x in week.sessions)
+    next_quality = next(
+        x for x in trajectory.weeks[1].sessions if x.structure.primary_role == "quality"
+    )
+    assert next_quality.structure.family == "faster_aerobic"
     if actual_distance is None:
         assert any("actual weekly total remains unknown" in x for x in trajectory.unknowns)
 
@@ -161,15 +169,35 @@ def test_partial_start_is_a_bridge_then_first_full_week_establishes(outlook_engi
     assert all(x.scheduled_date >= START + timedelta(days=2) for x in result.weeks[0].sessions)
 
 
-def test_long_variation_does_not_increase_distance_or_stack_full_quality(outlook_engine):
+def test_long_variation_preserves_weekly_distance_and_keeps_quality(outlook_engine):
     value = value_for(outlook_engine)
     result = build_running_trajectory(value)
     varied = [w for w in result.weeks if w.long_run_variant != "comfortable"]
-    assert len(varied) <= 1
+    assert [w.long_run_variant for w in varied] == ["progressive", "hotspot"]
+    assert [total(w) for w in result.weeks] == [18, 19, 21, 19]
     for week in varied:
         long = next(x for x in week.sessions if x.structure.primary_role == "long")
-        assert long.structure.dose_summary().explicit_distance_km <= 10
-        assert any("reduce separate quality" in reason.lower() for d in week.decisions for reason in d.reasons)
+        assert sum(x.distance_metres or 0 for x in long.structure.segments) / 1000 == \
+            long.structure.dose_summary().explicit_distance_km
+        faster_km = sum((x.distance_metres or 0) / 1000
+                        for x in long.structure.segments if x.kind == "work")
+        assert 0.20 <= faster_km / long.structure.dose_summary().explicit_distance_km <= 0.25
+        assert any(x.structure.primary_role == "quality" for x in week.sessions)
+        assert any("distance unchanged" in reason.lower()
+                   for d in week.decisions for reason in d.reasons)
+
+
+def test_high_declared_weekly_load_limits_cycle_to_one_varied_long_run(outlook_engine):
+    value = value_for(outlook_engine)
+    weeks = tuple(week.model_copy(update={
+        "targets": week.targets.model_copy(update={"strength_days": 3}),
+    }) for week in value.weeks)
+
+    result = build_running_trajectory(value.model_copy(update={"weeks": weeks}))
+
+    assert [week.long_run_variant for week in result.weeks] == [
+        "progressive", "comfortable", "comfortable", "comfortable",
+    ]
 
 
 def test_quality_segments_are_direct_and_totals_reconcile(outlook_engine):
@@ -211,7 +239,7 @@ def test_unavailable_recent_longest_is_disclosed_without_cutting_weekly_baseline
     assert all(w.long_run_variant == "comfortable" for w in result.weeks)
 
 
-def test_planned_hyrox_conditioning_reduces_quality_without_cutting_easy_baseline(outlook_engine):
+def test_planned_hyrox_conditioning_keeps_quality_and_allows_spaced_hotspot(outlook_engine):
     from garmin_training.planning_domain import Goal
     from garmin_training.hybrid_outlook import build_hybrid_outlook
     value = value_for(outlook_engine)
@@ -224,10 +252,10 @@ def test_planned_hyrox_conditioning_reduces_quality_without_cutting_easy_baselin
     result = build_running_trajectory(value)
     hybrid = build_hybrid_outlook(state, value.horizon, weeks, result)
     assert any(x.family == "hyrox_conditioning" for x in hybrid.weeks[2].sessions)
-    assert result.weeks[2].long_run_variant == "comfortable"
+    assert result.weeks[2].long_run_variant == "hotspot"
     assert total(result.weeks[2]) == 21
     quality = next(x for x in result.weeks[2].sessions if x.structure.primary_role == "quality")
-    assert quality.structure.prescribed_running_distance_km() <= 4.5
+    assert quality.structure.prescribed_running_distance_km() == 6.5
     # Ordinary strength in the opening week does not reduce the running baseline.
     assert total(result.weeks[0]) == 18
 
@@ -246,7 +274,10 @@ def test_fixed_fractional_quality_distance_is_preserved_by_composed_workout(outl
     assert all(x.distance_metres % 100 == 0 for x in fixed.structure.segments if x.kind == "work")
 
 
-@pytest.mark.parametrize("policy_version", ["running-allocation-v1", "running-allocation-v2"])
+@pytest.mark.parametrize(
+    "policy_version",
+    ["running-allocation-v1", "running-allocation-v2", "running-allocation-v3"],
+)
 def test_new_policy_claims_resolve_sources_and_do_not_relabel_old_plans(policy_version):
     from uuid import uuid4
     from garmin_training.assistant_contracts import WorkoutView, WorkoutRationale

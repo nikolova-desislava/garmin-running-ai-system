@@ -96,20 +96,34 @@ def effort(minimum=2, maximum=4, *, talk_test="conversational") -> RPEGuidance:
 def test_daniels_gilbert_profile_is_versioned_practical_and_serializable():
     profile = build_benchmark_pace_profile(benchmark(), cutoff=CUTOFF)
 
-    assert profile.policy_id == "benchmark-pace-daniels-gilbert-v1"
+    assert profile.policy_id == "benchmark-pace-daniels-gilbert-v2"
     assert profile.performance_index == pytest.approx(38.3093629)
     assert {
         band.key: (band.pace.fastest_seconds_per_km, band.pace.slowest_seconds_per_km)
         for band in profile.bands
     } == {
         "easy": (365, 435),
-        "controlled_moderate": (335, 360),
+        "controlled_moderate": (320, 340),
         "threshold": (315, 330),
         "interval": (285, 295),
         "repetition": (275, 275),
     }
     assert next(band for band in profile.bands if band.key == "controlled_moderate").effort.maximum == 5
     assert BenchmarkPaceProfile.model_validate_json(profile.model_dump_json()) == profile
+
+
+def test_five_k_benchmark_keeps_long_sections_controlled_and_intervals_faster():
+    profile = build_benchmark_pace_profile(
+        benchmark().model_copy(update={"elapsed_seconds": 5 * 327}),
+        cutoff=CUTOFF,
+    )
+    bands = {band.key: band.pace for band in profile.bands}
+
+    assert (bands["controlled_moderate"].fastest_seconds_per_km,
+            bands["controlled_moderate"].slowest_seconds_per_km) == (350, 370)
+    assert (bands["interval"].fastest_seconds_per_km,
+            bands["interval"].slowest_seconds_per_km) == (310, 320)
+    assert bands["interval"].slowest_seconds_per_km < 327
 
 
 def test_benchmark_freshness_and_authority_are_explicit():

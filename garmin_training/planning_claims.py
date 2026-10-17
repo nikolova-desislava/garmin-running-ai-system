@@ -77,7 +77,7 @@ def workout_planning_claims(workout: WorkoutView) -> tuple[PlanningClaim, ...]:
         ))
 
     if workout.session_type == "run" and any(
-        any(ref in {"running-allocation-v1", "running-allocation-v2"}
+        any(ref in {"running-allocation-v1", "running-allocation-v2", "running-allocation-v3"}
             for ref in decision.get("policy_refs", ()))
         for decision in workout.rationale.decisions
     ):

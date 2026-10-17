@@ -51,7 +51,8 @@ cutoff and stores the full source-qualified state with the outlook revision.
 - Completion without an explicitly recorded quantity proves only activity and date.
   It never supplies distance, pace, sets, working load or HYROX running distance.
 - Recent poor-recovery declarations hold volume and suppress quality within their
-  dated window. Demanding commitments reduce quality exposure without proving
+  dated window. Demanding commitments influence spacing without removing
+  the week's purposeful running stimulus or changing its mileage, and without proving
   poor recovery or automatically cutting easy mileage. Active limitations remain
   explicit constraints; none of these is a measured readiness score.
 
@@ -74,20 +75,30 @@ extension between warm-up and work; the repetition count absorbs the required qu
 dose while keeping the warm-up short. Tempo pace ranges are also tightened toward the
 faster end of the supported benchmark band, while remaining slower than interval pace.
 
-Long runs are predominantly comfortable. At most one controlled progressive or
-hotspot variant appears in a cycle, only within recent longest-run experience,
-without demanding competing commitments, and with reduced separate quality.
+Long runs remain predominantly easy. One progressive or hotspot variant is targeted
+per reviewed four-week cycle, with a second when the declared weekly load remains
+moderate enough. The two variants alternate order between cycles. They retain the
+same long-run distance and do not reduce the separate quality prescription. HYROX
+and lower-body work may remain in the same week; the shared scheduler penalizes
+adjacent demanding lower-body sessions. Recovery weeks, missing recent long-run
+context and fixed long runs whose internal structure is unspecified remain comfortable.
 
-Run frequency determines soft allocation preferences: one manageable easy run;
-two shorter easy/controlled quality plus longer easy; three easy/quality/long
+Run frequency determines soft allocation preferences: one capped session alternating
+between controlled quality and a predominantly easy varied long run for an established
+runner (easy during recovery or when baseline evidence is insufficient); two quality
+plus longer easy; three easy/quality/long
 around 30/30/40; four with two easy runs, quality around 22.5% and long around
 32.5%; additional days add easy running. Quality work and complete quality-session
 distance are different quantities. Fixed values, practical structures and the
 recent single-session review boundary take priority over share targets. Unknown
 mileage uses time; explicit zero is a separate short easy starting context.
 
-Quality pace formulas remain benchmark-derived and session-specific. The saved
-benchmark is not automatically improved as the calendar advances.
+Quality pace formulas remain benchmark-derived and session-specific. Broken tempo
+repetitions use the faster side of the threshold-derived band; true 400–1000 m
+intervals use the faster aerobic band. Progressive and hotspot sections use a
+controlled 80–86% modeled-demand band. These exact ranges are application policy,
+not measured physiological zones. The saved benchmark is not automatically improved
+as the calendar advances.
 
 The pace column is primary in the outlook. RPE remains a secondary conditions check.
 “Threshold” is explicitly an estimate derived from the saved benchmark; it is not a

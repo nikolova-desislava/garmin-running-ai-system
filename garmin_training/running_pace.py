@@ -18,7 +18,7 @@ from garmin_training.athlete_state import AthleteStateSnapshot, CapabilityObserv
 from garmin_training.calendar_requests import CalendarWorkoutRequest
 
 
-PACE_POLICY_ID = "benchmark-pace-daniels-gilbert-v1"
+PACE_POLICY_ID = "benchmark-pace-daniels-gilbert-v2"
 ACTUAL_BENCHMARK_DAYS = 84
 ESTIMATED_BENCHMARK_DAYS = 42
 PACE_ROUNDING_SECONDS = 5
@@ -98,7 +98,10 @@ class BenchmarkPaceProfile(PacePolicyContract):
     """Frozen calculation from one capability observation at an explicit cutoff."""
 
     schema_version: Literal[1] = 1
-    policy_id: Literal["benchmark-pace-daniels-gilbert-v1"] = PACE_POLICY_ID
+    policy_id: Literal[
+        "benchmark-pace-daniels-gilbert-v1",
+        "benchmark-pace-daniels-gilbert-v2",
+    ] = PACE_POLICY_ID
     cutoff_date: date
     benchmark_kind: Literal["actual_benchmark", "estimated_benchmark"]
     benchmark_distance: Literal["5k", "10k", "half_marathon", "marathon"]
@@ -217,10 +220,10 @@ def _pace_bands(performance_index: float) -> tuple[TrainingPaceBand, ...]:
             "Use as a broad range or ceiling; never force the faster end.",
         ),
         _fraction_band(
-            "controlled_moderate", performance_index, 0.75, 0.82,
+            "controlled_moderate", performance_index, 0.80, 0.86,
             RPEGuidance(minimum=4, maximum=5, description="Moderate and controlled.",
                         talk_test="short_sentences"),
-            "For controlled progressive finishes or hotspot segments below threshold.",
+            "For purposeful progressive finishes or hotspot segments below threshold.",
         ),
         _fraction_band(
             "threshold", performance_index, 0.83, 0.88,
