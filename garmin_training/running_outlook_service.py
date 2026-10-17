@@ -61,7 +61,7 @@ from garmin_training.weekly_validation import WeekValidationInput, describe_conf
 from garmin_training.weekly_validation_service import load_week_validation_input
 
 
-OUTLOOK_BUILDER_VERSION = "running-outlook-builder-v10"
+OUTLOOK_BUILDER_VERSION = "running-outlook-builder-v11"
 _IDENTITY_NAMESPACE = UUID("e2a9d67d-7144-4e4b-a49f-3799471803fb")
 LONG_RUN_REVIEW_RATIO = 1.10
 
@@ -1001,8 +1001,11 @@ def build_running_trajectory(
         quality_allowed = (not adverse_recovery and not new_runner and baseline_km is not None
                            and baseline_km >= max(6.0, 2.0 * target_days))
         full_roles = _roles(target_days, quality=quality_allowed)
-        if target_days == 1 and quality_allowed and progression_stage != "recovery":
-            full_roles = ["quality" if offset % 2 == 0 else "long"]
+        if target_days == 1:
+            # One weekly run cannot carry both the endurance and quality roles of
+            # a multi-run week. Keep it familiar and aerobic; recommend a second
+            # run rather than compressing a full quality rotation into one day.
+            full_roles = ["easy" if progression_stage == "recovery" else "long"]
         completed_roles, roles = _completed_roles(state, completed_days, full_roles)
         quality_template = _quality_template_for_ordinal(quality_ordinal)
         by_date = {day: [item for item in run_commitments if item.scheduled_date == day]
@@ -1019,6 +1022,10 @@ def build_running_trajectory(
             assignments.append((day, role, first))
             for extra in by_date[day][1:]:
                 assignments.append((day, _role_for_commitment(extra), extra))
+        partial_opening = week.start_date == horizon.start_date and actionable_from > week.start_date
+        if partial_opening and not completed_days:
+            unassigned_roles = ["easy" if role in {"quality", "long"} else role
+                                for role in unassigned_roles]
         selected = set(commitment_dates) | completed_days
         preferred = state.profile.available_weekdays if state.profile else None
         for role in unassigned_roles:
@@ -1064,8 +1071,12 @@ def build_running_trajectory(
             if cap is None and usual is None:
                 weekly_km = None
                 week_notes.append("A one-run week needs recent single-run experience; use time rather than squeezing an unknown weekly total into one run.")
-            elif usual is not None:
-                cap = min(cap, _round_half(usual)) if cap is not None else _round_half(usual)
+            elif cap is None and usual is not None:
+                cap = _round_half(usual)
+            week_notes.append(
+                "One run per week cannot preserve the usual endurance and quality structure; "
+                "use at least two runs when possible. This session is bounded from recent single-run experience."
+            )
         if cap is not None:
             week_notes.append(
                 f"Generated single-session review limit: {cap:g} km; fixed quantities remain explicit."
@@ -1075,7 +1086,10 @@ def build_running_trajectory(
             days_left = max(0, (week.end_date - actionable_from).days + 1)
             if weekly_km is not None:
                 weekly_km = _round_half(weekly_km * days_left / 7)
-            week_notes.append("Partial opening week: distribute a bridge dose across remaining days; do not catch up the full weekly baseline.")
+            week_notes.append(
+                "Partial opening week: generated running is an easy bridge across the remaining days; "
+                "do not catch up the full weekly baseline or introduce a new quality/long-run role."
+            )
         allocation_roles = [*completed_roles, *assignment_roles]
         week_notes.append(f"Full-week allocation roles: {', '.join(allocation_roles) or 'none'}; generated distance uses practical 0.5 km totals and 100 m work units.")
         amounts_all = _amounts(

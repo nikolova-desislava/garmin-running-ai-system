@@ -119,6 +119,10 @@ def test_guided_workspace_shows_progress_and_compact_review(ui_engine):
     start_picker = widget(app.date_input, 'Plan starts on')
     start_picker.set_value(start + timedelta(days=2)).run()
     assert app.session_state['plan_start_on'] == start + timedelta(days=2)
+    assert widget(app.button, 'Continue to weekly schedule').disabled
+    assert any('Choose a Monday' in item.value for item in app.warning)
+    start_picker.set_value(start).run()
+    assert not widget(app.button, 'Continue to weekly schedule').disabled
     assert widget(app.button, 'Edit profile')
     widget(app.button, 'Continue to weekly schedule').click().run()
     widget(app.button, 'Continue to commitments').click().run()

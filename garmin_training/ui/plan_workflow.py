@@ -133,6 +133,10 @@ def _preview(factory, config, *, changed_week=None):
     _advance(3)
 
 
+def _next_monday(value):
+    return value + timedelta(days=(-value.weekday()) % 7)
+
+
 def _setup(factory, selected_week):
     with factory() as session:
         saved = get_training_profile(session)
@@ -141,15 +145,19 @@ def _setup(factory, selected_week):
     st.caption("This is a read-only summary. Profile is the single place for editing saved personal context.")
     saved_config = st.session_state.get("plan_config")
     config = PlanConfiguration.model_validate(saved_config) if saved_config else None
-    initial_start = st.session_state.get(
+    requested_start = st.session_state.get(
         "plan_start_on",
         max(date.today(), config.actionable_from) if config else max(date.today(), selected_week),
     )
+    initial_start = _next_monday(max(date.today(), requested_start))
     start_on = st.date_input(
         "Plan starts on", value=initial_start, min_value=date.today(), format="YYYY-MM-DD",
-        help="The first week may be partial. Completed training earlier in that week remains factual history.",
+        help="Four-week plans use complete Monday-Sunday weeks. Manage the current partial week in Training.",
     )
     st.session_state.plan_start_on = start_on
+    monday_start = start_on.weekday() == 0
+    if not monday_start:
+        st.warning(f"Choose a Monday. The next available plan start is {_next_monday(start_on):%A %d %b}.")
     mileage_col, longest_col, benchmark_col = st.columns(3)
     mileage_col.metric(
         "Recent running",
@@ -174,7 +182,9 @@ def _setup(factory, selected_week):
         "Edit profile", width="stretch", on_click=open_workspace,
         args=("Profile",), kwargs={"open_profile": True},
     )
-    if onward.button("Continue to weekly schedule", type="primary", width="stretch"):
+    if onward.button(
+        "Continue to weekly schedule", type="primary", width="stretch", disabled=not monday_start,
+    ):
         _advance(1)
 
 
@@ -214,6 +224,12 @@ def _rhythm(factory, selected_week):
             "session(s) for the primary goal, then preserves fixed commitments and adapts to remaining capacity. "
             "Exact 0 means none."
         )
+        if counts["run_days"] == 1:
+            st.warning(
+                "One run cannot cover the usual endurance and quality structure. RunSage recommends "
+                "at least two runs when running improvement matters; a one-run plan uses one familiar "
+                "aerobic/endurance session instead of squeezing the full weekly mileage into it."
+            )
         submitted = st.form_submit_button("Continue to commitments", type="primary")
     if submitted:
         config = PlanConfiguration(
@@ -564,6 +580,17 @@ def _review(factory):
         st.caption("The lowest-penalty schedule that passed the deterministic constraints was used.")
     if preview.notes:
         st.caption("Auto counts were resolved separately for each week from completed work, commitments and remaining capacity.")
+    if preview.configuration.actionable_from > preview.configuration.start_date:
+        st.info(
+            f"Week 1 is a partial bridge beginning {preview.configuration.actionable_from:%A %d %b}. "
+            "Earlier workouts shown in that week are existing calendar records; newly generated running "
+            "uses only the remaining dates and stays easy."
+        )
+    if any(target.run_days == 1 for target in preview.resolved_targets):
+        st.warning(
+            "A one-run week cannot preserve the normal endurance and quality structure. At least two runs "
+            "are recommended when possible; the single session is capped by recent single-run experience."
+        )
 
     edit_setup, edit_schedule, edit_commitments, _ = st.columns([1, 1, 1.15, 3])
     if edit_setup.button("Starting point", width="stretch"):

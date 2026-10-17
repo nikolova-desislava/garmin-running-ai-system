@@ -163,13 +163,11 @@ old low-feeling observation into every future week. Pain, injury and illness nee
 separate handling; they are not ordinary fatigue or evidence that a deload makes
 continued training appropriate. This proposal is not a rehabilitation policy.
 
-For a partial week, preserve completed history and existing remaining session
-roles. Do not rerun the two-run role table merely because one of three runs is
-already completed. If actual completed distance is known, reconcile it once using
-lineage/links. If unknown, retain it as unknown and avoid assigning the full weekly
-distance to remaining days. Existing future distance prescriptions need not all
-become time-only. A newly started partial week is a bridge to the first full week,
-not a reason to cram the whole baseline into fewer days. Missed runs are not debt.
+New guided plans use complete Monday-Sunday weeks. For compatibility with existing
+partial records, preserve completed history and existing remaining session roles. If
+actual completed distance is known, reconcile it once using lineage/links. If unknown,
+retain it as unknown and never assign the full weekly distance to the remaining days.
+Missed runs are not debt.
 
 ## 6. Implementation and validation
 
@@ -200,8 +198,8 @@ Required scenario coverage before accepting the policy:
   automatic pace gains. Unknown feedback is neither poor recovery nor verified tolerance.
 
 Implemented in `running_policy.py` (pure calculations) and the existing outlook
-builder. `OutlookBuildInput.actionable_from` carries the selected start date;
-a partial opening week anchors progression at the following first full week.
+builder. `OutlookBuildInput.actionable_from` remains available for existing partial
+records; new guided plans require the selected start date to be the opening Monday.
 `hybrid_outlook.plans_conditioning` shares the existing conditioning-phase choice
 with running allocation, including when the horizon rolls. Exercise recipes and
 pace formulas remain unchanged.

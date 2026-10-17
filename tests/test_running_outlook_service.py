@@ -100,6 +100,43 @@ def test_five_k_pace_drives_faster_intervals_and_controlled_long_sections(outloo
             interval_work.intensity.pace.slowest_seconds_per_km) == (295, 303)
 
 
+def test_one_run_weeks_use_recent_long_run_capacity_and_recommend_two_runs(outlook_engine):
+    with Session(outlook_engine) as session, session.begin():
+        seed_profile_and_targets(session, mileage_km=18.0, run_days=1)
+        value = load_outlook_build_input(session, START, cutoff=CUTOFF)
+
+    trajectory = build_running_trajectory(value)
+    roles = [week.sessions[0].structure.primary_role for week in trajectory.weeks]
+    distances = [week.sessions[0].structure.prescribed_running_distance_km()
+                 for week in trajectory.weeks]
+
+    assert roles == ["long", "long", "long", "easy"]
+    assert distances[0] > 6.0
+    assert all(distance < 18.0 for distance in distances)
+    assert any(
+        "at least two runs" in reason
+        for week in trajectory.weeks for decision in week.decisions for reason in decision.reasons
+    )
+
+
+def test_partial_opening_week_only_generates_easy_bridge_running(outlook_engine):
+    with Session(outlook_engine) as session, session.begin():
+        seed_profile_and_targets(session, mileage_km=18.0, run_days=2)
+        value = load_outlook_build_input(session, START, cutoff=CUTOFF).model_copy(
+            update={"actionable_from": START + timedelta(days=5)}
+        )
+
+    trajectory = build_running_trajectory(value)
+    first = trajectory.weeks[0]
+
+    assert all(item.scheduled_date >= START + timedelta(days=5) for item in first.sessions)
+    assert {item.structure.primary_role for item in first.sessions} == {"easy"}
+    assert any(
+        "easy bridge" in reason
+        for decision in first.decisions for reason in decision.reasons
+    )
+
+
 def response_for(contract: PlanOutput):
     return {
         "focus": "Honor the running outlook",

@@ -73,9 +73,9 @@ def test_frequency_edges_build_exact_counts_without_invented_quality(outlook_eng
         volume = next(d for d in week.decisions if d.dimension == "weekly_volume")
         assert volume.target.minimum == pytest.approx(total(week))
     if runs == 1:
-        assert total(trajectory.weeks[0]) == 6  # recent usual session, not 18 km at once
+        assert total(trajectory.weeks[0]) == 11  # recent 10 km longest + reviewed 10%, not 18 km at once
         assert [week.sessions[0].structure.primary_role for week in trajectory.weeks] == [
-            "quality", "long", "quality", "easy",
+            "long", "long", "long", "easy",
         ]
         assert trajectory.weeks[1].long_run_variant == "progressive"
     if runs == 2:

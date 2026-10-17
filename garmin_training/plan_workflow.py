@@ -191,6 +191,11 @@ def build_plan_preview(
 ) -> PlanPreview:
     """Reuse existing dose/progression policies, overriding only the workflow inputs."""
     config = PlanConfiguration.model_validate(config.model_dump())
+    if changed_week is None and config.actionable_from != config.start_date:
+        raise ValueError(
+            "New four-week plans start on Monday so every week has a complete training budget. "
+            "Use the calendar for the current partial week, then choose the next Monday."
+        )
     cutoff = cutoff or date.today()
     if config.end_date < cutoff:
         raise ValueError("Choose the current week or a future start date")

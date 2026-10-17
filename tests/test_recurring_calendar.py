@@ -1,7 +1,7 @@
 """Recurring commitments use normal calendar/lifecycle rules; synthetic data only."""
 from copy import deepcopy
 from datetime import date, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
@@ -128,6 +128,42 @@ def test_completed_occurrence_survives_series_removal(storage):
         assert list_workout_requests(s, MON)[0].id == request.id
         with pytest.raises(ValueError, match='completed'):
             delete_workout_request(s, request.id)
+
+
+def test_series_removal_versions_out_future_accepted_occurrence(engine):
+    from garmin_training.plan_workflow import PlanConfiguration, accept_plan_preview, build_plan_preview
+    from garmin_training.db.models import PlanVersion
+
+    with Session(engine) as session:
+        data, request = seed(session)
+        for offset in range(1, 4):
+            sync_recurring_week(session, MON + timedelta(days=7 * offset), as_of=MON)
+        accepted_ids = accept_plan_preview(
+            session, build_plan_preview(session, PlanConfiguration(start_date=MON), cutoff=MON),
+            as_of=MON,
+        )
+        session.commit()
+
+        original = session.get(PlanVersion, accepted_ids[0])
+        linked = next(item for item in original.sessions if item.calendar_request_id == request.id)
+        _, notices = save_profile_and_sync_calendar(
+            session, {}, expected_revision=1, week_start=MON, as_of=MON,
+        )
+        session.commit()
+
+        session.refresh(original)
+        assert original.status == "superseded"
+        replacement = session.scalar(select(PlanVersion).where(
+            PlanVersion.training_plan_id == original.training_plan_id,
+            PlanVersion.status == "accepted",
+        ))
+        assert replacement is not None
+        assert all(item.calendar_request_id != request.id for item in replacement.sessions)
+        assert any(item.id == linked.id for item in original.sessions)
+        assert not list_workout_requests(session, MON)
+        occurrence = session.scalar(select(Occurrence).where(Occurrence.template_id == UUID(data["commitments"][0]["id"])))
+        assert occurrence.overridden and occurrence.request_id is None
+        assert any("accepted plan and calendar" in notice for notice in notices)
 
 
 def test_date_boundaries_and_same_day_series_are_distinct(storage):

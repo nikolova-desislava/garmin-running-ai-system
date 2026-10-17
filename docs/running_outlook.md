@@ -38,10 +38,10 @@ cutoff and stores the full source-qualified state with the outlook revision.
 - A fresh guided plan anchors its opening full week to the currently saved baseline;
   it does not silently inherit the middle of an older preview's cycle. A persisted
   rolling-outlook refresh still preserves overlapping intention lineage.
-- A partial opening week is a bridge; the first full week establishes the baseline.
-  Completed roles are retained. Explicit actual distances reconcile once; otherwise
-  remaining prescriptions retain their own known distances and full-week actual
-  mileage remains unknown. There is no catch-up requirement.
+- New guided plans start on Monday and use four complete weeks. The lower-level
+  projection retains conservative partial-week behavior only for existing records
+  and compatibility: completed roles are retained, unknown actual mileage stays
+  unknown, and missed distance is never treated as catch-up debt.
 - A current dated benchmark may provide versioned pace ranges. Pace always remains
   paired with RPE and gives way to conditions or unusual fatigue. Stale or absent
   benchmarks produce no pace target.
@@ -83,15 +83,23 @@ and lower-body work may remain in the same week; the shared scheduler penalizes
 adjacent demanding lower-body sessions. Recovery weeks, missing recent long-run
 context and fixed long runs whose internal structure is unspecified remain comfortable.
 
-Run frequency determines soft allocation preferences: one capped session alternating
-between controlled quality and a predominantly easy varied long run for an established
-runner (easy during recovery or when baseline evidence is insufficient); two quality
-plus longer easy; three easy/quality/long
+Run frequency determines soft allocation preferences: one capped, predominantly
+aerobic/endurance session based on recent single-run experience (easy during recovery
+or when baseline evidence is insufficient), accompanied by a recommendation to use at
+least two runs when running improvement matters; two quality plus longer easy; three easy/quality/long
 around 30/30/40; four with two easy runs, quality around 22.5% and long around
 32.5%; additional days add easy running. Quality work and complete quality-session
 distance are different quantities. Fixed values, practical structures and the
 recent single-session review boundary take priority over share targets. Unknown
 mileage uses time; explicit zero is a separate short easy starting context.
+
+Weekly schedules are selected as one continuous four-week combination. The ordinary
+consecutive-day scoring continues across Sunday-to-Monday boundaries, so an avoidable
+long-run-to-quality or long-run-to-lower-body pairing is penalized even though the
+workouts appear in different calendar weeks.
+When four or more weekly sessions make one close pairing unavoidable, the same demand
+scores choose the lower-cost boundary. This remains a planning heuristic rather than a
+physiological recovery guarantee.
 
 Quality pace formulas remain benchmark-derived and session-specific. Broken tempo
 repetitions use the faster side of the threshold-derived band; true 400–1000 m

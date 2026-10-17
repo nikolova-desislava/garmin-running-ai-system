@@ -19,10 +19,13 @@ The class name survives calendar rendering and AI proposal assembly.
   the occurrence permanently; reopening the week does not recreate it. For an
   accepted workout this uses the existing versioned manual-edit/delete lifecycle.
 - Edit the recurring template to update future untouched requests, including weeks
-  already opened. Remove the template to remove those future untouched requests.
-- Accepted, completed, past and individually edited occurrences retain their saved
-  values. A notice explains when a template change leaves a past/completed/accepted
-  card intact. Change an accepted occurrence explicitly on its calendar card.
+  already opened. Accepted occurrences keep their reviewed prescription when the
+  template is edited; change those explicitly on their calendar card.
+- Removing the series removes every future, uncompleted, untouched occurrence. If
+  an occurrence is already in an accepted plan, removal creates a new accepted plan
+  version without that workout while retaining the old version as history.
+- Completed, past and individually edited occurrences remain protected. A notice
+  explains any occurrence that could not follow the series change/removal.
 - No past weeks are backfilled. A class earlier in the current week is a scheduled
   commitment, not an attendance fact: mark it completed if attended, or delete it.
   Actual kilometres, effort and duration are never inferred from recurrence.
@@ -40,6 +43,8 @@ share one transaction. The profile row serializes materialization; a composite
 primary key enforces one occurrence per template/week. A nullable unique request
 link and durable exception flag preserve skips and moves after request deletion.
 Manual request services mark exceptions, including calls from accepted-workout edits.
+Series removal reuses the same versioned accepted-workout deletion service; it does
+not mutate an accepted plan row in place.
 Recurring names join into the frozen snapshot; ordinary request IDs/date/details
 continue to drive counting, acceptance checks and stale-draft detection.
 

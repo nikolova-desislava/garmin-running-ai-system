@@ -8,10 +8,10 @@ versioned calendar lifecycle. It introduces no model call or migration.
 
 Plan → **Create plan**:
 
-1. Confirm a read-only saved-profile summary and choose the exact first
-   actionable date. The first calendar week may therefore be partial; earlier
-   completed history remains factual context. Profile is the single editing home
-   for the running baseline and recurring commitments.
+1. Confirm a read-only saved-profile summary and choose a Monday. New plans cover
+   four complete Monday-Sunday weeks; the current partial week remains managed in
+   the Training calendar. Profile is the single editing home for the running
+   baseline and recurring commitments.
 2. Choose a supported primary goal, optional secondary goal, and
    one run/strength rhythm for all four weeks. Auto remains null in the plan
    configuration. Auto starts from 2 runs + 1 supporting strength session for a
@@ -22,8 +22,9 @@ Plan → **Create plan**:
 3. Review existing commitments and add a typed run (style and optional distance),
    Strength (lower/upper/full-body), HYROX, or named Other activity. One-off commitments can be
    removed directly, a recurring date can be skipped without recreation, and a
-   recurring series can be removed. Accepted removals use the existing versioned
-   calendar lifecycle; completed work remains protected.
+   recurring series can be removed. Series removal also version-removes its future,
+   untouched accepted occurrences; completed, past and individually edited work
+   remains protected.
 4. Review detailed workouts for all four weeks, including running stages,
    distances, paces when supported, and strength/HYROX exercises and reps.
 5. Accept once. All four weeks appear as ordinary accepted workouts in the
@@ -57,6 +58,12 @@ The score discourages consecutive high-intensity sessions, consecutive medium/hi
 lower-body demand, a long run adjacent to quality/HYROX/lower-body strength, category
 streaks and avoidable two-session days. These are transparent planning heuristics,
 not a calibrated fatigue model.
+
+Candidate choice is evaluated as one continuous four-week schedule. Consecutive-day
+scoring continues across each Sunday-to-Monday calendar boundary. The bounded model
+may still choose among validator-passed candidates, but an avoidable higher-penalty
+choice is replaced by the deterministic four-week minimum. Frozen candidate IDs
+reproduce the reviewed preview during acceptance.
 
 The broad strength-frequency default is bounded by the 2026 ACSM position stand
 (all major muscle groups at least twice weekly) and the earlier ACSM progression
@@ -171,3 +178,16 @@ repetitions when known.
 The accepted-plan view uses the same selected-week presentation. Standalone
 weekly controls, accepted-plan export/reset and legacy details remain collapsed
 under Advanced weekly planning on Training.
+
+## 2026-10-17 boundary and commitment correction
+
+The scheduler now ranks candidate combinations across the whole four-week horizon,
+with the same consecutive-day demand checks continuing from Sunday into Monday.
+One-run weeks use a capped aerobic/endurance session and disclose the recommendation
+to use at least two runs. New guided plans start on Monday; partial current weeks stay
+in the Training calendar. Removing a recurring series version-removes all future
+untouched accepted occurrences.
+
+The full Python suite passed **1,244 tests**. Focused running, joint-scheduling,
+recurring-calendar, plan-lifecycle and Streamlit workflow regressions also passed.
+No migration, live application-record write, paid model call, commit or push was performed.

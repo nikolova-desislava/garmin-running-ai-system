@@ -60,8 +60,9 @@ def sync_recurring_week(session, week_start, *, as_of=None):
     """Idempotently populate a current/future week; return notices for frozen work.
 
 Current-week past dates are scheduled commitments, never attendance. Historical
-weeks are not backfilled. Accepted, completed and individually edited occurrences
-retain their saved details; upcoming untouched requests follow template changes.
+weeks are not backfilled. Completed, past and individually edited occurrences
+retain their saved details. Upcoming untouched requests follow template changes;
+series removal also removes their accepted prescriptions through plan versioning.
 """
     today = as_of or date.today()
     start = CalendarWorkoutRequest.require_monday(CalendarWorkoutRequest.require_calendar_date(week_start))
@@ -92,9 +93,24 @@ retain their saved details; upcoming untouched requests follow template changes.
             same = proposed and occurrence.template == proposed[0].model_dump(mode='json')
             if same:
                 continue
-            linked = session.scalar(select(PlannedSession.id).join(PlanVersion).where(
-                PlannedSession.calendar_request_id == request.id, PlanVersion.status == 'accepted').limit(1))
+            linked = list(session.scalars(select(PlannedSession).join(PlanVersion).where(
+                PlannedSession.calendar_request_id == request.id, PlanVersion.status == 'accepted')))
             completed = request_completion_dates(session, [request.id])
+            if proposed is None and linked and not completed and request.request_date >= today:
+                if len(linked) > 1:
+                    notices.append(
+                        f"{occurrence.template['name']} on {request.request_date} was kept: "
+                        "it belongs to overlapping accepted plans and must be changed on its calendar card."
+                    )
+                    continue
+                from garmin_training.manual_planning import change_accepted_workout
+
+                change_accepted_workout(session, linked[0].id, delete=True, as_of=today)
+                notices.append(
+                    f"Removed {occurrence.template['name']} on {request.request_date} "
+                    "from the accepted plan and calendar."
+                )
+                continue
             if linked or completed or request.request_date < today:
                 notices.append(f"{occurrence.template['name']} on {request.request_date} was kept: "
                                "past, completed or accepted occurrences must be changed on their calendar card.")

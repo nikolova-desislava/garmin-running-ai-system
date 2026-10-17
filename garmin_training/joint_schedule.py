@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from hashlib import sha256
+from itertools import product
 import json
 import os
 from typing import Literal, Protocol
@@ -296,6 +297,70 @@ def _penalty(assignments, sessions):
     return penalty, tuple(dict.fromkeys(observations))
 
 
+def _is_high_assignment(item: ScheduleAssignment) -> bool:
+    return (
+        item.category == "hyrox"
+        or item.category == "run" and item.role == "quality"
+        or item.demand.high_intensity_demand == "high"
+    )
+
+
+def _is_lower_assignment(item: ScheduleAssignment) -> bool:
+    return item.demand.lower_body_load in {"medium", "high"}
+
+
+def _is_demanding_long_neighbour(item: ScheduleAssignment) -> bool:
+    return (
+        item.category == "hyrox"
+        or item.category == "run" and item.role == "quality"
+        or item.category == "strength" and item.role in {
+            "lower_body_strength", "full_body_hybrid_strength",
+        }
+    )
+
+
+def cross_week_penalty(previous: WeekScheduleCandidate, following: WeekScheduleCandidate) -> int:
+    """Continue ordinary consecutive-day scoring across a calendar-week boundary."""
+    previous_day = previous.week_start + timedelta(days=6)
+    following_day = following.week_start
+    left = tuple(item for item in previous.assignments if item.scheduled_date == previous_day)
+    right = tuple(item for item in following.assignments if item.scheduled_date == following_day)
+    if not left or not right:
+        return 0
+    penalty = 4
+    if any(_is_high_assignment(first) and _is_high_assignment(second)
+           for first in left for second in right):
+        penalty += 80
+    if any(_is_lower_assignment(first) and _is_lower_assignment(second)
+           for first in left for second in right):
+        penalty += 30
+    if any(
+        (first.category == "run" and first.role == "long" and _is_demanding_long_neighbour(second))
+        or (second.category == "run" and second.role == "long" and _is_demanding_long_neighbour(first))
+        for first in left for second in right
+    ):
+        penalty += 45
+    broad_left = {"run" if item.category == "run" else "strength"
+                  if item.category in {"strength", "hyrox"} else item.category for item in left}
+    broad_right = {"run" if item.category == "run" else "strength"
+                   if item.category in {"strength", "hyrox"} else item.category for item in right}
+    if broad_left & broad_right:
+        penalty += 18
+    return penalty
+
+
+def _combination_score(items: tuple[WeekScheduleCandidate, ...]) -> tuple[int, int]:
+    boundary = sum(cross_week_penalty(first, second) for first, second in zip(items, items[1:]))
+    return sum(item.penalty for item in items) + boundary, boundary
+
+
+def _best_candidate_combination(candidates):
+    return min(
+        product(*candidates),
+        key=lambda items: (*_combination_score(items), tuple(item.candidate_id for item in items)),
+    )
+
+
 def _candidate_id(week_start, assignments):
     value = "|".join(f"{key}:{assignments[key].isoformat()}" for key in sorted(assignments))
     return sha256(f"{week_start}:{value}".encode()).hexdigest()[:16]
@@ -469,6 +534,7 @@ def coordinate_outlook_schedule(
         for index, week in enumerate(weeks)
     )
     by_week = [{item.candidate_id: item for item in values} for values in candidates]
+    best_combination = _best_candidate_combination(candidates)
     source = "deterministic_policy"
     notes = []
     selected = []
@@ -495,13 +561,26 @@ def coordinate_outlook_schedule(
                 selected.append(by_week[index][choice.candidate_id])
                 rationales.append(choice.rationale)
             source = f"llm:{selector.model_name}"
+            chosen = tuple(selected)
+            if (_combination_score(chosen)[1] > _combination_score(best_combination)[1]
+                    and _combination_score(chosen)[0] > _combination_score(best_combination)[0]):
+                selected = list(best_combination)
+                rationales = [
+                    "Use the lowest-penalty four-week arrangement, including week boundaries."
+                    for _ in candidates
+                ]
+                source = "deterministic_policy"
+                notes.append(
+                    "The bounded selector chose avoidable cross-week fatigue, so the validated "
+                    "four-week minimum-penalty arrangement was used."
+                )
         except Exception:
-            selected = [items[0] for items in candidates]
-            rationales = ["Use the lowest-penalty validator-passed arrangement." for _ in candidates]
+            selected = list(best_combination)
+            rationales = ["Use the lowest-penalty four-week arrangement." for _ in candidates]
             notes.append("The bounded schedule selector was unavailable, so the lowest-penalty validated arrangement was used.")
     else:
-        selected = [items[0] for items in candidates]
-        rationales = ["Use the lowest-penalty validator-passed arrangement." for _ in candidates]
+        selected = list(best_combination)
+        rationales = ["Use the lowest-penalty four-week arrangement." for _ in candidates]
     coordinated = _apply_choices(running, hybrid, tuple(selected))
     return (
         *coordinated, tuple(item.candidate_id for item in selected), source,
@@ -513,5 +592,5 @@ __all__ = [
     "JOINT_SCHEDULE_POLICY_ID", "OpenAIScheduleSelector", "ScheduleAssignment", "ScheduleSelection",
     "SchedulableSession", "WeekScheduleCandidate", "WeekScheduleChoice",
     "coordinate_outlook_schedule", "generate_week_candidates", "running_session_demand",
-    "same_day_pair_allowed",
+    "same_day_pair_allowed", "cross_week_penalty",
 ]

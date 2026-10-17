@@ -88,13 +88,15 @@ def test_model_selector_can_only_choose_supplied_validated_candidates(session):
         model_name = "synthetic-selector"
 
         def select(self, *, candidates, state):
+            from garmin_training.joint_schedule import _best_candidate_combination
+            selected = _best_candidate_combination(candidates)
             return ScheduleSelection(choices=tuple(
                 WeekScheduleChoice(
                     week_start=week[0].week_start,
-                    candidate_id=week[-1].candidate_id,
+                    candidate_id=choice.candidate_id,
                     rationale="Synthetic bounded choice.",
                 )
-                for week in candidates
+                for week, choice in zip(candidates, selected)
             ))
 
     preview = build_plan_preview(
@@ -102,6 +104,32 @@ def test_model_selector_can_only_choose_supplied_validated_candidates(session):
     )
     assert preview.schedule_selection_source == "llm:synthetic-selector"
     assert len(preview.schedule_choice_ids) == 4
+
+
+def test_running_schedule_avoids_long_to_quality_cross_week_boundary_when_space_exists(session):
+    from garmin_training.training_profile import get_training_profile
+
+    saved = get_training_profile(session)
+    content = saved.profile.model_dump(mode="json")
+    content.update({
+        "mileage": {"average_km_per_week": 18.0, "period_end": date.today().isoformat()},
+        "recent_run_frequency": {"runs_per_week": 3, "period_end": date.today().isoformat()},
+        "longest_run": {"distance_km": 8.0, "performed_on": date.today().isoformat()},
+    })
+    save_training_profile(session, content, expected_revision=saved.revision)
+    session.commit()
+
+    preview = build_plan_preview(session, PlanConfiguration(start_date=START))
+    weeks = preview.outlook.running_trajectory.weeks
+    for previous, following in zip(weeks, weeks[1:]):
+        previous_long = next(
+            (item for item in previous.sessions if item.structure.primary_role == "long"), None
+        )
+        following_quality = next(
+            (item for item in following.sessions if item.structure.primary_role == "quality"), None
+        )
+        if previous_long is not None and following_quality is not None:
+            assert (following_quality.scheduled_date - previous_long.scheduled_date).days > 1
 
 
 def test_fixed_hyrox_and_generated_quality_run_are_not_combined(session):
@@ -206,25 +234,43 @@ def test_fresh_guided_plan_starts_from_current_baseline_and_interleaves_categori
         assert all(left != right for left, right in zip(categories, categories[1:]))
 
 
-def test_partial_start_date_preserves_calendar_weeks_and_blocks_earlier_generated_work(session):
+def test_new_plan_rejects_partial_start_and_directs_user_to_next_monday(session):
     start_on = START + timedelta(days=2)
-    preview = build_plan_preview(session, PlanConfiguration(start_date=START, start_on=start_on))
-    assert preview.configuration.actionable_from == start_on
-    assert preview.configuration.end_date == START + timedelta(days=27)
-    first_dates = [date.fromisoformat(item["date"]) for item in preview.plans[0]["sessions"]]
-    assert all(day >= start_on for day in first_dates)
+    with pytest.raises(ValueError, match="start on Monday"):
+        build_plan_preview(session, PlanConfiguration(start_date=START, start_on=start_on))
 
 
-def test_current_day_run_commitment_is_composed_without_a_backend_error(session):
+def test_partial_current_week_is_managed_in_calendar_not_new_plan(session):
     start = week_start_for(date.today())
-    request = create_workout_request(session, {
+    create_workout_request(session, {
         "week_start": start, "request_date": date.today(),
         "workout": {"activity_type": "run", "subtype": "easy", "distance_km": 6},
     })
-    preview = build_plan_preview(session, PlanConfiguration(start_date=start, start_on=date.today()))
-    linked = [item for item in preview.plans[0]["sessions"]
-              if item.get("calendar_request_id") == str(request.id)]
-    assert len(linked) == 1
+    with pytest.raises(ValueError, match="Use the calendar for the current partial week"):
+        build_plan_preview(session, PlanConfiguration(start_date=start, start_on=date.today()))
+
+
+def test_monday_auto_plan_preserves_full_18_km_progression(session):
+    from garmin_training.training_profile import get_training_profile
+
+    saved = get_training_profile(session)
+    content = saved.profile.model_dump(mode="json")
+    content.update({
+        "mileage": {"average_km_per_week": 18.0, "period_end": date.today().isoformat()},
+        "recent_run_frequency": {"runs_per_week": 3, "period_end": date.today().isoformat()},
+        "longest_run": {"distance_km": 10.0, "performed_on": date.today().isoformat()},
+    })
+    save_training_profile(session, content, expected_revision=saved.revision)
+    session.commit()
+
+    preview = build_plan_preview(session, PlanConfiguration(start_date=START))
+    totals = [sum(
+        item["workout"].get("distance_km") or 0
+        for item in plan["sessions"] if item["type"] == "run"
+    ) for plan in preview.plans]
+
+    assert all(target.run_days == 2 for target in preview.resolved_targets)
+    assert totals == [18, 18.5, 21, 17]
 
 
 def test_strength_and_hyrox_commitments_reuse_typed_composers(session):

@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 import json
 from types import SimpleNamespace
 
@@ -6,7 +6,7 @@ from garmin_training.athlete_state import AthleteStateSnapshot, DateWindow
 from garmin_training.joint_schedule import (
     OpenAIScheduleSelector, ScheduleAssignment, ScheduleSelection,
     SchedulableSession, WeekScheduleCandidate, WeekScheduleChoice,
-    same_day_pair_allowed,
+    _best_candidate_combination, cross_week_penalty, same_day_pair_allowed,
 )
 from garmin_training.workout_architecture import DemandVector
 
@@ -76,3 +76,32 @@ def test_structured_selector_receives_role_and_demand_without_edit_authority():
     assert assignment["quality_kind"] == "intervals"
     assert assignment["demand"]["lower_body_load"] == "high"
     assert client.responses.kwargs["store"] is False
+
+
+def test_four_week_choice_scores_sunday_to_monday_recovery_boundary():
+    long = ScheduleAssignment(
+        session_id="long", scheduled_date=DAY + timedelta(days=6), label="Long run",
+        category="run", role="long",
+        demand=DemandVector(lower_body_load="medium", recovery_demand="high"),
+    )
+    monday_quality = ScheduleAssignment(
+        session_id="quality", scheduled_date=DAY + timedelta(days=7), label="Intervals",
+        category="run", role="quality", quality_kind="intervals",
+        demand=DemandVector(lower_body_load="high", high_intensity_demand="high"),
+    )
+    tuesday_quality = monday_quality.model_copy(update={"scheduled_date": DAY + timedelta(days=8)})
+    first = WeekScheduleCandidate(
+        candidate_id="first", week_start=DAY, assignments=(long,), penalty=0,
+    )
+    monday = WeekScheduleCandidate(
+        candidate_id="monday", week_start=DAY + timedelta(days=7),
+        assignments=(monday_quality,), penalty=0,
+    )
+    tuesday = WeekScheduleCandidate(
+        candidate_id="tuesday", week_start=DAY + timedelta(days=7),
+        assignments=(tuesday_quality,), penalty=1,
+    )
+
+    assert cross_week_penalty(first, monday) > 0
+    assert cross_week_penalty(first, tuesday) == 0
+    assert _best_candidate_combination(((first,), (monday, tuesday))) == (first, tuesday)
