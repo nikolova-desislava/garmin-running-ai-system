@@ -43,7 +43,7 @@ def test_workspace_read_and_navigation_do_not_write_or_relabel_plans(ui_engine):
     before = snapshot(ui_engine)
     app = start_app(select_accepted=False)
     assert widget(app.segmented_control, "Workspace").options == [
-        "Training", "Plan", "Insights", "Profile",
+        "Training", "Plan", "Profile",
     ]
     assert not any(item.label == "Validate as of" for item in app.date_input)
     assert len(app.date_input) == 1  # Only the shared week; setup is separate.

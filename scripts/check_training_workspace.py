@@ -92,8 +92,8 @@ def run():
                 expect(grid(page).locator(".fc-event")).to_have_count(0)
                 page.get_by_role("button", name="Previous week", exact=True).click()
                 expect(grid(page).get_by_text(run_title, exact=True)).to_be_visible()
-                headings = {"Plan": "Plan", "Profile": "Profile", "Insights": "Performance Report"}
-                for tab in ("Plan", "Profile", "Insights"):
+                headings = {"Plan": "Plan", "Profile": "Profile"}
+                for tab in ("Plan", "Profile"):
                     expect(page.get_by_test_id("stStatusWidget")).to_be_hidden()
                     page.get_by_role("radio", name=tab, exact=True).check(force=True)
                     expect(page.get_by_role("heading", name=headings[tab], exact=True)).to_be_visible()

@@ -6,6 +6,18 @@ Improve the existing Python/Streamlit/LangGraph application. Historical analytic
 predictive ML, automatic activity sync, a frontend rewrite, and new coaching policies
 are outside this implementation pass.
 
+Scope update approved 2026-10-19: v1 exposes Training, Plan and Profile. The
+Insights/performance-report workspace is temporarily hidden, with old navigation
+state redirected to Training. Report modules, scripts and data are retained for
+development. Improving reports is not a v1 release gate; assistant evaluation and
+the existing publication gates below remain the priority.
+
+Verification for this navigation change: three existing synthetic UI checks passed
+(workspace read/navigation, retired Assistant navigation, and guided preview/accept/
+calendar navigation). An additional isolated Streamlit shell check passed four
+retired-state/target cases and navigation through all three visible workspaces
+without calling the report renderer. No paid calls or application-record changes.
+
 ## Phase 1: core workflow
 
 Repository inspection started from clean commit `7f2a49c`.
@@ -161,6 +173,12 @@ Remaining release gates, in order:
 - Complete an explicit release checklist before creating an approved v1.0 tag.
 
 ## Later
+
+Target a report follow-up in 1–2 weeks, subject to data readiness and review:
+reproducible trends and selected exploratory correlations, explicit coverage and
+uncertainty, and structured AI explanations grounded in computed results. Restore
+Insights after validating the calculations and explanations. Prompt-driven report
+generation can follow the initial structured report.
 
 Manual Garmin import and useful descriptive analytics follow core stability. Keep
 experimental predictions separate until training/inference consistency, temporal

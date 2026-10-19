@@ -11,6 +11,11 @@ that remain pending until the athlete approves them.
 release review are in progress. This is a single-user application, not a validated
 coaching system or an authenticated public service.
 
+The v1 interface contains **Training, Plan and Profile**. Insights/performance
+reports are temporarily hidden while their analysis and presentation are improved.
+The reporting code and existing data remain available for development; reports
+will return in a follow-up release after review.
+
 ## Try it without private data or API costs
 
 Tested on Python 3.12 and Linux. From the repository root:
