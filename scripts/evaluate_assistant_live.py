@@ -13,7 +13,11 @@ def main():
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--ledger', type=Path, required=True, help='Reuse this ledger across retries/restarts')
     parser.add_argument('--max-calls', type=int, default=10, choices=range(1, 21))
-    parser.add_argument('--suite', choices=('smoke', 'release', 'unknown_actuals', 'communication'), default='smoke')
+    parser.add_argument(
+        '--suite',
+        choices=('smoke', 'release', 'unknown_actuals', 'communication', 'selection'),
+        default='smoke',
+    )
     parser.add_argument('--allow-paid', action='store_true', help='Explicitly authorize provider calls')
     args = parser.parse_args()
     if not args.allow_paid:

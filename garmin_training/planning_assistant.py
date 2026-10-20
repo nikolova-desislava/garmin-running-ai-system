@@ -221,13 +221,18 @@ def _resolve_workout_reference(
         matches = [workout for workout in context.workouts if workout.date.weekday() == weekday]
         if len(matches) == 1:
             return matches[0]
+    # The visible selector is the current UI state. Keep it authoritative for
+    # generic follow-ups such as "this workout" while still allowing an
+    # explicit name, date or weekday in the question to override it above.
+    if selected is not None:
+        return selected
     remembered = memory.fact_map().get("target_workout")
     if remembered:
         remembered = next((workout for workout in context.workouts
                            if str(workout.session_id) == str(remembered)), None)
         if remembered is not None:
             return remembered
-    return selected
+    return None
 
 
 def _requested_destination(question: str, context: WeekView) -> date | None:

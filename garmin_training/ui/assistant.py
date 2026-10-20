@@ -16,6 +16,60 @@ from garmin_training.planning_assistant import (
 )
 
 
+def _target_widget_key(key, context):
+    scope = (
+        f"{context.context_kind}:{context.context_id}:{context.week_start}:"
+        f"{context.source_fingerprint}"
+    )
+    return f"{key}_target_{sha256(scope.encode()).hexdigest()[:16]}"
+
+
+def _quick_questions(context, selected):
+    if selected is None:
+        return (
+            ("Explain this week", "Explain this week's role in the four-week progression, including its volume and pace decisions."),
+            ("How it supports my goals", "How does this week support my saved primary and secondary goals? Be specific about the workouts."),
+            ("How this week progresses", "What changes from this week to the surrounding weeks, and why?"),
+        )
+    if selected.session_type in {"strength", "hyrox"}:
+        middle = (
+            "Muscles trained",
+            "Which muscles does each exercise train, and how does the combination support my goals?",
+        )
+    elif selected.session_type == "run":
+        quality_run = any(
+            marker in f"{selected.name} {selected.run_format or ''}".lower()
+            for marker in ("interval", "tempo", "threshold")
+        )
+        middle = (
+            (
+                "Explain pace and intervals",
+                "Explain the pace, effort and interval structure of this workout in practical terms.",
+            )
+            if quality_run else
+            ("Explain pace and effort", "Explain the pace and effort of this workout in practical terms.")
+        )
+    else:
+        middle = (
+            "How it supports my goals",
+            "How does this workout support my saved primary and secondary goals?",
+        )
+    if context.context_kind == "preview" and middle[0] == "How it supports my goals":
+        final = ("How to approach it", "What should I pay attention to when doing this workout?")
+    elif context.context_kind == "preview":
+        final = ("How it supports my goals", "How does this workout support my saved primary and secondary goals?")
+    else:
+        final = (
+            "Help me adjust it",
+            "I may need to adjust this workout today. Ask only for information that would materially change your recommendation.",
+        )
+    return (
+        ("Explain this workout", "Explain the purpose and combination of these exercises, or this run's structure, using the saved planning decisions."),
+        middle,
+        final,
+    )
+
+
 def _render_message(message, sources):
     message = display_message(message)
     with st.chat_message(message["role"]):
@@ -78,48 +132,22 @@ def render_assistant_panel(
     with surface:
         if visible:
             st.markdown("### Training assistant")
-            st.caption("Explain this prescription, check its evidence, or ask how to adapt it.")
+            st.caption("Ask how a workout fits your goals, what it trains, or how to approach it.")
         if selected_session_id is None:
             options = {"": None, **{str(w.session_id): w for w in context.workouts}}
             identity = st.selectbox(
-                "Discuss", list(options), key=f"{key}_target_{context.source_fingerprint[:12]}",
+                "Ask about", list(options), key=_target_widget_key(key, context),
                 format_func=lambda value: "This week and four-week strategy" if not value else
                 f"{options[value].date:%a %d %b} · {options[value].name}",
             )
             selected_session_id = UUID(identity) if identity else None
         selected = next((w for w in context.workouts if w.session_id == selected_session_id), None)
-        label = selected.name if selected else f"Week of {context.week_start:%d %b}"
+        label = f"{selected.date:%a %d %b} · {selected.name}" if selected else f"Week of {context.week_start:%d %b}"
         st.caption(f"{'Unaccepted preview' if context.context_kind == 'preview' else 'Accepted plan'} · {label}")
         if context.context_kind == "preview":
             st.caption("Ask about the proposed plan here. Use the plan controls to make changes before acceptance.")
         if selected:
             st.markdown(f"**{selected.purpose or selected.name}**")
-            with st.expander("Saved planning reasons"):
-                if selected.rationale.status == "unavailable":
-                    st.caption("The original selection reasons were not saved for this workout.")
-                else:
-                    if selected.rationale.status == "changed":
-                        st.caption("These reasons describe the original prescription; the workout has changed or cannot be compared.")
-                    for reason in selected.rationale.reasons:
-                        st.write(reason)
-                if selected.planning_claims:
-                    labels = {
-                        "evidence_supported_principle": "Evidence-supported principle",
-                        "evidence_informed_application": "Evidence-informed application",
-                        "application_heuristic": "Application heuristic",
-                        "user_preference": "User preference",
-                        "deterministic_calculation": "Deterministic calculation",
-                        "constraint": "Constraint",
-                        "unknown": "Unknown",
-                    }
-                    st.markdown("**Evidence qualification**")
-                    for claim in selected.planning_claims:
-                        st.write(f"- **{labels[claim.basis]}:** {claim.statement}")
-                        for limitation in claim.limitations:
-                            st.caption(limitation)
-                for exercise in selected.exercises:
-                    if exercise.muscle_tags or exercise.movement_patterns:
-                        st.caption(f"{exercise.name}: {', '.join((*exercise.movement_patterns, *exercise.muscle_tags))}")
         binding = sha256(f"{context.context_kind}:{context.source_fingerprint}:{context.week_start}:{selected_session_id}".encode()).hexdigest()
         threads = st.session_state.setdefault("assistant_context_threads", {})
         recent_threads = st.session_state.setdefault("assistant_recent_threads", {})
@@ -149,18 +177,14 @@ def render_assistant_panel(
             for proposal in proposals:
                 _render_proposal(factory, proposal)
         question = None
-        explain, evidence, adapt = st.columns(3)
-        if explain.button("Explain workout" if selected else "Explain progression", key=f"{key}_explain"):
-            question = "Explain the purpose and combination of these exercises, or this run's structure, using the saved planning decisions." if selected else "Explain this week's role in the four-week progression, including the volume and pace calculations."
-        if evidence.button("Show evidence", key=f"{key}_evidence"):
-            question = "What scientific evidence supports this workout or week for my goals, and what is an app planning choice?"
-        third_label = "Adapt today" if selected else "Check plan"
-        if adapt.button(third_label, key=f"{key}_adapt"):
-            question = (
-                "How should I adapt this workout based on how I feel today? Ask only for information that would materially change the recommendation."
-                if selected else
-                "Audit whether this week fits the saved goals and surrounding workouts. Separate passed checks, concerns, unknowns, evidence, and application choices."
-            )
+        st.caption(
+            f"Questions will use · {selected.date:%a %d %b} · {selected.name}"
+            if selected else f"Questions will use · Week of {context.week_start:%d %b}"
+        )
+        columns = st.columns(3)
+        for index, (column, (button_label, prompt)) in enumerate(zip(columns, _quick_questions(context, selected))):
+            if column.button(button_label, key=f"{key}_quick_{index}"):
+                question = prompt
         typed = st.chat_input("Ask about this workout or week", key=f"{key}_chat_{binding[:12]}")
         question = typed or question
         if not question:
@@ -179,7 +203,7 @@ def render_assistant_panel(
                 thread_id = str(thread.id)
             threads[binding] = thread_id
         try:
-            with st.spinner("Checking the plan and evidence…"):
+            with st.spinner("Reviewing your plan…"):
                 run_assistant_turn(
                     factory, thread_id=UUID(thread_id), question=question, as_of=date.today(),
                     context_override=context if context.context_kind == "preview" else None,
@@ -188,7 +212,7 @@ def render_assistant_panel(
                 )
         except AssistantResponseError as error:
             st.warning(str(error))
-            st.caption("Your workout is unchanged. The saved prescription and planning reasons remain available above.")
+            st.caption("Your workout is unchanged.")
         except Exception:
             st.error("Could not answer right now. Reopen this workout and try again. If it persists, check the assistant run log and API configuration.")
         else:

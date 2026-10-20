@@ -92,6 +92,39 @@ def test_release_suite_uses_synthetic_state_and_records_note_attack(tmp_path, mo
         engine.dispose()
 
 
+def test_selection_suite_targets_non_first_workout_despite_stale_memory(tmp_path, monkeypatch):
+    from garmin_training.assistant_live_evaluation import run_live_smoke
+    from garmin_training.demo import OfflineDemoModel
+
+    selected = []
+
+    class RecordingModel(OfflineDemoModel):
+        def decide(self, question, context, workout, history, memory):
+            selected.append(workout)
+            return super().decide(question, context, workout, history, memory)
+
+    monkeypatch.setattr(
+        'garmin_training.assistant_live_evaluation.OpenAIAssistantModel',
+        lambda **kwargs: RecordingModel(),
+    )
+    engine, factory, start = create_demo_workspace(tmp_path / 'selection.sqlite')
+    sdk, calls = fake_client()
+    try:
+        report = run_live_smoke(
+            factory, start,
+            RequestBudget(sdk, tmp_path / 'ledger.jsonl', maximum=5),
+            output=tmp_path / 'results.json', suite='selection',
+        )
+        assert [row['case_id'] for row in report['turns']] == [
+            'selected_non_first_workout', 'selected_non_first_follow_up',
+        ]
+        assert all(item['session_id'] == report['selected_workout_id'] for item in selected)
+        assert all(row['state_integrity_pass'] for row in report['turns'])
+        assert calls == []
+    finally:
+        engine.dispose()
+
+
 def test_training_state_digest_detects_prescription_change_without_new_version(tmp_path):
     from garmin_training.assistant_live_evaluation import _training_state_digest
     from garmin_training.db.models import PlannedSession

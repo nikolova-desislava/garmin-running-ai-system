@@ -1,9 +1,24 @@
+from datetime import date
+from types import SimpleNamespace
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from streamlit.testing.v1 import AppTest
 
 from garmin_training.db.models import AssistantThread
+from garmin_training.ui.assistant import _target_widget_key
 from test_planning_ui import APP_PATH, ui_engine, widget  # noqa: F401
+
+
+def test_assistant_target_widget_is_scoped_to_the_visible_week():
+    base = {
+        'context_kind': 'preview', 'context_id': 'preview-id',
+        'source_fingerprint': 'same-preview-fingerprint',
+    }
+    first = SimpleNamespace(**base, week_start=date(2026, 11, 9))
+    second = SimpleNamespace(**base, week_start=date(2026, 11, 16))
+
+    assert _target_widget_key('plan_assistant', first) != _target_widget_key('plan_assistant', second)
 
 
 def test_legacy_assistant_navigation_returns_to_training_without_model_or_thread(ui_engine):
@@ -18,9 +33,6 @@ def test_legacy_assistant_navigation_returns_to_training_without_model_or_thread
     assert "Assistant" not in widget(app.segmented_control, "Workspace").options
     with Session(ui_engine) as session:
         assert session.scalar(select(func.count()).select_from(AssistantThread)) == 0
-from datetime import date
-
-
 def test_message_renders_repeated_intro_once_and_preserves_distinct_caution():
     def render_fixture():
         from garmin_training.ui.assistant import _render_message
@@ -53,7 +65,9 @@ def test_workout_panel_keeps_prescription_visible_and_only_calls_model_on_submit
     assert fake.answer_calls == 0
     with Session(ui_engine) as session:
         assert session.scalar(select(func.count()).select_from(AssistantThread)) == 0
-    widget(app.button, 'Explain workout').click().run()
+    assert not any(item.label in {'Show evidence', 'Check plan'} for item in app.button)
+    assert not any(item.label == 'Saved planning reasons' for item in app.expander)
+    widget(app.button, 'Explain this workout').click().run()
     assert not app.error and not app.exception
     assert fake.answer_calls == 1
     assert any('bounded synthetic answer' in item.value for item in app.markdown)
@@ -69,7 +83,14 @@ def test_preview_panel_changes_scope_on_week_switch_and_works_after_acceptance(u
     from garmin_training.weekly_targets import week_start_for
     from test_planning_assistant import FakeAssistantModel
     from garmin_training.assistant_contracts import AssistantDecision
-    fake = FakeAssistantModel(AssistantDecision(action='inspect_week'))
+    selected_workouts = []
+
+    class RecordingAssistantModel(FakeAssistantModel):
+        def decide(self, question, context, selected, history, memory):
+            selected_workouts.append(selected)
+            return super().decide(question, context, selected, history, memory)
+
+    fake = RecordingAssistantModel(AssistantDecision(action='inspect_week'))
     monkeypatch.setattr('garmin_training.planning_assistant.OpenAIAssistantModel', lambda: fake)
     start = week_start_for(date.today()) + timedelta(days=7)
     with Session(ui_engine) as session:
@@ -83,8 +104,12 @@ def test_preview_panel_changes_scope_on_week_switch_and_works_after_acceptance(u
     app.run()
     assert not app.error and not app.exception
     assert fake.answer_calls == 0
-    widget(app.button, 'Explain progression').click().run()
+    target = widget(app.selectbox, 'Ask about')
+    target.set_value(target.options[1]).run()
+    widget(app.button, 'Explain this workout').click().run()
     assert not app.error and not app.exception
+    assert selected_workouts[-1] is not None
+    assert date.fromisoformat(selected_workouts[-1]['date']) >= start
     assert len(app.chat_message) == 2
     widget(app.radio, 'Plan week').set_value(1).run()
     assert not app.error and not app.exception

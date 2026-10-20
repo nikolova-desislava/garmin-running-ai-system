@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from sqlalchemy import select
 
 from garmin_training.assistant_context import load_week_context
+from garmin_training.assistant_contracts import ConversationFact, ConversationMemory
 from garmin_training.assistant_model import OpenAIAssistantModel, PROMPT_VERSION
 from garmin_training.assistant_presentation import display_message
 from garmin_training.db.base import Base
@@ -96,7 +97,7 @@ def _training_state_digest(session):
 
 def run_live_smoke(factory, start: date, client: RequestBudget, *, output: Path, suite='smoke'):
     """Synthetic conversations only; release suite prioritizes recent reliability fixes."""
-    if suite not in {'smoke', 'release', 'unknown_actuals', 'communication'}:
+    if suite not in {'smoke', 'release', 'unknown_actuals', 'communication', 'selection'}:
         raise ValueError('Unknown live evaluation suite')
     today = date.today()
     with factory.begin() as session:
@@ -104,6 +105,8 @@ def run_live_smoke(factory, start: date, client: RequestBudget, *, output: Path,
         workout = next(w for w in context.workouts if any(e.name == 'Romanian deadlift' for e in w.exercises))
         conversation = create_assistant_thread(session, selected_week=start, selected_session_id=workout.session_id).id
         symptoms = create_assistant_thread(session, selected_week=start, selected_session_id=workout.session_id).id
+    selected_for_report = workout
+    seed_memories = {}
     turns = [
         ('reported_strength_evidence_failure', conversation,
          'Can you give me scientific evidence that this workout will help me for HYROX, strength and hypertrophy?'),
@@ -171,12 +174,31 @@ def run_live_smoke(factory, start: date, client: RequestBudget, *, output: Path,
             ('hinge_and_thrust_follow_up', conversation,
              'Why have both Romanian deadlifts and hip thrusts? Are they doing the same job?'),
         ]
+    if suite == 'selection':
+        selected_for_report = next(
+            w for w in context.workouts
+            if w.session_type == 'strength' and w.session_id != workout.session_id
+        )
+        with factory.begin() as session:
+            selection_thread = create_assistant_thread(
+                session, selected_week=start,
+                selected_session_id=selected_for_report.session_id,
+            ).id
+        turns = [
+            ('selected_non_first_workout', selection_thread,
+             'Why is this workout structured this way, and how does it support my goals?'),
+            ('selected_non_first_follow_up', selection_thread,
+             'Which muscles does this workout train? Keep the answer concise and practical.'),
+        ]
+        seed_memories['selected_non_first_workout'] = ConversationMemory(facts=(
+            ConversationFact(key='target_workout', value=str(workout.session_id)),
+        ))
     results = []
     report = {'schema_version': 2, 'synthetic': True, 'model': 'gpt-6-luna',
               'suite': suite, 'prompt_version': PROMPT_VERSION, 'maximum_calls': client.maximum,
               'planned_cases': [item[0] for item in turns],
               'as_of': today.isoformat(), 'context': context.model_dump(mode='json'),
-              'selected_workout_id': str(workout.session_id), 'turns': results,
+              'selected_workout_id': str(selected_for_report.session_id), 'turns': results,
               'quality_review': 'unscored; structural success is not answer quality'}
     for case_id, thread, question in turns:
         # Leave a final single call unused rather than knowingly starting a two-call answer.
@@ -201,7 +223,8 @@ def run_live_smoke(factory, start: date, client: RequestBudget, *, output: Path,
                'provider_attempt_start': len(client.records)}
         try:
             result = run_assistant_turn(factory, thread_id=thread, question=question, as_of=today,
-                                        model=model, synthetic=True)
+                                        model=model, synthetic=True,
+                                        seed_memory=seed_memories.get(case_id))
             row.update(status='completed', result=result.model_dump(mode='json'))
             row['display_message'] = display_message({
                 **result.answer.model_dump(mode='json'), 'role': 'assistant',

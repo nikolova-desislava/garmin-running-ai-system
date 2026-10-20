@@ -20,7 +20,7 @@ from garmin_training.assistant_contracts import (
 from garmin_training.db.base import Base
 from garmin_training.db.models import AssistantProposal, AssistantRun, AssistantThread, PlanVersion
 from garmin_training.planning_assistant import (
-    create_assistant_thread, portable_conversation_memory, run_assistant_turn,
+    _resolve_workout_reference, create_assistant_thread, portable_conversation_memory, run_assistant_turn,
 )
 from garmin_training.planning_lifecycle import accept_plan_version, create_plan_draft
 from test_planning_lifecycle import sample_plan
@@ -435,6 +435,23 @@ def test_week_level_question_resolves_workout_by_day_without_repeating_clarifica
         assert run.state["conversation_memory"]["facts"] == [
             {"key": "target_workout", "value": str(version.sessions[0].id)},
         ]
+
+
+def test_visible_workout_selection_overrides_remembered_target_but_not_explicit_day(assistant_factory):
+    payload = _strength_plan()
+    payload["sessions"].append({
+        **sample_plan("Easy run")["sessions"][0],
+        "day": "Thursday", "date": "2026-09-24", "session": "Easy run",
+    })
+    with assistant_factory.begin() as session:
+        version = create_plan_draft(session, payload, rendered_markdown="# Week")
+        accept_plan_version(session, version.id)
+        context, _ = load_week_context(session, date(2026, 9, 21), as_of=date(2026, 9, 20))
+    first, selected = context.workouts
+    memory = ConversationMemory(facts=(ConversationFact(key="target_workout", value=str(first.session_id)),))
+
+    assert _resolve_workout_reference("Why does this help my goals?", context, memory, selected) == selected
+    assert _resolve_workout_reference("Explain Monday's workout", context, memory, selected) == first
 
 
 def test_corrected_workout_day_resolves_after_one_clarification(assistant_factory):

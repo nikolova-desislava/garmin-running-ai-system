@@ -29,13 +29,31 @@ another workout or scheduling redesign.
 Follow-up clarification: preserve the owner's compound-led strength templates
 and Contreras-informed lower-body structure. The next proposed polish is
 assistant explanations, clearer contextual question shortcuts, and interval
-display formatting only. Specific combination bans remain a separate approval
-item. See the review's assistant/presentation follow-up; no runtime changes are
-authorized by these notes.
-The same pass must address the reported selection mismatch (Thursday 12 November
-question answered against Tuesday 10 November) and remove the raw Saved planning
-reasons expander from the normal user view while retaining its data internally.
-Cause remains to be reproduced; do not implement a speculative fix.
+display formatting only. The owner approved and the implementation now scopes
+the selector to the visible week, makes its selected workout authoritative for
+ordinary follow-ups, and keeps explicit name/date/day references as overrides.
+The selected date and workout remain visible beside the question controls. Raw
+Saved planning reasons are hidden from the normal panel but retained in typed
+assistant context. Contextual example questions replace the Show evidence and
+Check plan shortcuts; cited answers still expose Sources. Multi-phase run formats
+render as a list without changing the saved prescription. Specific combination
+bans remain a separate approval item.
+
+Focused verification passed the complete planning-assistant test module, the
+assistant UI module, the interval-display unit case, and a Streamlit preview
+flow that selects a non-first workout, submits a question, changes weeks and
+accepts the plan. Tests used model doubles and synthetic SQLite only. No paid
+call, personal record, workout-generation rule, migration or dependency changed.
+
+Live selection verification, 2026-10-20: the owner authorized at most five Luna
+provider calls. A durable Luna-only evaluator used four calls for two complete
+turns and left the fifth unused. The visible target was the non-first Thursday
+upper-body workout while conversation memory deliberately pointed at Monday's
+lower-body workout. Both answers identified Thursday 29 October Upper Body
+Strength, no repair or proposal was needed, and full synthetic training-state
+integrity checks passed. Usage was 158,035 input and 1,502 output tokens. See the
+[reviewed answers](../evaluations/assistant/results/2026-10-20_luna_selection_answers.md).
+
 Preview equipment/substitution questions are also a v1 assistant UX item. The
 current blanket proposal boundary produced an unhelpful wall-ball/no-medicine-ball
 answer and incorrectly pointed to Edit schedule. Keep previews write-safe while

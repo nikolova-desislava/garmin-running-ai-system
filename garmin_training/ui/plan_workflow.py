@@ -545,11 +545,21 @@ def _render_session_card(item, outcome=None):
         if facts:
             st.caption(" · ".join(facts))
         if item.get("run_format"):
-            st.write(item["run_format"])
+            parts = _run_format_parts(item["run_format"])
+            if len(parts) == 1:
+                st.write(parts[0])
+            else:
+                st.markdown("**Structure**")
+                st.markdown("\n".join(f"- {part}" for part in parts))
         for exercise in item.get("exercises", []):
             st.markdown(_exercise_text(exercise))
         if fixed_item:
             st.caption("Saved commitment — generated training was arranged around it.")
+
+
+def _run_format_parts(value):
+    """Split saved run phases for display without changing their meaning."""
+    return tuple(part.strip() for part in value.split("→") if part.strip())
 
 
 def _render_week_details(index, plan, *, stage=None, outcomes=()):

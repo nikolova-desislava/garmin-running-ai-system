@@ -8,6 +8,18 @@ from garmin_training.weekly_targets import week_start_for
 from test_planning_ui import ui_engine, APP_PATH, widget  # noqa: F401
 
 
+def test_run_structure_is_split_into_readable_phases_without_changing_text():
+    from garmin_training.ui.plan_workflow import _run_format_parts
+
+    value = "1.5 km warm up → 3 x 1 km work with 120 sec walk recovery → 1 km cool down"
+
+    assert _run_format_parts(value) == (
+        "1.5 km warm up",
+        "3 x 1 km work with 120 sec walk recovery",
+        "1 km cool down",
+    )
+
+
 def test_guided_create_preview_accept_and_calendar_navigation(ui_engine):
     start = week_start_for(date.today()) + timedelta(days=7)
     app = AppTest.from_file(APP_PATH, default_timeout=45)

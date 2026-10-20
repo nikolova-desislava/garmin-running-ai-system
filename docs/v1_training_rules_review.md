@@ -181,10 +181,19 @@ when asked. Its current explain-workout prompt favors explaining purposeful
 overlap first, but permits discussing material redundancy. It must not defend
 every generated choice or invent a bespoke rationale for a fixed ranking.
 
-## Proposed assistant and presentation follow-up
+## Assistant and presentation follow-up
 
-This proposal supersedes any implication that general workout redesign is the
-next step. Documentation only; implementation requires approval.
+This scope supersedes any implication that general workout redesign is the next
+step. The owner approved the selection and presentation items on 2026-10-20;
+their implementation status is recorded below. Preview substitution remains a
+separate follow-up.
+
+The completed selection change was also checked with two real Luna answers on a
+synthetic plan. A non-first Thursday upper-body selection beat deliberately stale
+Monday lower-body memory in both the initial question and follow-up. Four of five
+authorized provider calls were used; both state-integrity checks passed and no
+proposal was created. The exact answers are retained in the
+[selection review](../evaluations/assistant/results/2026-10-20_luna_selection_answers.md).
 
 1. **Explain the chosen workout.** Lead with purpose, the contribution of main
    compound movements and the role of isolation/support work. Explain useful
@@ -263,6 +272,15 @@ The exact labels/layout can be simplified during an approved UI pass. Do not add
 buttons merely to fill three columns. Suggested questions should reuse the
 existing contextual assistant rather than introduce another agent or workflow.
 
+Implementation update, 2026-10-20: items 2–6 are complete. The workout selector
+has week-specific widget state, and the visible selection now outranks remembered
+conversation targets for generic questions while explicit workout references
+still win. The UI shows the active date/workout beside the controls, hides the
+raw rationale expander, replaces Show evidence/Check plan with contextual example
+questions, and retains Sources on cited answers. Saved run phases separated by
+arrows render as Markdown bullets with their original text unchanged. Item 7 is
+still pending; no preview mutation or adaptation knowledge was added in this pass.
+
 After approved changes, useful acceptance cases are: a shorter fatigue session,
 a glute preference without automatic extra volume, purposeful repeated lifts,
 real versus cosmetic rotation, fixed-time versus fixed-content HYROX, and an
@@ -270,7 +288,9 @@ honest answer about secondary goals. No new paid calls are authorized here.
 
 ## Review status
 
-Inspected source and existing synthetic output, and checked the sources above.
-No new runtime tests were needed for a documentation-only review. No policy,
-prompt, library, personal record, dependency, migration, commit or publication
-changed. Existing staged and unstaged implementation work remains intact.
+The original rule review inspected source, existing synthetic output and the
+sources above. The later approved UI implementation passed the full
+planning-assistant module, the assistant UI module, the interval-display unit
+case and the non-first-workout Streamlit preview flow. No policy, prompt, workout
+library, personal record, dependency, migration, paid call, commit or publication
+changed.
