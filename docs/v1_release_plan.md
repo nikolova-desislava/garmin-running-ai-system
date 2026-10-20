@@ -42,6 +42,12 @@ answer and incorrectly pointed to Edit schedule. Keep previews write-safe while
 allowing grounded read-only options; separately review a preview-local validated
 substitution path. No behavior change is authorized by this note.
 
+Workout freeze decision, 2026-10-20: keep the current hard avoidance of a second
+hinge, lunge or vertical-pull family and the one-primer limit for v1. The owner is
+satisfied with current generated workouts, so no workout-selection code change is
+warranted without a concrete blocked use case. Assistant/UI refinement proceeds
+without reopening workout generation.
+
 Repository inspection started from clean commit `7f2a49c`.
 
 | Requirement | Existing implementation | Remaining work |
