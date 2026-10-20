@@ -134,6 +134,11 @@ class ExerciseDefinition(WorkoutArchitectureContract):
     movement_patterns: tuple[NonEmptyText, ...]
     exercise_roles: tuple[NonEmptyText, ...] = ()
     muscle_tags: tuple[NonEmptyText, ...] = ()
+    primary_muscles: tuple[NonEmptyText, ...] = ()
+    supporting_muscles: tuple[NonEmptyText, ...] = ()
+    muscle_notes: str | None = None
+    muscle_source_refs: tuple[NonEmptyText, ...] = ()
+    movement_family: str | None = None
     goal_tags: tuple[NonEmptyText, ...] = ()
     best_used_in: tuple[NonEmptyText, ...] = ()
     avoid_when: tuple[NonEmptyText, ...] = ()
@@ -440,10 +445,17 @@ def build_exercise_catalog(raw_catalog: Mapping[str, Any]) -> Mapping[str, Exerc
             movement_patterns=patterns,
             exercise_roles=roles,
             muscle_tags=tuple(
-                str(tag) for tag in raw.get("muscles", ())
+                dict.fromkeys(str(tag) for tag in (
+                    *raw.get("muscles", ()), *raw.get("supporting_muscles", ())
+                ))
             ) or tuple(dict.fromkeys(
                 tag for pattern in patterns for tag in pattern_muscles.get(pattern, ())
             )),
+            primary_muscles=tuple(raw.get("muscles", ())),
+            supporting_muscles=tuple(raw.get("supporting_muscles", ())),
+            muscle_notes=raw.get("muscle_notes"),
+            muscle_source_refs=tuple(raw.get("muscle_sources", ())),
+            movement_family=raw.get("movement_family"),
             goal_tags=tuple(str(tag) for tag in raw.get("goals", ())),
             best_used_in=tuple(str(tag) for tag in raw.get("best_used_in", ())),
             avoid_when=tuple(str(tag) for tag in raw.get("avoid_when", ())),

@@ -8,17 +8,21 @@ import streamlit as st
 
 from garmin_training.assistant_adjustments import accept_assistant_proposal, reject_assistant_proposal
 from garmin_training.assistant_model import AssistantResponseError
+from garmin_training.assistant_presentation import display_message, sentence_style
 from garmin_training.evidence_rag import passage_map
 from garmin_training.planning_assistant import (
-    create_assistant_thread, get_assistant_thread, list_pending_proposals, run_assistant_turn,
+    create_assistant_thread, get_assistant_thread, list_pending_proposals,
+    portable_conversation_memory, run_assistant_turn,
 )
 
 
 def _render_message(message, sources):
+    message = display_message(message)
     with st.chat_message(message["role"]):
         if message.get("headline"):
             st.markdown(f"**{message['headline']}**")
-        st.markdown(message["content"])
+        if message.get("content"):
+            st.markdown(message["content"])
         for section in message.get("sections", ()):
             st.markdown(f"**{section['heading']}**")
             st.markdown(section["content"])
@@ -42,10 +46,10 @@ def _render_message(message, sources):
 
 
 def _render_proposal(factory, proposal):
-    st.markdown(f"**Pending change · {proposal.payload.get('label', 'Workout adjustment')}**")
-    st.write(proposal.payload.get("summary", proposal.rationale))
+    st.markdown("**Pending change**")
+    st.write(sentence_style(proposal.payload.get("summary", proposal.rationale)))
     for finding in proposal.payload.get("findings", ()):
-        st.caption(finding)
+        st.caption(sentence_style(finding))
     accept, reject = st.columns(2)
     if accept.button("Accept change", type="primary", key=f"assistant_accept_{proposal.id}"):
         try:
@@ -55,8 +59,8 @@ def _render_proposal(factory, proposal):
             st.error("Could not accept this change. Reload the plan and ask for a fresh suggestion.")
         else:
             st.session_state.training_notice = (
-                f"Assistant change accepted as plan version {accepted.version_number}." if accepted else
-                "The plan or training facts changed. This suggestion expired; ask for a fresh option."
+                "Your calendar has been updated." if accepted else
+                "Your plan or training details changed. Ask for a fresh suggestion."
             )
             st.session_state.training_calendar_revision = st.session_state.get("training_calendar_revision", 0) + 1
             st.rerun()
@@ -118,6 +122,7 @@ def render_assistant_panel(
                         st.caption(f"{exercise.name}: {', '.join((*exercise.movement_patterns, *exercise.muscle_tags))}")
         binding = sha256(f"{context.context_kind}:{context.source_fingerprint}:{context.week_start}:{selected_session_id}".encode()).hexdigest()
         threads = st.session_state.setdefault("assistant_context_threads", {})
+        recent_threads = st.session_state.setdefault("assistant_recent_threads", {})
         thread_id = threads.get(binding)
         messages = []
         if thread_id:
@@ -127,8 +132,11 @@ def render_assistant_panel(
                 except ValueError:
                     threads.pop(binding, None)
                     thread_id = None
+        if thread_id:
+            recent_threads[key] = thread_id
         if st.button("New conversation", key=f"{key}_new"):
             threads.pop(binding, None)
+            recent_threads.pop(key, None)
             st.rerun()
         sources = passage_map()
         with st.container(height=420 if messages else "content"):
@@ -157,8 +165,15 @@ def render_assistant_panel(
         question = typed or question
         if not question:
             return
+        seed_memory = None
         if not thread_id:
             with factory.begin() as session:
+                recent_thread_id = recent_threads.get(key)
+                if recent_thread_id:
+                    try:
+                        seed_memory = portable_conversation_memory(session, UUID(recent_thread_id))
+                    except (ValueError, TypeError):
+                        seed_memory = None
                 thread = create_assistant_thread(session, selected_week=context.week_start,
                                                  selected_session_id=selected_session_id)
                 thread_id = str(thread.id)
@@ -169,6 +184,7 @@ def render_assistant_panel(
                     factory, thread_id=UUID(thread_id), question=question, as_of=date.today(),
                     context_override=context if context.context_kind == "preview" else None,
                     accepted_plan_id=accepted_plan_id, expected_fingerprint=context.source_fingerprint,
+                    seed_memory=seed_memory,
                 )
         except AssistantResponseError as error:
             st.warning(str(error))
@@ -176,4 +192,5 @@ def render_assistant_panel(
         except Exception:
             st.error("Could not answer right now. Reopen this workout and try again. If it persists, check the assistant run log and API configuration.")
         else:
+            recent_threads[key] = thread_id
             st.rerun()

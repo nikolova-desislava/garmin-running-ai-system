@@ -1,7 +1,12 @@
-version: 1
-generated: "2026-09-18"
+version: 2
+generated: "2026-10-20"
 library: exercise_catalog
 description: Evidence-informed exercise catalog for strength, HYROX, plyometric, prehab, and core session building.
+muscle_metadata:
+  reviewed: "2026-10-20"
+  semantics: muscles lists main intended targets, supporting_muscles lists selected assisting or stabilizing muscles.
+  basis: Descriptive product interpretation of the cited movement guidance, including related variants. Not measured activation rankings, exhaustive anatomy, or set-equivalence weights.
+  limits: Technique, load and variant change involvement. Tags do not authorize muscle-specific dose changes.
 design_notes:
   - This is the broad exercise option set, not the user's final fixed program.
   - Research defines useful movement patterns and constraints; user preferences decide which options are favored.
@@ -96,6 +101,12 @@ movement_patterns:
 exercises:
   - id: romanian_deadlift
     name: Romanian deadlift
+    muscles: [hamstrings, glute_max]
+    supporting_muscles: [spinal_erectors]
+    movement_family: hinge
+    muscle_notes: "Hip hinge. Back muscles help hold the trunk position."
+    muscle_sources:
+      - https://www.acefitness.org/resources/everyone/exercise-library/317/romanian-deadlift/
     patterns: [hinge]
     goals: [lower_strength, glute_hypertrophy, running_support]
     equipment: [barbell, dumbbells, kettlebells]
@@ -105,6 +116,12 @@ exercises:
     combine_with: [unilateral_lower, glute_isolation, upper_push, upper_pull]
   - id: single_leg_romanian_deadlift
     name: Single-leg Romanian deadlift
+    muscles: [hamstrings, glute_max]
+    supporting_muscles: [glute_medius, spinal_erectors]
+    movement_family: hinge
+    muscle_notes: "Single-leg hinge with additional balance demands. It is not a knee-dominant lunge."
+    muscle_sources:
+      - https://www.acefitness.org/resources/everyone/exercise-library/329/single-leg-romanian-deadlift/
     patterns: [hinge, unilateral_lower]
     goals: [single_leg_control, glute_hypertrophy, running_support, dance_support]
     equipment: [dumbbells, kettlebells, bodyweight]
@@ -114,6 +131,12 @@ exercises:
     combine_with: [hip_thrust, upper_push, upper_pull, prehab_resilience]
   - id: hip_thrust
     name: Hip thrust
+    muscles: [glute_max]
+    supporting_muscles: [hamstrings, abdominals]
+    movement_family: thrust_bridge
+    muscle_notes: "Bench-supported hip extension. Setup and knee angle affect muscle contribution."
+    muscle_sources:
+      - https://www.acefitness.org/resources/everyone/exercise-library/367/elevated-glute-bridge/
     patterns: [hip_extension]
     goals: [glute_hypertrophy, lower_strength]
     equipment: [barbell, dumbbell, machine, bench]
@@ -123,6 +146,12 @@ exercises:
     combine_with: [hinge, unilateral_lower, glute_isolation]
   - id: glute_bridge
     name: Glute bridge
+    muscles: [glute_max]
+    supporting_muscles: [hamstrings, abdominals]
+    movement_family: thrust_bridge
+    muscle_notes: "Floor hip extension. Bodyweight and loaded variants differ in demand."
+    muscle_sources:
+      - https://www.acefitness.org/resources/everyone/exercise-library/49/glute-bridge/
     patterns: [hip_extension]
     goals: [glute_hypertrophy, glute_activation]
     equipment: [bodyweight, dumbbell, barbell, band]
@@ -132,6 +161,12 @@ exercises:
     combine_with: [single_leg_romanian_deadlift, upper_body_strength, prehab_resilience]
   - id: bulgarian_split_squat
     name: Bulgarian split squat
+    muscles: [quadriceps, glute_max]
+    supporting_muscles: [glute_medius]
+    movement_family: lunge
+    muscle_notes: "Rear-foot-elevated split squat. Stance and depth affect emphasis."
+    muscle_sources:
+      - https://www.acefitness.org/resources/pros/expert-articles/8807/strength-training-the-glutes-an-evidence-based-approach/
     patterns: [unilateral_lower, knee_dominant]
     goals: [lower_strength, glute_hypertrophy, single_leg_strength]
     equipment: [bodyweight, dumbbells, barbell, bench]
@@ -141,6 +176,12 @@ exercises:
     combine_with: [hip_thrust, glute_isolation, upper_pull]
   - id: reverse_lunge
     name: Reverse lunge
+    muscles: [quadriceps, glute_max]
+    supporting_muscles: [glute_medius]
+    movement_family: lunge
+    muscle_notes: "Backward-stepping lunge. Shares substantial movement demands with walking lunges."
+    muscle_sources:
+      - https://www.acefitness.org/resources/pros/expert-articles/8807/strength-training-the-glutes-an-evidence-based-approach/
     patterns: [unilateral_lower, knee_dominant]
     goals: [lower_strength, hyrox_support, glute_hypertrophy]
     equipment: [bodyweight, dumbbells, kettlebells]
@@ -150,6 +191,13 @@ exercises:
     combine_with: [farmer_carry, upper_push, glute_bridge]
   - id: step_up
     name: Step-up
+    muscles: [quadriceps, glute_max]
+    supporting_muscles: [glute_medius]
+    movement_family: step_up
+    muscle_notes: "Single-leg step onto a platform. Height and assistance from the trailing leg affect\
+  \ demand."
+    muscle_sources:
+      - https://www.acefitness.org/resources/everyone/exercise-library/28/step-up/
     patterns: [unilateral_lower, knee_dominant]
     goals: [glute_hypertrophy, single_leg_strength, running_support]
     equipment: [box, bench, dumbbells]
@@ -159,6 +207,12 @@ exercises:
     combine_with: [hinge, glute_isolation, core_carries]
   - id: goblet_squat
     name: Goblet squat
+    muscles: [quadriceps, glute_max]
+    supporting_muscles: [abdominals, spinal_erectors]
+    movement_family: squat
+    muscle_notes: "Knee and hip extension with the weight held in front of the chest."
+    muscle_sources:
+      - https://www.acefitness.org/resources/everyone/exercise-library/362/goblet-squat/
     patterns: [bilateral_squat, knee_dominant]
     goals: [lower_strength, hyrox_support, movement_quality]
     equipment: [dumbbell, kettlebell]
@@ -168,6 +222,12 @@ exercises:
     combine_with: [single_leg_romanian_deadlift, push_up, row]
   - id: cable_abduction
     name: Cable, band, or machine hip abduction
+    muscles: [glute_medius, glute_minimus]
+    supporting_muscles: []
+    movement_family: hip_abduction
+    muscle_notes: "Moves the leg away from the midline. Cable, band and machine setups differ."
+    muscle_sources:
+      - https://www.acefitness.org/resources/everyone/exercise-library/38/side-lying-hip-abduction/
     patterns: [glute_isolation]
     goals: [glute_hypertrophy, hip_control]
     equipment: [cable, band, abduction_machine]
@@ -177,6 +237,14 @@ exercises:
     combine_with: [hip_thrust, romanian_deadlift, unilateral_lower]
   - id: glute_biased_back_extension
     name: Glute-biased back extension / hyperextension
+    muscles: [glute_max, hamstrings]
+    supporting_muscles: [spinal_erectors]
+    movement_family: hinge
+    muscle_notes: "Assumes a hip-hinge execution on the bench. The name alone does not establish glute\
+  \ bias."
+    muscle_sources:
+      - https://www.acefitness.org/resources/everyone/exercise-library/317/romanian-deadlift/
+      - https://www.physitrack.com/exercise-library/how-to-perform-the-hip-extension-exercise
     patterns: [hinge, hip_extension]
     goals: [glute_hypertrophy, posterior_chain_strength]
     equipment: [back_extension_bench, roman_chair]
@@ -186,6 +254,12 @@ exercises:
     combine_with: [hip_thrust, glute_isolation, unilateral_lower]
   - id: cable_kickback
     name: Cable or band kickback
+    muscles: [glute_max]
+    supporting_muscles: [hamstrings]
+    movement_family: hip_extension_accessory
+    muscle_notes: "Resisted hip extension behind the body, distinct from sideways hip abduction."
+    muscle_sources:
+      - https://www.physitrack.com/exercise-library/how-to-perform-the-hip-extension-exercise
     patterns: [glute_isolation, hip_extension]
     goals: [glute_hypertrophy]
     equipment: [cable, band]
@@ -195,6 +269,13 @@ exercises:
     combine_with: [hip_thrust, glute_isolation]
   - id: push_up
     name: Push-up
+    muscles: [chest, triceps]
+    supporting_muscles: [shoulders, abdominals]
+    movement_family: horizontal_push
+    muscle_notes: "Horizontal pushing with trunk stabilization. Incline and technique change difficulty."
+    muscle_sources:
+      - https://www.acefitness.org/resources/everyone/exercise-library/body-part/arms/
+      - https://www.crossfit.com/essentials/the-burpee
     patterns: [upper_push]
     goals: [upper_strength, hyrox_support, core_control]
     equipment: [bodyweight]
@@ -204,6 +285,12 @@ exercises:
     combine_with: [row, core_carries, lower_strength]
   - id: row
     name: Row variation
+    muscles: [back]
+    supporting_muscles: [biceps, shoulders]
+    movement_family: horizontal_pull
+    muscle_notes: "Horizontal pull. Back is a broad muscle group here, and the exact row variant matters."
+    muscle_sources:
+      - https://www.acefitness.org/resources/everyone/exercise-library/48/seated-row/
     patterns: [upper_pull]
     goals: [upper_strength, posture, hyrox_support]
     equipment: [dumbbells, cable, machine, band]
@@ -213,6 +300,12 @@ exercises:
     combine_with: [push_up, farmer_carry, trunk_control]
   - id: lat_pulldown
     name: Lat pulldown
+    muscles: [back]
+    supporting_muscles: [biceps]
+    movement_family: vertical_pull
+    muscle_notes: "Vertical pull. Shares a movement family with pull-ups."
+    muscle_sources:
+      - https://www.acefitness.org/resources/everyone/exercise-library/158/seated-lat-pulldown/
     patterns: [upper_pull]
     goals: [upper_strength, posture, hyrox_support]
     equipment: [cable, machine]
@@ -222,6 +315,14 @@ exercises:
     combine_with: [chest_press, overhead_press, dead_bug]
   - id: pull_up
     name: Pull-up or assisted pull-up
+    muscles: [back, biceps]
+    supporting_muscles: [abdominals]
+    movement_family: vertical_pull
+    muscle_notes: "Vertical pull using bodyweight or assistance. Not an independent stimulus from pulldowns\
+  \ merely because the name differs."
+    muscle_sources:
+      - https://www.acefitness.org/resources/everyone/exercise-library/158/seated-lat-pulldown/
+      - https://www.acefitness.org/resources/everyone/exercise-library/body-part/arms/
     patterns: [upper_pull]
     goals: [upper_strength, hyrox_support, grip_strength]
     equipment: [pull_up_bar, assisted_pull_up]
@@ -231,6 +332,12 @@ exercises:
     combine_with: [push_up, overhead_press, side_plank]
   - id: chest_press
     name: Chest press
+    muscles: [chest, triceps]
+    supporting_muscles: [shoulders]
+    movement_family: horizontal_push
+    muscle_notes: "Horizontal press. Machine, barbell and dumbbell variants differ in stabilization."
+    muscle_sources:
+      - https://www.acefitness.org/resources/pros/expert-articles/8972/be-a-chest-day-champion-an-evidence-based-approach-to-training-the-chest/
     patterns: [upper_push]
     goals: [upper_strength, hyrox_support]
     equipment: [barbell, dumbbells, machine]
@@ -240,6 +347,13 @@ exercises:
     combine_with: [row, lat_pulldown, lateral_raise]
   - id: overhead_press
     name: Overhead press
+    muscles: [shoulders, triceps]
+    supporting_muscles: [abdominals]
+    movement_family: vertical_push
+    muscle_notes: "Overhead pressing. Chest is not the intended main target. Standing and seated variants\
+  \ differ."
+    muscle_sources:
+      - https://www.acefitness.org/resources/everyone/exercise-library/186/seated-shoulder-press/
     patterns: [upper_push, shoulder]
     goals: [upper_strength, shoulder_strength, hyrox_support]
     equipment: [barbell, dumbbells, kettlebells, machine]
@@ -249,6 +363,12 @@ exercises:
     combine_with: [row, chest_press, dead_bug]
   - id: lateral_raise
     name: Lateral raise
+    muscles: [shoulders]
+    supporting_muscles: []
+    movement_family: shoulder_abduction
+    muscle_notes: "Shoulder abduction, distinct from overhead pressing."
+    muscle_sources:
+      - https://www.acefitness.org/resources/everyone/exercise-library/26/lateral-raise/
     patterns: [shoulder]
     goals: [shoulder_strength, upper_accessory]
     equipment: [dumbbells, cable, machine, band]
@@ -258,6 +378,13 @@ exercises:
     combine_with: [chest_press, row, side_plank]
   - id: farmer_carry
     name: Farmer carry
+    muscles: [forearm_flexors]
+    supporting_muscles: [abdominals, spinal_erectors, shoulders]
+    movement_family: carry
+    muscle_notes: "Loaded walking with grip and trunk support. This is not a complete list of muscles\
+  \ used in walking."
+    muscle_sources:
+      - https://hyrox.com/the-fitness-race/
     patterns: [carry, trunk_control]
     goals: [hyrox_support, core_carry, grip_strength]
     equipment: [dumbbells, kettlebells, farmer_handles]
@@ -267,6 +394,13 @@ exercises:
     combine_with: [reverse_lunge, upper_push, upper_pull]
   - id: sled_push_pull
     name: Sled push or pull
+    muscles: [quadriceps, glute_max]
+    supporting_muscles: [calves, back, biceps, abdominals]
+    movement_family: sled
+    muscle_notes: "Combined entry. Pushing and rope pulling use different upper-body actions, so these\
+  \ are broad involvement labels."
+    muscle_sources:
+      - https://hyrox.com/the-fitness-race/
     patterns: [hyrox_lower_station]
     goals: [hyrox_specificity, lower_strength_endurance]
     equipment: [sled]
@@ -276,6 +410,13 @@ exercises:
     combine_with: [erg, farmer_carry, wall_balls]
   - id: wall_balls
     name: Wall balls
+    muscles: [quadriceps, glute_max, shoulders]
+    supporting_muscles: [triceps, abdominals]
+    movement_family: squat_throw
+    muscle_notes: "Squat followed by an overhead throw. Whole-body station work is not isolated muscle\
+  \ training."
+    muscle_sources:
+      - https://hyrox.com/the-fitness-race/
     patterns: [hyrox_lower_station, upper_push]
     goals: [hyrox_specificity, strength_endurance]
     equipment: [wall_ball, target]
@@ -285,6 +426,13 @@ exercises:
     combine_with: [farmer_carry, row_erg, walking_lunge]
   - id: walking_lunge
     name: Walking lunge
+    muscles: [quadriceps, glute_max]
+    supporting_muscles: [glute_medius, abdominals]
+    movement_family: lunge
+    muscle_notes: "Repeated forward lunges. Loading position affects trunk demand."
+    muscle_sources:
+      - https://hyrox.com/the-fitness-race/
+      - https://www.acefitness.org/resources/pros/expert-articles/8807/strength-training-the-glutes-an-evidence-based-approach/
     patterns: [unilateral_lower, knee_dominant, hyrox_lower_station]
     goals: [hyrox_specificity, lower_strength_endurance, glute_hypertrophy]
     equipment: [bodyweight, sandbag, dumbbells]
@@ -294,6 +442,13 @@ exercises:
     combine_with: [farmer_carry, wall_balls, erg]
   - id: burpee_broad_jump
     name: Burpee broad jump
+    muscles: [quadriceps, glute_max, calves]
+    supporting_muscles: [chest, triceps, shoulders, abdominals]
+    movement_family: burpee_jump
+    muscle_notes: "Burpee plus a forward jump. Upper-body involvement depends on the floor transition."
+    muscle_sources:
+      - https://www.crossfit.com/essentials/the-burpee
+      - https://hyrox.com/the-fitness-race/
     patterns: [hyrox_lower_station, plyometric]
     goals: [hyrox_specificity, strength_endurance, power]
     equipment: [bodyweight]
@@ -303,6 +458,12 @@ exercises:
     combine_with: [sled_push_pull, wall_balls, walking_lunge]
   - id: ski_erg
     name: Ski erg
+    muscles: [back, triceps, abdominals]
+    supporting_muscles: [shoulders, glute_max, quadriceps]
+    movement_family: ski_erg
+    muscle_notes: "Poling action with trunk and leg contribution. This is not the rowing stroke."
+    muscle_sources:
+      - https://www.concept2.com/training/articles/skiing-muscles-used
     patterns: [hyrox_erg]
     goals: [hyrox_specificity, aerobic_power, upper_body_endurance]
     equipment: [ski_erg]
@@ -312,6 +473,12 @@ exercises:
     combine_with: [sled_push_pull, farmer_carry, run_station_blocks]
   - id: row_erg
     name: Row erg
+    muscles: [quadriceps, glute_max, back]
+    supporting_muscles: [hamstrings, biceps, abdominals]
+    movement_family: row_erg
+    muscle_notes: "Leg drive, trunk movement and arm pull contribute in sequence."
+    muscle_sources:
+      - https://www.concept2.com/training/articles/rowing-muscles-used
     patterns: [hyrox_erg]
     goals: [hyrox_specificity, aerobic_power]
     equipment: [row_erg]
@@ -321,6 +488,12 @@ exercises:
     combine_with: [wall_balls, farmer_carry, walking_lunge]
   - id: box_jump
     name: Box jump
+    muscles: [quadriceps, glute_max, calves]
+    supporting_muscles: [hamstrings]
+    movement_family: jump
+    muscle_notes: "Explosive jump and controlled landing, not ordinary hypertrophy sets."
+    muscle_sources:
+      - https://www.nasm.org/resource-center/exercise-library/box-jumps
     patterns: [plyometric]
     goals: [power, landing_quality, dance_support]
     equipment: [box]
@@ -330,6 +503,13 @@ exercises:
     combine_with: [lower_strength, prehab_resilience]
   - id: explosive_lunge
     name: Explosive lunge
+    muscles: [quadriceps, glute_max, calves]
+    supporting_muscles: [hamstrings, glute_medius]
+    movement_family: jump
+    muscle_notes: "Split-stance jump. Power and landing control are the intended role."
+    muscle_sources:
+      - https://www.nasm.org/resource-center/exercise-library/box-jumps
+      - https://www.acefitness.org/resources/pros/expert-articles/8807/strength-training-the-glutes-an-evidence-based-approach/
     patterns: [plyometric, unilateral_lower]
     goals: [power, dance_support, running_support]
     equipment: [bodyweight]
@@ -339,6 +519,13 @@ exercises:
     combine_with: [hip_hinge_strength, prehab_resilience]
   - id: pogo_hop
     name: Pogo hop
+    muscles: [calves]
+    supporting_muscles: [quadriceps]
+    movement_family: jump
+    muscle_notes: "Ankle-dominant repeated hops. Supporting knee control is not equal quadriceps training."
+    muscle_sources:
+      - https://www.acefitness.org/resources/everyone/exercise-library/73/standing-calf-raises-wall/
+      - https://www.nasm.org/resource-center/exercise-library/box-jumps
     patterns: [plyometric]
     goals: [ankle_stiffness, running_support, landing_quality]
     equipment: [bodyweight]
@@ -348,6 +535,13 @@ exercises:
     combine_with: [ankle_foot_calf_prehab]
   - id: calf_raise
     name: Calf raise
+    muscles: [calves]
+    supporting_muscles: []
+    movement_family: calf_raise
+    muscle_notes: "Plantar flexion. Straight- and bent-knee variants change emphasis within the calf\
+  \ muscles."
+    muscle_sources:
+      - https://www.acefitness.org/resources/everyone/exercise-library/73/standing-calf-raises-wall/
     patterns: [lower_limb_prehab]
     goals: [calf_capacity, ankle_resilience, running_support]
     equipment: [bodyweight, dumbbells, machine, step]
@@ -357,6 +551,12 @@ exercises:
     combine_with: [tibialis_raise, single_leg_balance]
   - id: tibialis_raise
     name: Tibialis raise
+    muscles: [tibialis_anterior]
+    supporting_muscles: []
+    movement_family: dorsiflexion
+    muscle_notes: "Lifts the forefoot toward the shin, distinct from a calf raise."
+    muscle_sources:
+      - https://www.torbayandsouthdevon.nhs.uk/uploads/25345.pdf
     patterns: [lower_limb_prehab]
     goals: [shin_capacity, ankle_resilience]
     equipment: [bodyweight, wall, tib_bar, band]
@@ -366,6 +566,12 @@ exercises:
     combine_with: [calf_raise, single_leg_balance]
   - id: controlled_step_down
     name: Controlled step-down
+    muscles: [quadriceps]
+    supporting_muscles: [glute_max, glute_medius]
+    movement_family: step_down
+    muscle_notes: "Controls the descent from a step with hip and knee stabilization."
+    muscle_sources:
+      - https://www.acefitness.org/resources/everyone/exercise-library/28/step-up/
     patterns: [lower_limb_prehab, unilateral_lower]
     goals: [knee_control, hip_control, landing_mechanics]
     equipment: [step, box]
@@ -375,6 +581,12 @@ exercises:
     combine_with: [banded_lateral_walk, single_leg_balance]
   - id: banded_lateral_walk
     name: Banded lateral walk
+    muscles: [glute_medius, glute_minimus]
+    supporting_muscles: [glute_max, quadriceps]
+    movement_family: hip_abduction
+    muscle_notes: "Sideways stepping against a band. Squat depth changes supporting thigh involvement."
+    muscle_sources:
+      - https://www.acefitness.org/resources/pros/expert-articles/6936/6-glute-medius-exercises-for-strength-stability/
     patterns: [lower_limb_prehab, glute_isolation]
     goals: [hip_control, glute_med_support]
     equipment: [band]
@@ -384,6 +596,13 @@ exercises:
     combine_with: [controlled_step_down, glute_bridge]
   - id: dead_bug
     name: Dead bug
+    muscles: [abdominals]
+    supporting_muscles: [hip_flexors]
+    movement_family: anti_extension
+    muscle_notes: "Trunk bracing while the limbs move. Anti-extension is a movement role, not a muscle\
+  \ name."
+    muscle_sources:
+      - https://www.acefitness.org/continuing-education/certified/november-2018/7120/spinal-stability-to-brace-or-not-to-brace/
     patterns: [trunk_control]
     goals: [core_control, anti_extension]
     equipment: [bodyweight]
@@ -393,6 +612,14 @@ exercises:
     combine_with: [farmer_carry, side_plank]
   - id: side_plank
     name: Side plank
+    muscles: [obliques]
+    supporting_muscles: [shoulders, glute_medius]
+    movement_family: lateral_trunk
+    muscle_notes: "Lateral trunk hold with shoulder and hip support. Knee-supported and full versions\
+  \ differ."
+    muscle_sources:
+      - https://www.acefitness.org/resources/everyone/exercise-library/100/side-plank-modified/
+      - https://www.acefitness.org/continuing-education/certified/november-2018/7120/spinal-stability-to-brace-or-not-to-brace/
     patterns: [trunk_control]
     goals: [lateral_trunk, hip_control]
     equipment: [bodyweight]

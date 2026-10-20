@@ -35,7 +35,7 @@ from garmin_training.workout_policy import (
 )
 
 
-WORKOUT_COMPOSER_VERSION = "workout-composer-v1"
+WORKOUT_COMPOSER_VERSION = "workout-composer-v2"
 
 
 class WorkoutComposerContract(DomainContract):
@@ -225,6 +225,21 @@ def _select_exercises(
         }.get(archetype_key, ())
     priority = {key: index for index, key in enumerate(archetype_priority)}
 
+    def conflict(exercise: ExerciseDefinition) -> str | None:
+        # Narrow composition rules, not a general muscle-overlap prohibition.
+        # Distinct exercises may intentionally share muscles (e.g. squat/thrust).
+        if exercise.movement_family in {"lunge", "vertical_pull", "hinge"} and any(
+            item.movement_family == exercise.movement_family for item in selected_definitions
+        ):
+            return f"movement family {exercise.movement_family} already filled"
+        if (
+            blueprint.blueprint_key in {"lower_strength", "full_body_strength"}
+            and "plyometric" in exercise.movement_patterns
+            and any("plyometric" in item.movement_patterns for item in selected_definitions)
+        ):
+            return "one supported plyometric primer already selected"
+        return None
+
     for preferred_key in request.preferred_exercise_keys:
         if preferred_key not in catalog:
             unknowns.append(f"preferred exercise unavailable: {preferred_key}")
@@ -250,6 +265,14 @@ def _select_exercises(
                 available_equipment=request.available_equipment,
             )
         ]
+        eligible = []
+        for exercise in choices:
+            reason = conflict(exercise)
+            if reason:
+                reasons.append(f"slot {slot.slot_key}: skipped {exercise.exercise_key}: {reason}")
+            else:
+                eligible.append(exercise)
+        choices = eligible
         choices.sort(
             key=lambda exercise: (
                 preferred.get(exercise.exercise_key, len(preferred) + 1),
@@ -274,12 +297,24 @@ def _select_exercises(
             else:
                 reasons.append(f"slot {slot.slot_key}: no compatible optional exercise")
             continue
-        desired = slot.max_exercises if slot.required or need_more else 1
-        assignments[slot.slot_key] = tuple(chosen.exercise_key for chosen in choices[:desired])
-        for chosen in choices[:desired]:
+        desired = (
+            slot.max_exercises if slot.required
+            else min(slot.max_exercises, request.minimum_exercises - len(selected_keys))
+        )
+        chosen_keys = []
+        for chosen in choices:
+            # Recheck within a multi-exercise slot as well as between slots.
+            reason = conflict(chosen)
+            if reason:
+                reasons.append(f"slot {slot.slot_key}: skipped {chosen.exercise_key}: {reason}")
+                continue
+            chosen_keys.append(chosen.exercise_key)
             selected_keys.append(chosen.exercise_key)
             selected_definitions.append(chosen)
             reasons.append(f"slot {slot.slot_key}: selected exact exercise {chosen.exercise_key}")
+            if len(chosen_keys) == desired:
+                break
+        assignments[slot.slot_key] = tuple(chosen_keys)
 
     if len(selected_keys) < request.minimum_exercises:
         unknowns.append(

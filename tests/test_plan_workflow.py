@@ -242,12 +242,15 @@ def test_new_plan_rejects_partial_start_and_directs_user_to_next_monday(session)
 
 def test_partial_current_week_is_managed_in_calendar_not_new_plan(session):
     start = week_start_for(date.today())
+    partial_start = start + timedelta(days=2)
     create_workout_request(session, {
-        "week_start": start, "request_date": date.today(),
+        "week_start": start, "request_date": partial_start,
         "workout": {"activity_type": "run", "subtype": "easy", "distance_km": 6},
     })
     with pytest.raises(ValueError, match="Use the calendar for the current partial week"):
-        build_plan_preview(session, PlanConfiguration(start_date=start, start_on=date.today()))
+        build_plan_preview(
+            session, PlanConfiguration(start_date=start, start_on=partial_start), cutoff=partial_start,
+        )
 
 
 def test_monday_auto_plan_preserves_full_18_km_progression(session):

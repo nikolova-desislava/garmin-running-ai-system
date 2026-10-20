@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from garmin_training.training_outlook import RollingPlanningHorizon
 
 
-HYBRID_OUTLOOK_VERSION = "hybrid-outlook-v2"
+HYBRID_OUTLOOK_VERSION = "hybrid-outlook-v3"
 _IDENTITY_NAMESPACE = UUID("f2c8889c-0e6f-4c28-9b62-b2cf3ca9a7b0")
 _AUTO_STRENGTH_DAYS = {
     "running.performance": 1,
@@ -587,6 +587,15 @@ def build_hybrid_outlook(
             )
             composition = compose_workout(request)
             application = apply_dose_template(composition, config["template"])
+            missing_doses = [
+                finding.message for finding in application.findings
+                if finding.code == "dose_template_rule_missing"
+            ]
+            if missing_doses:
+                raise ValueError(
+                    "Cannot build a complete workout with the selected exercises. "
+                    + " ".join(missing_doses)
+                )
             prior = (last_by_family[family],) if family in last_by_family else ()
             unknowns = tuple(sorted(
                 set(composition.unknowns)

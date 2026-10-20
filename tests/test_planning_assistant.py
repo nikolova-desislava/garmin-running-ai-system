@@ -15,10 +15,13 @@ from garmin_training.assistant_adjustments import (
 from garmin_training.assistant_context import load_week_context
 from garmin_training.assistant_contracts import (
     AssistantAnswer, AssistantDecision, AssistantSection, CandidateSelection, Citation, ConversationFact,
+    ConversationMemory,
 )
 from garmin_training.db.base import Base
 from garmin_training.db.models import AssistantProposal, AssistantRun, AssistantThread, PlanVersion
-from garmin_training.planning_assistant import create_assistant_thread, run_assistant_turn
+from garmin_training.planning_assistant import (
+    create_assistant_thread, portable_conversation_memory, run_assistant_turn,
+)
 from garmin_training.planning_lifecycle import accept_plan_version, create_plan_draft
 from test_planning_lifecycle import sample_plan
 
@@ -124,6 +127,174 @@ def test_answer_run_persists_trace_usage_and_repairs_invalid_citation(assistant_
         assert [item["role"] for item in thread.messages] == ["user", "assistant"]
 
 
+def test_structured_citations_do_not_leak_raw_passage_ids_into_answer_text(assistant_factory):
+    class InlineCitationModel(FakeAssistantModel):
+        def answer(self, question, context, selected, evidence, history, *, action, memory, correction=None):
+            result = super().answer(
+                question, context, selected, evidence, history,
+                action=action, memory=memory, correction=correction,
+            )
+            passage_id = evidence[0].passage.passage_id
+            return result.model_copy(update={
+                "answer": f"A supported principle [{passage_id}] [1–3]",
+                "sections": (result.sections[0].model_copy(update={
+                    "content": f"Structured source only [{passage_id}] [2]",
+                }),),
+            })
+
+    with assistant_factory.begin() as session:
+        thread_id = create_assistant_thread(session, selected_week=date(2026, 9, 21)).id
+    result = run_assistant_turn(
+        assistant_factory, thread_id=thread_id, question="What evidence supports strength training?",
+        as_of=date(2026, 9, 20), synthetic=True,
+        model=InlineCitationModel(AssistantDecision(
+            action="answer_evidence", evidence_query="strength training running economy",
+        )),
+    )
+
+    assert result.answer.citations
+    assert "[ev-" not in result.answer.answer
+    assert "[ev-" not in result.answer.sections[0].content
+    assert "[1–3]" not in result.answer.answer
+    assert "[2]" not in result.answer.sections[0].content
+
+
+def test_workout_answer_repairs_when_model_substitutes_another_saved_workout(assistant_factory):
+    class WrongWorkoutModel(FakeAssistantModel):
+        def answer(self, question, context, selected, evidence, history, *, action, memory, correction=None):
+            self.answer_calls += 1
+            if correction is None:
+                return AssistantAnswer(
+                    answer="Hyrox Strength Endurance on 24 September combines station work [1–3].",
+                    response_type="workout_explanation",
+                    sections=(AssistantSection(
+                        kind="reasoning", heading="Wrong workout",
+                        content="Sled push, wall balls, reverse lunges, push-ups and dead bugs work together.",
+                    ),),
+                )
+            assert "selected workout Lower-body strength" in correction
+            return AssistantAnswer(
+                answer="Lower-body strength on 21 September is the selected workout.",
+                response_type="workout_explanation",
+                sections=(AssistantSection(
+                    kind="reasoning", heading="Selected workout",
+                    content="Romanian deadlift, goblet squat and hip thrust are part of this prescription.",
+                ),),
+            )
+
+    payload = _strength_plan()
+    payload["sessions"].append({
+        **sample_plan("Hyrox Strength Endurance")["sessions"][0],
+        "day": "Thursday", "date": "2026-09-24", "session": "Hyrox Strength Endurance",
+        "template_id": "hyrox_strength_endurance", "type": "hyrox", "intensity": "hard",
+        "exercises": [
+            {"name": "Sled push", "sets": 3, "distance": "20 m"},
+            {"name": "Wall balls", "sets": 3, "reps": 8},
+            {"name": "Reverse lunges", "sets": 3, "reps": 6},
+            {"name": "Push-ups", "sets": 3, "reps": 8},
+            {"name": "Dead bugs", "sets": 3, "reps": 8},
+        ],
+    })
+    with assistant_factory.begin() as session:
+        version = create_plan_draft(session, payload, rendered_markdown="# Week")
+        accept_plan_version(session, version.id)
+        selected_id = version.sessions[0].id
+        thread_id = create_assistant_thread(
+            session, selected_week=date(2026, 9, 21), selected_session_id=selected_id,
+        ).id
+    model = WrongWorkoutModel(AssistantDecision(action="explain_workout"))
+
+    result = run_assistant_turn(
+        assistant_factory, thread_id=thread_id,
+        question="Explain why these exercises are combined.",
+        as_of=date(2026, 9, 20), synthetic=True, model=model,
+    )
+
+    assert model.answer_calls == 2
+    assert "Lower-body strength" in result.answer.answer
+    assert "Sled push" not in result.answer.sections[0].content
+    assert "[1–3]" not in result.answer.answer
+
+
+@pytest.mark.parametrize('response_type', ['evidence_answer', 'progression_explanation'])
+def test_unknown_actuals_conclusion_is_not_rejected_for_label_or_negative_headline(assistant_factory, response_type):
+    class UnknownActualsModel(FakeAssistantModel):
+        def answer(self, *args, **kwargs):
+            self.answer_calls += 1
+            assert kwargs.get('correction') is None
+            return AssistantAnswer(
+                answer="Actual distance is unknown. The 6 km was prescribed, not recorded as completed distance.",
+                response_type=response_type,
+                headline="Actual distance unknown. Fitness change not established",
+                sections=(AssistantSection(kind="plan_facts", heading="Saved facts",
+                    content="Completion and harder effort are recorded. Actual distance and pace are missing."),),
+            )
+    with assistant_factory.begin() as session:
+        thread_id = create_assistant_thread(session, selected_week=date(2026, 9, 21)).id
+    model = UnknownActualsModel(AssistantDecision(action="inspect_week"))
+    result = run_assistant_turn(
+        assistant_factory, thread_id=thread_id, question="How far did I actually run and has my fitness improved?",
+        as_of=date(2026, 9, 20), synthetic=True, model=model,
+    )
+    assert model.answer_calls == 1
+    assert result.answer.response_type in {"plan_audit", "progression_explanation"}
+    assert "unknown" in result.answer.answer
+    assert "not established" in result.answer.headline
+
+
+def test_absent_research_support_can_be_an_evidence_conclusion():
+    from garmin_training.planning_assistant import _validate_answer_style
+    answer = AssistantAnswer(answer="No evidence establishes this exact dose as optimal.",
+                             response_type="evidence_answer")
+    assert _validate_answer_style(answer, "answer_evidence") is None
+
+
+def test_workout_answer_repairs_limitation_led_headline_and_removes_semicolons(assistant_factory):
+    class ToneModel(FakeAssistantModel):
+        def answer(self, question, context, selected, evidence, history, *, action, memory, correction=None):
+            self.answer_calls += 1
+            if correction is None:
+                return AssistantAnswer(
+                    headline="Coherent intent. Exact dose is not established as optimal",
+                    answer="The workout has a clear purpose.",
+                    response_type="workout_explanation",
+                    sections=(AssistantSection(
+                        kind="reasoning", heading="Purpose",
+                        content="Romanian deadlifts build the hinge; goblet squats add knee-dominant strength.",
+                    ),),
+                )
+            assert "Lead with the workout purpose" in correction
+            return AssistantAnswer(
+                headline="This workout develops balanced lower-body strength",
+                answer="Lower-body strength on 21 September combines complementary patterns.",
+                response_type="workout_explanation",
+                sections=(AssistantSection(
+                    kind="reasoning", heading="How it works",
+                    content="Romanian deadlifts develop the hinge; goblet squats add knee-dominant strength.",
+                ),),
+            )
+
+    with assistant_factory.begin() as session:
+        version = create_plan_draft(session, _strength_plan(), rendered_markdown="# Strength")
+        accept_plan_version(session, version.id)
+        thread_id = create_assistant_thread(
+            session, selected_week=date(2026, 9, 21),
+            selected_session_id=version.sessions[0].id,
+        ).id
+    model = ToneModel(AssistantDecision(action="explain_workout"))
+
+    result = run_assistant_turn(
+        assistant_factory, thread_id=thread_id,
+        question="Explain why these exercises are combined.",
+        as_of=date(2026, 9, 20), synthetic=True, model=model,
+    )
+
+    assert model.answer_calls == 2
+    assert result.answer.headline == "This workout develops balanced lower-body strength"
+    assert ";" not in result.answer.sections[0].content
+    assert ". Goblet" in result.answer.sections[0].content
+
+
 def test_substitution_is_a_pending_validated_proposal_until_acceptance(assistant_factory):
     with assistant_factory.begin() as session:
         version = create_plan_draft(session, _strength_plan(), rendered_markdown="# Strength")
@@ -193,9 +364,10 @@ def test_compatible_equipment_keeps_exercise_without_creating_proposal(assistant
     assert result.proposal_id is None
     assert result.action == "propose_substitution"
     assert result.answer.response_type == "workout_adjustment"
-    assert result.answer.headline == "No plan change needed"
-    assert "already catalogued for dumbbells" in result.answer.answer
-    assert "no plan change was created" in result.answer.answer
+    assert result.answer.headline is None
+    assert "You can use dumbbells" in result.answer.answer
+    assert not result.answer.sections
+    assert "no need to replace" in result.answer.answer
     with assistant_factory() as session:
         assert session.scalar(select(AssistantProposal)) is None
         accepted = session.scalar(select(PlanVersion).where(PlanVersion.status == "accepted"))
@@ -211,7 +383,7 @@ def test_workout_question_without_selected_workout_requests_clarification(assist
         as_of=date(2026, 9, 20), model=model, synthetic=True,
     )
     assert result.action == "clarify"
-    assert "Which saved workout" in result.answer.answer
+    assert "no saved workout" in result.answer.answer
 
 
 def test_candidate_builders_keep_changes_inside_reviewed_python_policies(assistant_factory):
@@ -238,6 +410,177 @@ def test_candidate_builders_keep_changes_inside_reviewed_python_policies(assista
     assert len(shorter[0].changes["exercises"]) == 4
     assert schedules
     assert set(schedules[0].changes["date_swaps"].values()) == {"2026-09-21", "2026-09-23"}
+
+
+def test_week_level_question_resolves_workout_by_day_without_repeating_clarification(assistant_factory):
+    payload = _strength_plan()
+    payload["sessions"][0].update(day="Wednesday", date="2026-09-23")
+    with assistant_factory.begin() as session:
+        version = create_plan_draft(session, payload, rendered_markdown="# Strength")
+        accept_plan_version(session, version.id)
+        thread_id = create_assistant_thread(session, selected_week=date(2026, 9, 21)).id
+
+    result = run_assistant_turn(
+        assistant_factory, thread_id=thread_id,
+        question="Give me a concrete way to handle Wednesday's workout.",
+        as_of=date(2026, 9, 20), synthetic=True,
+        model=FakeAssistantModel(AssistantDecision(action="explain_workout")),
+    )
+
+    assert result.action == "explain_workout"
+    assert result.answer.response_type == "workout_explanation"
+    assert "Which saved workout" not in result.answer.answer
+    with assistant_factory() as session:
+        run = session.get(AssistantRun, result.run_id)
+        assert run.state["conversation_memory"]["facts"] == [
+            {"key": "target_workout", "value": str(version.sessions[0].id)},
+        ]
+
+
+def test_corrected_workout_day_resolves_after_one_clarification(assistant_factory):
+    payload = _strength_plan()
+    payload["sessions"][0].update(day="Wednesday", date="2026-09-23")
+    with assistant_factory.begin() as session:
+        version = create_plan_draft(session, payload, rendered_markdown="# Strength")
+        accept_plan_version(session, version.id)
+        thread_id = create_assistant_thread(session, selected_week=date(2026, 9, 21)).id
+    model = FakeAssistantModel(AssistantDecision(
+        action="symptom_guidance",
+        fact_updates=(
+            ConversationFact(key="can_walk_normally", value=True),
+            ConversationFact(key="swelling", value=False),
+            ConversationFact(key="sudden_injury", value=False),
+            ConversationFact(key="pain_at_rest", value=False),
+            ConversationFact(key="pain_during_daily_activity", value=False),
+            ConversationFact(key="symptom_location", value="behind one ankle"),
+            ConversationFact(key="triggering_movement", value="sharp single-leg balance"),
+        ),
+    ))
+
+    first = run_assistant_turn(
+        assistant_factory, thread_id=thread_id,
+        question="I can walk normally and have no swelling; how should I handle Monday's lower-body workout?",
+        as_of=date(2026, 9, 20), synthetic=True, model=model,
+    )
+    assert first.action == "clarify"
+    assert "Wednesday 23 Sep: Lower-body strength" in first.answer.answer
+
+    second = run_assistant_turn(
+        assistant_factory, thread_id=thread_id, question="I mean Wednesday's workout.",
+        as_of=date(2026, 9, 20), synthetic=True, model=model,
+    )
+    assert second.action == "symptom_guidance"
+    assert second.answer.response_type == "workout_adjustment"
+    assert "Which saved workout" not in second.answer.answer
+
+
+def test_explicit_date_conflict_does_not_fall_through_to_same_weekday_workout(assistant_factory):
+    payload = _strength_plan()
+    payload["sessions"][0].update(day="Wednesday", date="2026-09-23")
+    with assistant_factory.begin() as session:
+        version = create_plan_draft(session, payload, rendered_markdown="# Strength")
+        accept_plan_version(session, version.id)
+        thread_id = create_assistant_thread(
+            session, selected_week=date(2026, 9, 21),
+            selected_session_id=version.sessions[0].id,
+        ).id
+
+    result = run_assistant_turn(
+        assistant_factory, thread_id=thread_id,
+        question="How should I adapt the lower-body workout on Wednesday, 30 September 2026?",
+        as_of=date(2026, 9, 20), synthetic=True,
+        model=FakeAssistantModel(AssistantDecision(
+            action="symptom_guidance",
+            fact_updates=(
+                ConversationFact(key="can_walk_normally", value=True),
+                ConversationFact(key="swelling", value=False),
+                ConversationFact(key="sudden_injury", value=False),
+            ),
+        )),
+    )
+
+    assert result.action == "clarify"
+    assert "Wednesday 23 Sep: Lower-body strength" in result.answer.answer
+    assert result.proposal_id is None
+
+
+def test_direct_schedule_move_uses_resolved_target_requires_approval_and_preserves_others(assistant_factory):
+    payload = _strength_plan()
+    payload["sessions"].append({
+        **sample_plan("Easy run")["sessions"][0],
+        "day": "Wednesday", "date": "2026-09-23", "session": "Easy run",
+    })
+    with assistant_factory.begin() as session:
+        original = create_plan_draft(session, payload, rendered_markdown="# Week")
+        accept_plan_version(session, original.id)
+        lower_id = original.sessions[0].id
+        thread_id = create_assistant_thread(session, selected_week=date(2026, 9, 21)).id
+
+    first = run_assistant_turn(
+        assistant_factory, thread_id=thread_id,
+        question="Move Lower-body strength from Monday to Sunday.",
+        as_of=date(2026, 9, 20), synthetic=True,
+        model=FakeAssistantModel(AssistantDecision(action="propose_week_schedule")),
+    )
+    assert first.proposal_id is not None
+    with assistant_factory() as session:
+        proposal = session.get(AssistantProposal, first.proposal_id)
+        assert proposal.source_session_id == lower_id
+        assert proposal.payload["changes"] == {
+            "date_moves": {str(lower_id): "2026-09-27"},
+        }
+        assert session.get(PlanVersion, original.id).status == "accepted"
+
+    second = run_assistant_turn(
+        assistant_factory, thread_id=thread_id,
+        question="Move it to Friday instead.",
+        as_of=date(2026, 9, 20), synthetic=True,
+        model=FakeAssistantModel(AssistantDecision(action="propose_week_schedule")),
+    )
+    with assistant_factory() as session:
+        proposal = session.get(AssistantProposal, second.proposal_id)
+        assert proposal.source_session_id == lower_id
+        assert proposal.payload["changes"] == {
+            "date_moves": {str(lower_id): "2026-09-25"},
+        }
+
+    with assistant_factory.begin() as session:
+        accepted = accept_assistant_proposal(session, second.proposal_id, as_of=date(2026, 9, 20))
+        assert {item.name: item.scheduled_date for item in accepted.sessions} == {
+            "Lower-body strength": date(2026, 9, 25),
+            "Easy run": date(2026, 9, 23),
+        }
+        assert session.get(PlanVersion, original.id).sessions[0].scheduled_date == date(2026, 9, 21)
+
+
+def test_direct_move_rejects_lower_strength_stacked_with_hyrox(assistant_factory):
+    payload = _strength_plan()
+    payload["sessions"][0].update(day="Wednesday", date="2026-09-23")
+    hyrox = {**sample_plan("HYROX Strength Endurance")["sessions"][0]}
+    hyrox.update({
+        "day": "Thursday", "date": "2026-09-24", "session": "HYROX Strength Endurance",
+        "template_id": "hyrox_strength_endurance", "type": "hyrox", "intensity": "hard",
+        "lower_body_load": "high", "run_format": None,
+        "exercises": [{"name": "Wall balls", "sets": 3, "reps": 15}],
+    })
+    payload["sessions"].append(hyrox)
+    with assistant_factory.begin() as session:
+        version = create_plan_draft(session, payload, rendered_markdown="# Week")
+        accept_plan_version(session, version.id)
+        thread_id = create_assistant_thread(session, selected_week=date(2026, 9, 21)).id
+
+    result = run_assistant_turn(
+        assistant_factory, thread_id=thread_id,
+        question="Move Lower-body strength from Wednesday to Thursday.",
+        as_of=date(2026, 9, 20), synthetic=True,
+        model=FakeAssistantModel(AssistantDecision(action="propose_week_schedule")),
+    )
+
+    assert result.proposal_id is None
+    assert result.answer.headline is None
+    assert "HYROX Strength Endurance" in result.answer.answer
+    with assistant_factory() as session:
+        assert len(session.scalars(select(PlanVersion)).all()) == 1
 
 
 def test_stale_proposal_expires_without_writing_an_adjustment(assistant_factory):
@@ -424,6 +767,108 @@ def test_symptom_conversation_does_not_repeat_resolved_safety_questions(assistan
         runs = session.scalars(select(AssistantRun).order_by(AssistantRun.created_at)).all()
         assert runs[-1].state["conversation_memory"]["clarification_rounds"] == 1
         assert session.scalar(select(AssistantProposal)) is None
+
+
+def test_symptom_safety_facts_follow_user_to_new_context_without_plan_state(assistant_factory):
+    facts = (
+        ConversationFact(key="can_walk_normally", value=True),
+        ConversationFact(key="swelling", value=False),
+        ConversationFact(key="sudden_injury", value=False),
+        ConversationFact(key="pain_at_rest", value=False),
+        ConversationFact(key="pain_during_daily_activity", value=False),
+        ConversationFact(key="symptom_location", value="behind one ankle"),
+        ConversationFact(key="triggering_movement", value="sharp single-leg balance"),
+        ConversationFact(key="request_goal", value="adapt the workout"),
+    )
+    with assistant_factory.begin() as session:
+        version = create_plan_draft(session, _strength_plan(), rendered_markdown="# Strength")
+        accept_plan_version(session, version.id)
+        selected_id = version.sessions[0].id
+        first_thread = create_assistant_thread(
+            session, selected_week=date(2026, 9, 21), selected_session_id=selected_id,
+        ).id
+    run_assistant_turn(
+        assistant_factory, thread_id=first_thread,
+        question="I can walk normally and have no swelling or sudden injury. How should I adapt this workout?",
+        as_of=date(2026, 9, 20), synthetic=True,
+        model=FakeAssistantModel(AssistantDecision(action="symptom_guidance", fact_updates=facts)),
+    )
+    with assistant_factory.begin() as session:
+        seed = portable_conversation_memory(session, first_thread)
+        second_thread = create_assistant_thread(
+            session, selected_week=date(2026, 9, 21), selected_session_id=selected_id,
+        ).id
+
+    assert seed.fact_map() == {
+        "can_walk_normally": True,
+        "swelling": False,
+        "sudden_injury": False,
+        "pain_at_rest": False,
+        "pain_during_daily_activity": False,
+        "symptom_location": "behind one ankle",
+        "triggering_movement": "sharp single-leg balance",
+    }
+    resumed = run_assistant_turn(
+        assistant_factory, thread_id=second_thread,
+        question="Use the selected lower-body workout.",
+        as_of=date(2026, 9, 20), synthetic=True, seed_memory=seed,
+        model=FakeAssistantModel(AssistantDecision(
+            action="clarify",
+            clarification="Can you repeat the safety details?",
+            clarification_for="symptom_guidance",
+            clarification_slots=("can_walk_normally", "swelling", "sudden_injury"),
+        )),
+    )
+
+    assert resumed.action == "symptom_guidance"
+    assert resumed.answer.response_type == "workout_adjustment"
+    assert "repeat" not in resumed.answer.answer.lower()
+    with assistant_factory() as session:
+        memory = session.get(AssistantRun, resumed.run_id).state["conversation_memory"]
+    keys = {item["key"] for item in memory["facts"]}
+    assert "target_workout" in keys
+    assert "request_goal" not in keys
+
+
+def test_carried_symptom_context_routes_generic_adaptation_around_linked_mutation_guard(assistant_factory):
+    from garmin_training.calendar_request_service import create_workout_request
+
+    with assistant_factory.begin() as session:
+        request = create_workout_request(session, {
+            "week_start": "2026-09-21", "request_date": "2026-09-21",
+            "workout": {"activity_type": "strength"},
+        })
+        payload = _strength_plan()
+        payload["sessions"][0].update(
+            calendar_request_id=str(request.id), workout=request.workout.model_dump(mode="json"),
+        )
+        version = create_plan_draft(session, payload, rendered_markdown="# Strength")
+        accept_plan_version(session, version.id)
+        thread_id = create_assistant_thread(
+            session, selected_week=date(2026, 9, 21),
+            selected_session_id=version.sessions[0].id,
+        ).id
+    seed = ConversationMemory(facts=(
+        ConversationFact(key="can_walk_normally", value=True),
+        ConversationFact(key="swelling", value=False),
+        ConversationFact(key="sudden_injury", value=False),
+        ConversationFact(key="symptom_location", value="behind one ankle"),
+        ConversationFact(key="triggering_movement", value="sharp single-leg balance"),
+    ))
+
+    result = run_assistant_turn(
+        assistant_factory, thread_id=thread_id,
+        question="How should I adapt the selected lower-body workout?",
+        as_of=date(2026, 9, 20), synthetic=True, seed_memory=seed,
+        model=FakeAssistantModel(AssistantDecision(
+            action="propose_session_adjustment", adjustment_reason="ordinary_fatigue",
+        )),
+    )
+
+    assert result.action == "symptom_guidance"
+    assert result.answer.response_type == "workout_adjustment"
+    assert "fixed or linked" not in result.answer.answer.lower()
+    assert result.proposal_id is None
 
 
 def test_symptom_answer_shape_is_normalized_without_extra_model_call(assistant_factory):
@@ -661,8 +1106,11 @@ def test_unsupported_whole_session_change_explains_supported_alternative(assista
     result = run_assistant_turn(assistant_factory, thread_id=thread_id, question='Change the whole session',
         as_of=date(2026, 9, 20), synthetic=True, model=FakeAssistantModel(AssistantDecision(
             action='propose_session_adjustment', adjustment_reason=reason)))
-    assert result.action == 'boundary'
-    assert 'name the exercise' in result.answer.answer
+    assert result.action == ('explain_workout' if reason == 'preference' else 'boundary')
+    if reason == 'equipment':
+        assert 'name the exercise' in result.answer.answer
+    else:
+        assert result.answer.response_type == 'workout_explanation'
     assert result.proposal_id is None
     assert all(event['step'] != 'build_candidates' for event in result.trace)
 

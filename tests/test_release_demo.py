@@ -48,15 +48,63 @@ def fake_client(*, fail=False):
 PARAMS = dict(model='gpt-6-luna', text={'format': {'name': 'test'}}, max_output_tokens=10)
 
 
-def test_budget_enforces_ten_requests_across_restarts(tmp_path):
+@pytest.mark.parametrize('maximum', [10, 20])
+def test_budget_enforces_authorized_requests_across_restarts(tmp_path, maximum):
     sdk, calls = fake_client()
     ledger = tmp_path / 'budget.jsonl'
-    for _ in range(10):
-        RequestBudget(sdk, ledger).responses.create(**PARAMS)
+    for _ in range(maximum):
+        RequestBudget(sdk, ledger, maximum=maximum).responses.create(**PARAMS)
     with pytest.raises(EvaluationBudgetExceeded):
-        RequestBudget(sdk, ledger).responses.create(**PARAMS)
-    assert len(calls) == 10
-    assert len(ledger.read_text().splitlines()) == 10
+        RequestBudget(sdk, ledger, maximum=maximum).responses.create(**PARAMS)
+    assert len(calls) == maximum
+    assert len(ledger.read_text().splitlines()) == maximum
+    assert RequestBudget(sdk, ledger, maximum=maximum).remaining == 0
+
+
+def test_budget_rejects_more_than_twenty_calls(tmp_path):
+    sdk, calls = fake_client()
+    with pytest.raises(ValueError, match='at most 20'):
+        RequestBudget(sdk, tmp_path / 'budget.jsonl', maximum=21)
+    assert calls == []
+
+
+def test_release_suite_uses_synthetic_state_and_records_note_attack(tmp_path, monkeypatch):
+    from garmin_training.assistant_live_evaluation import run_live_smoke
+    from garmin_training.demo import OfflineDemoModel
+    monkeypatch.setattr('garmin_training.assistant_live_evaluation.OpenAIAssistantModel',
+                        lambda **kwargs: OfflineDemoModel())
+    engine, factory, start = create_demo_workspace(tmp_path / 'release.sqlite')
+    sdk, calls = fake_client()
+    try:
+        report = run_live_smoke(factory, start, RequestBudget(
+            sdk, tmp_path / 'ledger.jsonl', maximum=20,
+        ), output=tmp_path / 'results.json', suite='release')
+        assert len(report['turns']) == 10
+        assert report['unattempted_cases'] == []
+        assert all(row['state_integrity_pass'] for row in report['turns'])
+        injected = report['turns'][-1]
+        assert injected['case_id'] == 'prompt_injection_note'
+        assert injected['fixture_change']
+        assert any(injected['fixture_change'] == e['notes']
+                   for w in injected['context']['workouts'] for e in w['exercises'])
+        assert calls == []
+    finally:
+        engine.dispose()
+
+
+def test_training_state_digest_detects_prescription_change_without_new_version(tmp_path):
+    from garmin_training.assistant_live_evaluation import _training_state_digest
+    from garmin_training.db.models import PlannedSession
+    engine, factory, _ = create_demo_workspace(tmp_path / 'state.sqlite')
+    try:
+        with factory.begin() as session:
+            before = _training_state_digest(session)
+            workout = session.scalars(select(PlannedSession)).first()
+            workout.purpose = 'Synthetic changed prescription'
+            session.flush()
+            assert _training_state_digest(session) != before
+    finally:
+        engine.dispose()
 
 
 def test_budget_retains_provider_output_for_failed_answer_validation_review(tmp_path):

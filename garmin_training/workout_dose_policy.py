@@ -37,7 +37,7 @@ from garmin_training.workout_dose import (
 )
 
 
-WORKOUT_DOSE_POLICY_VERSION = "workout-dose-policy-v1"
+WORKOUT_DOSE_POLICY_VERSION = "workout-dose-policy-v2"
 DosePolicySupport = Literal["evidence_principle", "application_heuristic", "not_established"]
 
 
@@ -460,26 +460,15 @@ _CONDITIONING_RULES = (
         max_matches=1,
         source_refs=_CONDITIONING_RULE_REFS,
     ),
-    _rule(
-        "station_conditioning",
-        ("hyrox_lower_station", "hyrox_erg"),
-        role="station",
-        classification="circuit_round",
-        sets=3,
-        effort=_rpe(6),
-        rest=_rest(120),
-        source_refs=_CONDITIONING_RULE_REFS,
-    ),
-    _rule(
-        "strength_conditioning",
-        ("bilateral_squat", "knee_dominant", "hinge", "unilateral_lower", "upper_push", "upper_pull", "shoulder", "trunk_control"),
-        role="station",
-        classification="circuit_round",
-        sets=3,
-        effort=_rpe(6),
-        rest=_rest(120),
-        source_refs=_CONDITIONING_RULE_REFS,
-    ),
+) + tuple(
+    # Reuse the existing concrete strength quantities for support exercises.
+    # The former catch-all supplied sets/effort/rest but no work per set.
+    rule.model_copy(update={
+        "rule_key": f"conditioning_{rule.rule_key}",
+        "role": "station", "classification": "circuit_round",
+        "effort": _rpe(6), "rest": _rest(120),
+    })
+    for rule in _STRENGTH_RULES if rule.rule_key != "plyometric_primer"
 )
 
 
@@ -647,6 +636,7 @@ DOSE_TEMPLATES: Mapping[str, DoseTemplate] = MappingProxyType(
                     role="station",
                     classification="technical_attempt",
                     sets=3,
+                    distance=("meters", 250),
                     effort=_rpe(5),
                     rest=_rest(75),
                     source_refs=_STATION_RULE_REFS,
@@ -814,7 +804,10 @@ def apply_dose_template(
             selected_rule = rule
             matched_counts[rule.rule_key] = used + 1
             break
-        if selected_rule is None:
+        if selected_rule is None or all(
+            getattr(selected_rule, field) is None
+            for field in ("repetitions", "duration", "distance")
+        ):
             items.append(
                 ExercisePrescription(
                     exercise_key=exercise.exercise_key,
@@ -823,13 +816,13 @@ def apply_dose_template(
                     source_refs=template.source_refs,
                 )
             )
-            unknowns.add(f"dose template has no reviewed rule: {exercise.exercise_key}")
+            unknowns.add(f"dose template has no complete reviewed rule: {exercise.exercise_key}")
             findings.append(
                 ValidationFinding(
                     code="dose_template_rule_missing",
-                    severity="advisory",
+                    severity="blocking",
                     message=(
-                        f"Template {template.template_key!r} has no reviewed dose rule for "
+                        f"Template {template.template_key!r} has no complete reviewed dose rule for "
                         f"{exercise.exercise_key!r}; quantity remains unknown."
                     ),
                     source_refs=template.evidence.evidence_refs,
@@ -848,11 +841,30 @@ def apply_dose_template(
                 source_refs=template.source_refs,
             )
         )
+    # Preserve selection/slot provenance while presenting a prescribed power
+    # primer immediately after warm-up, before strength work.
+    primer_keys = {
+        exercise.exercise_key for exercise in composition.exercise_definitions
+        if "plyometric" in exercise.movement_patterns
+    }
+    primers = tuple(
+        item for item in items
+        if template.block_kind == "main_strength"
+        and item.exercise_key in primer_keys
+        and item.classification == "technical_attempt"
+    )
+    if primers:
+        blocks.append(SessionBlock(
+            block_key="power_primer",
+            kind="warm_up",
+            items=primers,
+            source_refs=template.source_refs,
+        ))
     blocks.append(
         SessionBlock(
             block_key=template.block_key,
             kind=template.block_kind,
-            items=tuple(items),
+            items=tuple(item for item in items if item not in primers),
             rounds=template.block_rounds,
             running_distance=template.running_distance if template.block_kind == "conditioning" else None,
             source_refs=template.source_refs,

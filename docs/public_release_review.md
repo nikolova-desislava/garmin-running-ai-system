@@ -39,7 +39,7 @@ this pass has attempted either operation.
 
 - [ ] Approve a publication/privacy approach after reviewing the paths above.
 - [ ] Choose the repository license; no license was assigned on the owner's behalf.
-- [ ] Complete independent usability/answer review, including the incomplete symptom case.
+- [ ] Complete independent usability/answer review of the October 19 batch and corrective retest; retain earlier failures in the published evaluation history.
 - [x] Verify a fresh dependency installation, core suite, offline evaluation and
   synthetic browser demo from a private-file-free publication-style copy.
 - [ ] Verify the workflow on hosted GitHub Actions from the approved publication tree.

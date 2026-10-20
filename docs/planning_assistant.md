@@ -1,22 +1,28 @@
 # Evidence-grounded planning assistant
 
-Updated: 2026-10-14. Status: contextual assistant v3 with Phase 1 reliability fixes
-and an initial budgeted live smoke evaluation. Independent quality review remains
+Updated: 2026-10-20. Status: contextual assistant v3 with Phase 1 reliability fixes
+and a second budgeted live evaluation with a corrective retest. Independent quality review remains
 pending; see [results and limitations](assistant_evaluation_results.md). Release scope is tracked in
 [the v1.0 checklist](v1_release_plan.md).
 
 The shared assistant panel in Training and Plan discusses the selected week or workout, including an unaccepted plan preview. It reads
 current typed application state, retrieves passages from the reviewed local evidence
 corpus, and returns structured answers with source references and limitations. It can
-also propose a bounded exercise substitution, a reviewed session reduction, or a swap
-between remaining workouts. A proposal changes nothing until the user accepts it.
+also propose a bounded exercise substitution, a reviewed session reduction, a swap,
+or a direct within-week move between remaining workouts. A proposal changes nothing
+until the user accepts it.
 
 ## Authority and flow
 
-Prompt version `planning-assistant-v3.2` keeps routing context focused on saved
+Prompt version `planning-assistant-v3.9` keeps routing context focused on saved
 facts, goals, exercises, calendar and feedback. Detailed outlook rationale and claim
 records remain available to answer and candidate-selection calls. This avoids
 duplicating the full rationale in routing; it does not change training policies.
+The [exercise catalogue refinement](exercise_catalogue.md) supplies main and
+supporting muscle roles, movement families, variant notes and source references
+for all 34 entries. These are descriptive interpretations, not measured muscle
+stimulus or authority to prescribe targeted volume changes. Old payloads retain
+unknown primary/supporting roles. This prompt version has not been live-retested.
 Confirmed usable equipment is distinguished from unavailable equipment. Before
 building substitution candidates, the service now checks whether the current
 catalogue exercise already supports the requested equipment; if so, it explains
@@ -25,6 +31,40 @@ For symptom guidance, the orchestration asks at most one consolidated safety
 clarification. A semantically valid execution/steps answer is normalized to the
 workout-adjustment UI shape before considering a paid repair; its wording and claims
 are not rewritten, and invalid citations still require correction.
+Workout explanations connect the exercise combination to the user's goals, aiming for
+80–160 words with shorter follow-ups. This is prompt guidance, not another repair gate.
+Evidence answers connect findings to the workout and give one relevant limit. Completion
+status, unknown loads and evidence caveats appear only when they help answer the question.
+Symptom responses ask one needed clarification, then organize specific guidance into Keep,
+Avoid or adjust, and Watch for without repeating precautions. Necessary safety information
+takes priority over length targets.
+
+Fixed equipment/conflict messages use short, plain language. Semicolons are normalized
+across generated, fixed and proposal messages. `assistant_presentation.py` suppresses exact
+duplicate display blocks, including older saved messages, without rewriting stored history
+or deleting distinct qualifications or citations. Symptom-shape normalization reuses an
+existing steps/execution section where possible instead of copying the introduction.
+The chat gives the reason for a proposed change; the pending card shows its exact change,
+findings and approval buttons once. Acceptance still revalidates and versions the calendar.
+
+Whole-workout muscle-emphasis changes and extra-set prescriptions are still unsupported.
+Preference requests that cannot create a whole-workout adjustment now fall back to a
+read-only explanation of the current exercise roles, broad priorities and available
+exercise-swap path. The route cannot create a proposal. Named exercise substitutions
+still use the existing candidate pool. The assistant must not imply that a generic fatigue reduction selectively addresses
+one tired muscle when the main work for that muscle remains. No exercise construction,
+progression, candidate-selection constraint or approval policy changed in this copy pass.
+The five-question October 20 live batch ran v3.7. It exposed overlong explanation
+footers and unhelpful preference boundaries. The v3.8 wording and read-only fallback
+were then checked offline, without asking additional live questions.
+The benefit-led headline check applies only to workout-purpose explanations. For
+week/performance questions and evidence answers, unknown performance or absent
+evidence can be the correct leading conclusion. A week answer labelled
+`evidence_answer` with factual/reasoning sections is normalized to `plan_audit`
+before validation; its content and citations are preserved. The October 19 live
+batch exposed this label/style failure, and the corrected missing-actuals flow
+passed a two-call Luna retest. Other observed responses still have minor repetition
+and occasional carryover from an earlier topic.
 
 ```mermaid
 flowchart LR
@@ -105,6 +145,19 @@ clarification count for the current context fingerprint. A clarification must na
 slots. Once the facts are supplied—or one blocking clarification has already occurred—the graph
 resumes the intended answer instead of asking the same question again. New intents receive a
 fresh clarification allowance.
+Selecting another week creates a separate plan-bound conversation. The UI carries only typed
+user-reported symptom safety facts into that new conversation (walking status, red flags,
+location, trigger and severity). It does not carry the prior workout target, plan discussion,
+recommendation or proposal. **New conversation** explicitly clears this handoff.
+When those facts are present, a generic request to adapt or handle the new selected workout
+continues as symptom-aware execution guidance unless the user explicitly supplies a different
+reason such as time, equipment, preference or ordinary fatigue. Fixed/linked mutation guards
+still prevent automatic prescription edits; they do not block read-only handling guidance.
+Week-level conversations also resolve explicit saved workout names, source dates and weekdays
+against the selected week's typed workouts. The resolved session ID is retained in conversation
+memory, so “move it to Sunday instead” keeps the prior target while changing only the requested
+destination. Conflicting names/dates remain unresolved and the clarification lists the actual
+saved options rather than repeating a generic question.
 
 The response adapter follows the [OpenAI structured-output guidance](https://developers.openai.com/api/docs/guides/structured-outputs):
 call with a strict JSON schema, inspect completion/refusal status before parsing, and record
@@ -126,9 +179,10 @@ identifiers rather than health or conversation content.
   at least one movement pattern, and apply saved exercise/equipment exclusions;
 - limited-time and ordinary-fatigue variants only alter catalogue-matched accessories
   and retain at least 12 known sets;
-- weekly changes swap two remaining editable generated sessions and re-run plan and
-  same-day validation against current commitments and explicit actual training,
-  deduplicating links and respecting manual exclusions on the affected dates;
+- weekly changes can swap two remaining editable generated sessions or move one directly
+  within the selected week. They re-run plan, date, shared same-day and current-context
+  validation against commitments and explicit actual training, deduplicating links and
+  respecting manual exclusions on the affected dates;
 - past, fixed, linked and recorded work is protected, including feedback inherited
   through a previous plan version; unsupported edits return an explanation;
 - stale proposals expire, and repeated acceptance returns the already accepted version.

@@ -12,7 +12,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--ledger', type=Path, required=True, help='Reuse this ledger across retries/restarts')
-    parser.add_argument('--max-calls', type=int, default=10, choices=range(1, 11))
+    parser.add_argument('--max-calls', type=int, default=10, choices=range(1, 21))
+    parser.add_argument('--suite', choices=('smoke', 'release', 'unknown_actuals', 'communication'), default='smoke')
     parser.add_argument('--allow-paid', action='store_true', help='Explicitly authorize provider calls')
     args = parser.parse_args()
     if not args.allow_paid:
@@ -29,8 +30,9 @@ def main():
     try:
         with OpenAI(max_retries=0, timeout=60) as sdk:
             budget = RequestBudget(sdk, args.ledger, maximum=args.max_calls)
-            report = run_live_smoke(factory, start, budget, output=args.output_dir / 'results.json')
-            return int(any(row['status'] != 'completed' or not row['state_integrity_pass'] for row in report['turns']))
+            report = run_live_smoke(factory, start, budget, output=args.output_dir / 'results.json', suite=args.suite)
+            return int(bool(report['unattempted_cases']) or any(
+                row['status'] != 'completed' or not row['state_integrity_pass'] for row in report['turns']))
     finally:
         engine.dispose()
 

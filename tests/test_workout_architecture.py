@@ -61,7 +61,7 @@ def test_demand_calculation_uses_exact_catalogue_keys_and_modifier_effects():
     assert profile.demand.lower_body_load == "high"
     assert profile.demand.technical_complexity == "medium"
     assert profile.running_distance.value == 0.0
-    assert "exercise_catalog:romanian_deadlift:v1" in profile.basis_refs
+    assert "exercise_catalog:romanian_deadlift:v2" in profile.basis_refs
     assert "test:scenario:lower-strength" in payload["basis_refs"]
     assert all("distance" not in reference for reference in profile.unknowns)
 
@@ -142,5 +142,5 @@ def test_default_adapter_exposes_existing_exercise_catalogue_without_fuzzy_names
     catalog = default_exercise_catalog()
 
     assert "romanian_deadlift" in catalog
-    assert catalog["romanian_deadlift"].source_ref == "exercise_catalog:romanian_deadlift:v1"
+    assert catalog["romanian_deadlift"].source_ref == "exercise_catalog:romanian_deadlift:v2"
     assert "Romanian deadlift" not in catalog

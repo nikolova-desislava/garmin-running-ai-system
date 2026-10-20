@@ -28,7 +28,7 @@ from garmin_training.training_feedback import get_session_outcome
 from garmin_training.workout_architecture import WORKOUT_BLUEPRINTS, default_exercise_catalog
 
 
-ADJUSTMENT_POLICY_VERSION = "assistant-adjustments-v2"
+ADJUSTMENT_POLICY_VERSION = "assistant-adjustments-v3"
 TEMPLATE_BLUEPRINTS = {
     "lower_strength_glute": "lower_strength",
     "upper_core_prehab": "upper_strength",
@@ -202,9 +202,8 @@ def compatible_equipment_message(
         return None
     equipment = ", ".join(item.replace("_", " ") for item in usable)
     return (
-        f"No exercise substitution is needed for this equipment issue: {current.label} is already "
-        f"catalogued for {equipment}. Keep its prescribed sets and repetitions, use that equipment, "
-        "and choose the load separately; no plan change was created."
+        f"You can use {equipment} for {current.label}. Keep the same sets and reps. "
+        "There’s no need to replace the exercise."
     )
 
 
@@ -270,14 +269,13 @@ def session_adjustment_candidates(
             candidates.append(AdjustmentCandidate(
                 candidate_id=_candidate_id("shorten", payload), kind="session_adjustment",
                 label=f"Shorten by removing {removed['name']}",
-                summary="Keeps the earlier session anchors and removes one catalogue-matched accessory.",
+                summary=f"Remove {removed['name']} and keep the other exercises as planned.",
                 source_version_id=stored.plan_version_id, source_session_id=stored.id,
                 source_fingerprint=week.source_fingerprint, changes=changes,
                 features={"reason": reason, "removed_exercise": removed["name"],
                           "remaining_known_sets": remaining_sets, "policy": ADJUSTMENT_POLICY_VERSION},
                 findings=(
-                    "The remaining exercises still cover every required blueprint slot.",
-                    "Shortening preserves structure but does not guarantee an equivalent training effect.",
+                    "This keeps the main movements but reduces the total work.",
                 ),
             ))
     if reason == "ordinary_fatigue" and total_sets is not None and total_sets > 12 and removable:
@@ -296,37 +294,69 @@ def session_adjustment_candidates(
             payload = {"session_id": str(stored.id), "changes": changes}
             candidates.append(AdjustmentCandidate(
                 candidate_id=_candidate_id("fatigue", payload), kind="session_adjustment",
-                label="Keep the session anchors and trim accessory sets",
-                summary=f"Reduces one set from {', '.join(reductions)} while retaining {total_sets} known sets.",
+                label="Reduce accessory sets",
+                summary=f"Remove one set from {', '.join(reductions)}, leaving {total_sets} sets in total."
+                        + (" Change the session effort from hard to moderate." if stored.intensity == "hard" else ""),
                 source_version_id=stored.plan_version_id, source_session_id=stored.id,
                 source_fingerprint=week.source_fingerprint, changes=changes,
                 features={"reason": reason, "reduced_exercises": reductions,
                           "remaining_known_sets": total_sets, "policy": ADJUSTMENT_POLICY_VERSION},
                 findings=(
-                    "This is a reviewed product adjustment for ordinary fatigue, not a readiness measurement.",
-                    "Pain, illness, or persistent unusual fatigue requires a different decision.",
+                    "Pain, illness or unusual ongoing fatigue needs a different approach.",
                 ),
             ))
     return tuple(candidates)
 
 
-def _validate_schedule_swap(session: Session, week: WeekView, version, payload: dict,
-                            swaps: dict[str, str], *, as_of: date) -> None:
+def _allows_requested_pair(moving: dict, other: dict) -> bool:
+    """Apply the same reviewed same-day combinations used by four-week scheduling."""
+    def category(item):
+        workout = item.get("workout") or {}
+        if item.get("type") == "hyrox" or workout.get("subtype") == "hyrox":
+            return "hyrox"
+        return workout.get("activity_type") or item.get("type")
+
+    def quality(item):
+        workout = item.get("workout") or {}
+        return category(item) == "run" and workout.get("subtype") in {"tempo", "intervals"}
+
+    def upper_strength(item):
+        return category(item) == "strength" and item.get("template_id") == "upper_core_prehab"
+
+    pair = (moving, other)
+    if any(quality(item) for item in pair):
+        companion = other if quality(moving) else moving
+        return upper_strength(companion)
+    if any(category(item) == "hyrox" for item in pair):
+        companion = other if category(moving) == "hyrox" else moving
+        workout = companion.get("workout") or {}
+        return (workout.get("activity_type") == "other"
+                and workout.get("intensity") in {"very_easy", "easy"})
+    return False
+
+
+def _validate_schedule_change(session: Session, week: WeekView, version, payload: dict,
+                              moves: dict[str, str], *, as_of: date,
+                              require_swap: bool = False) -> None:
     """Use existing scheduling rules with explicit links, commitments and actuals."""
     from garmin_training.planning_inputs import TYPE_CATEGORY
 
-    changed = {item.id: item for item in version.sessions if str(item.id) in swaps}
-    if len(changed) != 2 or len(swaps) != 2:
-        raise ValueError("A schedule adjustment must swap exactly two workouts")
-    if sorted(swaps.values()) != sorted(item.scheduled_date.isoformat() for item in changed.values()):
+    changed = {item.id: item for item in version.sessions if str(item.id) in moves}
+    if not moves or len(changed) != len(moves):
+        raise ValueError("A schedule adjustment must reference saved workouts")
+    if require_swap and (len(changed) != 2 or
+            sorted(moves.values()) != sorted(item.scheduled_date.isoformat() for item in changed.values())):
         raise ValueError("A schedule adjustment must preserve the original pair of dates")
-    for item in changed.values():
+    for identity, item in ((str(identity), item) for identity, item in changed.items()):
+        destination = date.fromisoformat(moves[identity])
         if (not week.week_start <= item.scheduled_date <= week.week_end
-                or item.scheduled_date < as_of or item.is_fixed or item.calendar_request_id is not None
+                or not week.week_start <= destination <= week.week_end
+                or destination < as_of or item.scheduled_date < as_of
+                or item.is_fixed or item.calendar_request_id is not None
                 or get_session_outcome(session, item) is not None):
             raise ValueError("Only future editable workouts without feedback can be swapped")
 
-    affected = set(swaps.values())
+    affected = set(moves.values()) | {item.scheduled_date.isoformat() for item in changed.values()}
     entries = []
     represented_sessions = {str(item.id) for item in version.sessions}
     represented_requests = {f"calendar_request:{item.calendar_request_id}" for item in version.sessions if item.calendar_request_id}
@@ -334,9 +364,9 @@ def _validate_schedule_swap(session: Session, week: WeekView, version, payload: 
             version.sessions, key=lambda row: (row.scheduled_date, row.scheduled_time or time.min))):
         if raw["date"] not in affected or get_session_outcome(session, stored) is not None:
             continue
-        if str(stored.id) in swaps and {"date": raw["date"], "category": TYPE_CATEGORY[raw["type"]]} in version.planner_metadata.get("manual_removed", []):
+        if str(stored.id) in moves and {"date": raw["date"], "category": TYPE_CATEGORY[raw["type"]]} in version.planner_metadata.get("manual_removed", []):
             raise ValueError("The proposed date contains a manual exclusion for this activity")
-        entries.append((raw["date"], TYPE_CATEGORY[raw["type"]], str(stored.id) not in swaps))
+        entries.append((raw["date"], TYPE_CATEGORY[raw["type"]], str(stored.id) not in moves))
     for commitment in week.future_commitments:
         if commitment.scheduled_date.isoformat() not in affected:
             continue
@@ -351,6 +381,23 @@ def _validate_schedule_swap(session: Session, week: WeekView, version, payload: 
             activity = exposure.get("performed_activity_type")
             entries.append((exposure["performed_on"], TYPE_CATEGORY.get(activity, "unknown"), True))
     validate_same_day(entries)
+    if not require_swap:
+        by_date = {}
+        for raw in payload["sessions"]:
+            by_date.setdefault(raw["date"], []).append(raw)
+        for identity, destination in moves.items():
+            moving = next(raw for raw in payload["sessions"]
+                          if raw.get("source_session_id") == identity)
+            companions = [raw for raw in by_date[destination] if raw is not moving]
+            if companions and not all(_allows_requested_pair(moving, other) for other in companions):
+                raise ValueError("The requested date conflicts with the shared same-day scheduling rules")
+
+
+def _validate_schedule_swap(session: Session, week: WeekView, version, payload: dict,
+                            swaps: dict[str, str], *, as_of: date) -> None:
+    _validate_schedule_change(
+        session, week, version, payload, swaps, as_of=as_of, require_swap=True,
+    )
 
 
 def week_schedule_candidates(
@@ -359,6 +406,8 @@ def week_schedule_candidates(
     *,
     as_of: date,
     limit: int = 4,
+    target_session_id: UUID | None = None,
+    destination_date: date | None = None,
 ) -> tuple[AdjustmentCandidate, ...]:
     if week.plan_version_id is None:
         return ()
@@ -371,6 +420,48 @@ def week_schedule_candidates(
         and item.scheduled_date >= as_of and not item.is_fixed and item.calendar_request_id is None
         and get_session_outcome(session, item) is None
     ]
+    if target_session_id is not None or destination_date is not None:
+        if target_session_id is None or destination_date is None:
+            return ()
+        target = next((item for item in editable if item.id == target_session_id), None)
+        if target is None or target.scheduled_date == destination_date:
+            return ()
+        payload = plan_version_to_json(version)
+        move = {str(target.id): destination_date.isoformat()}
+        for raw, stored in zip(payload["sessions"], sorted(
+                version.sessions, key=lambda row: (row.scheduled_date, row.scheduled_time or time.min)
+        )):
+            raw["source_session_id"] = str(stored.id)
+            if stored.id == target.id:
+                raw.update(
+                    date=destination_date.isoformat(), day=destination_date.strftime("%A"), is_fixed=True,
+                )
+        try:
+            validate_plan_json_content(payload)
+            _validate_schedule_change(
+                session, week, version, payload, move, as_of=as_of,
+            )
+        except ValueError:
+            return ()
+        demanding = [{"date": item["date"], "intensity": item["intensity"],
+                      "lower_body_load": item["lower_body_load"]} for item in payload["sessions"]]
+        warnings = tuple(scheduling_advisories(demanding))
+        changes = {"date_moves": move}
+        identity_payload = {"version": str(version.id), **changes}
+        return (AdjustmentCandidate(
+            candidate_id=_candidate_id("schedule-move", identity_payload), kind="week_schedule",
+            label=f"Move {target.name} to {destination_date:%A %d %b}",
+            summary=(f"Move {target.name} from {target.scheduled_date:%A %d %b} "
+                     f"to {destination_date:%A %d %b}; every other workout keeps its date."),
+            source_version_id=version.id, source_session_id=target.id,
+            source_fingerprint=week.source_fingerprint, changes=changes,
+            features={
+                "workout": {"name": target.name, "from": target.scheduled_date.isoformat(),
+                            "to": destination_date.isoformat(), "intensity": target.intensity,
+                            "lower_body_load": target.lower_body_load},
+                "advisories": list(warnings), "policy": ADJUSTMENT_POLICY_VERSION,
+            }, findings=warnings,
+        ),)
     candidates = []
     for index, first in enumerate(editable):
         for second in editable[index + 1:]:
@@ -471,13 +562,19 @@ def accept_assistant_proposal(session: Session, proposal_id: UUID, *, as_of: dat
         target.update(deepcopy(proposal.payload["changes"]))
         target["is_fixed"] = True
     elif proposal.kind == "week_schedule":
-        swaps = proposal.payload["changes"]["date_swaps"]
+        changes = proposal.payload["changes"]
+        moves = changes.get("date_moves") or changes.get("date_swaps")
+        if not moves:
+            raise ValueError("The schedule proposal contains no dated change")
         for item in payload["sessions"]:
-            destination = swaps.get(item.get("source_session_id"))
+            destination = moves.get(item.get("source_session_id"))
             if destination:
                 day = date.fromisoformat(destination)
                 item.update(date=destination, day=day.strftime("%A"), is_fixed=True)
-        _validate_schedule_swap(session, current, version, payload, swaps, as_of=as_of)
+        if "date_moves" in changes:
+            _validate_schedule_change(session, current, version, payload, moves, as_of=as_of)
+        else:
+            _validate_schedule_swap(session, current, version, payload, moves, as_of=as_of)
     else:
         raise ValueError("Unsupported assistant proposal kind")
     validate_plan_json_content(payload)

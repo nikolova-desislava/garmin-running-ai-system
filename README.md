@@ -136,8 +136,10 @@ Evaluation distinguishes:
    qualitative review. Structural success does not establish useful coaching.
 
 See [evaluation results and rubric](docs/assistant_evaluation_results.md). Paid runs
-require `--allow-paid` and a shared durable ledger; the evaluator caps attempted
-requests at ten, including application retries, and disables SDK retries.
+require `--allow-paid` and a shared durable ledger. The default cap is ten requests;
+`--max-calls` supports up to twenty only within an explicitly authorized allowance.
+The cap includes application retries, and SDK retries are disabled. The evaluator
+permits only `gpt-6-luna`.
 
 ## Limits and release scope
 

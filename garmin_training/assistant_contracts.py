@@ -50,6 +50,11 @@ class ExerciseView(AssistantContract):
     movement_patterns: tuple[str, ...] = ()
     roles: tuple[str, ...] = ()
     muscle_tags: tuple[str, ...] = ()
+    primary_muscles: tuple[str, ...] = ()
+    supporting_muscles: tuple[str, ...] = ()
+    muscle_notes: str | None = None
+    muscle_source_refs: tuple[str, ...] = ()
+    movement_family: str | None = None
     goal_tags: tuple[str, ...] = ()
     combine_with: tuple[str, ...] = ()
     demand: dict = Field(default_factory=dict)

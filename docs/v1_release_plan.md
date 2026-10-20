@@ -20,6 +20,28 @@ without calling the report renderer. No paid calls or application-record changes
 
 ## Phase 1: core workflow
 
+Owner-requested review, 2026-10-20:
+[v1 training rules and evidence](v1_training_rules_review.md) audits strength/HYROX
+repetition, enforced defaults, older conflicting guidance, secondary goals and
+fixed-commitment semantics. Recommendations are pending explicit approval.
+Preserve the positively reviewed weekly layout; this is not authorization for
+another workout or scheduling redesign.
+Follow-up clarification: preserve the owner's compound-led strength templates
+and Contreras-informed lower-body structure. The next proposed polish is
+assistant explanations, clearer contextual question shortcuts, and interval
+display formatting only. Specific combination bans remain a separate approval
+item. See the review's assistant/presentation follow-up; no runtime changes are
+authorized by these notes.
+The same pass must address the reported selection mismatch (Thursday 12 November
+question answered against Tuesday 10 November) and remove the raw Saved planning
+reasons expander from the normal user view while retaining its data internally.
+Cause remains to be reproduced; do not implement a speculative fix.
+Preview equipment/substitution questions are also a v1 assistant UX item. The
+current blanket proposal boundary produced an unhelpful wall-ball/no-medicine-ball
+answer and incorrectly pointed to Edit schedule. Keep previews write-safe while
+allowing grounded read-only options; separately review a preview-local validated
+substitution path. No behavior change is authorized by this note.
+
 Repository inspection started from clean commit `7f2a49c`.
 
 | Requirement | Existing implementation | Remaining work |
@@ -95,12 +117,59 @@ application database.
 
 ## Phase 2: evaluation
 
+### Catalogue and workout audit: 2026-10-20
+
+The [full catalogue audit](exercise_catalogue_v1_audit.md) inspected all 34
+supported exercises and two synthetic four-week hybrid outlooks. All muscle tags
+currently come from pattern defaults. The audit also reproduced a second jump
+without a dose rule and jump ordering inconsistent with existing primer guidance,
+plus lunge/pulling overlap that needs a bounded composition review. Focused
+workout checks passed, demonstrating that these quality gaps are not covered by
+the present structural guarantees. The audit itself changed no runtime policies.
+The owner subsequently approved the [bounded implementation](exercise_catalogue.md):
+explicit metadata for all 34 exercises, complete doses, primer ordering and narrow
+duplicate-family selection rules. The synthetic review packet covers normal,
+crowded and fatigue cases. Owner practicality review and a final authorized live
+assistant retest remain open before freezing v1.
+
+### Owner communication review: 2026-10-20
+
+The owner reviewed the October 19 transcript and requested concise, friendly answers.
+Implemented fixed-copy/display improvements and tested five authorized structure,
+fatigue and muscle-emphasis questions with Luna (8 provider calls, all five state
+checks passed). Live v3.7 outputs still showed stock caveats and unhelpful preference
+boundaries. Final v3.8 prompt and read-only explanation routing corrections are
+offline-verified only. See [the communication review](assistant_evaluation_results.md#communication-review--2026-10-20).
+Muscle-specific dose adjustment is not newly supported. Owner review of the new
+answers and final usability checks remain open; this is not a release-readiness pass.
+
+### Follow-up: 2026-10-19
+
+- [x] Use the newly authorized Luna-only allowance: **20/20 requests consumed**,
+  including one validation repair and a two-call corrective retest. No calls remain.
+- [x] Evaluate ten synthetic conversation cases: initial prompt v3.5 completed
+  9/10, with all ten full training-state checks passing. Retain the failed case.
+- [x] Correct the missing-actuals label/headline validation failure. Both original
+  provider answers pass offline replay; prompt v3.6 completes a fresh-context
+  live retest in two calls with training state unchanged.
+- [x] Review supplied passage support and saved facts, with explicit per-case
+  findings and readable transcripts in [the results](assistant_evaluation_results.md#luna-release-follow-up--2026-10-19).
+- [ ] Owner/independent review of usefulness and claim support. This coding-agent
+  review is not independent validation.
+- [ ] Broader live coverage: seven of the original fifteen cases still lack a
+  dedicated live exercise. The batch covers eight original cases plus two direct-move
+  extensions. Existing synthetic checks do not replace those live results.
+
+The prior October 14 results below remain historical observations. No complete
+rerun of the ten-case batch on v3.6, fresh PostgreSQL check or hosted CI run is
+claimed. No workout construction or progression policy changed in this follow-up.
+
 ### Implementation pass: 2026-10-14
 
 - [x] Preserve the existing 15 review cases and 30 retrieval queries; add six
   exact-passage support/limitation annotations and reproducible comparative metrics.
 - [x] Run a synthetic live multi-turn batch with a durable request ledger and
-  disabled SDK retries. **10/10 authorized requests used; no further calls authorized.**
+  disabled SDK retries. **10/10 requests from the original allowance used.**
 - [x] Save synthetic inputs/outputs, prompt/policy/corpus versions, usage and honest
   qualitative findings in [the evaluation report](assistant_evaluation_results.md).
 - [ ] Independently review the answers and passage annotations. Four of five turns

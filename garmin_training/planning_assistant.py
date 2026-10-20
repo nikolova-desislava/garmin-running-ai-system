@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timedelta
+from garmin_training.assistant_presentation import sentence_style
+import re
 from typing import Any, TypedDict
 from uuid import UUID
 
@@ -45,7 +47,237 @@ class GraphState(TypedDict, total=False):
     accepted_plan_id: UUID | None
     expected_fingerprint: str | None
     memory: ConversationMemory
+    seed_memory: ConversationMemory | None
     candidate_message: str | None
+
+
+_WEEKDAYS = {
+    "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3,
+    "friday": 4, "saturday": 5, "sunday": 6,
+}
+_INLINE_CITATION = re.compile(r"\s*\[(?:ev-[a-z0-9]+)(?:\s*,\s*ev-[a-z0-9]+)*\]", re.I)
+_INLINE_NUMERIC_CITATION = re.compile(r"\s*\[(?:\d+\s*(?:[-–,]\s*\d+)*)\]")
+_LIMITATION_LED_HEADLINE = re.compile(
+    r"\b(?:not (?:optimal|proven|validated|established)|no evidence|unsupported|limitations?)\b",
+    re.I,
+)
+_PORTABLE_FACT_KEYS = frozenset({
+    "can_walk_normally", "swelling", "sudden_injury", "pain_at_rest",
+    "pain_during_daily_activity", "symptom_location", "triggering_movement",
+    "severity_description",
+})
+_ADAPTATION_WORDS = re.compile(r"\b(?:adapt|adjust|modify|handle|change)\b", re.I)
+_OTHER_ADAPTATION_REASON = re.compile(
+    r"\b(?:time|minute|minutes|equipment|barbell|dumbbell|kettlebell|machine|preference|"
+    r"prefer|fatigue|fatigued|tired|exhausted)\b",
+    re.I,
+)
+
+
+def _normal_text(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
+
+
+def _memory_with_target(memory: ConversationMemory, workout: WorkoutView) -> ConversationMemory:
+    facts = memory.fact_map()
+    facts["target_workout"] = str(workout.session_id)
+    return memory.model_copy(update={
+        "facts": tuple(ConversationFact(key=key, value=value) for key, value in facts.items()),
+    })
+
+
+def _portable_memory(memory: ConversationMemory) -> ConversationMemory:
+    """Carry user-reported symptom context without carrying plan-specific state."""
+    return ConversationMemory(facts=tuple(
+        item for item in memory.facts if item.key in _PORTABLE_FACT_KEYS
+    ))
+
+
+def _continues_symptom_guidance(
+    question: str, memory: ConversationMemory, decision: AssistantDecision,
+) -> bool:
+    """Keep a generic adaptation follow-up attached to carried symptom context."""
+    if decision.action not in {"propose_session_adjustment", "propose_substitution"}:
+        return False
+    facts = memory.fact_map()
+    has_symptom_context = "symptom_location" in facts or "triggering_movement" in facts
+    if not has_symptom_context or not _ADAPTATION_WORDS.search(question):
+        return False
+    explicitly_symptom_related = re.search(
+        r"\b(?:pain|painful|hurt|hurts|discomfort|symptom|ankle|injury)\b", question, re.I,
+    )
+    return bool(explicitly_symptom_related or not _OTHER_ADAPTATION_REASON.search(question))
+
+
+def portable_conversation_memory(session, thread_id: UUID) -> ConversationMemory:
+    """Load the narrow set of facts that may follow a user to another week."""
+    thread = get_assistant_thread(session, thread_id)
+    previous = session.scalar(select(AssistantRun).where(
+        AssistantRun.thread_id == thread.id,
+        AssistantRun.status.in_(("completed", "awaiting_approval")),
+    ).order_by(AssistantRun.created_at.desc(), AssistantRun.id.desc()).limit(1))
+    if previous is None:
+        return ConversationMemory()
+    return _portable_memory(ConversationMemory.model_validate(
+        previous.state.get("conversation_memory", {})
+    ))
+
+
+def _date_mentions(text: str, context: WeekView) -> tuple[date, ...]:
+    values = []
+    for raw in re.findall(r"\b\d{4}-\d{2}-\d{2}\b", text):
+        try:
+            values.append(date.fromisoformat(raw))
+        except ValueError:
+            pass
+    for raw in re.findall(r"\b\d{1,2}\.\d{1,2}(?:\.\d{2,4})?\b", text):
+        parts = raw.split(".")
+        year = int(parts[2]) if len(parts) == 3 and parts[2] else context.week_start.year
+        year = year + 2000 if year < 100 else year
+        try:
+            values.append(date(year, int(parts[1]), int(parts[0])))
+        except ValueError:
+            pass
+    month_pattern = (
+        r"\b(\d{1,2})\s+(january|february|march|april|may|june|july|august|"
+        r"september|october|november|december)(?:\s+(\d{4}))?\b"
+    )
+    for day, month, year in re.findall(month_pattern, text.lower()):
+        try:
+            values.append(datetime.strptime(
+                f"{day} {month} {year or context.week_start.year}", "%d %B %Y",
+            ).date())
+        except ValueError:
+            pass
+    return tuple(dict.fromkeys(values))
+
+
+def _source_weekday(text: str) -> int | None:
+    lowered = text.lower()
+    for name, index in _WEEKDAYS.items():
+        if (re.search(rf"\b(?:from|scheduled\s+(?:for|on))\s+(?:the\s+)?{name}\b", lowered)
+                or re.search(rf"\b{name}(?:'s)?\s+workout\b", lowered)):
+            return index
+    if not re.search(r"\b(?:to|onto)\s+(?:the\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", lowered):
+        found = [index for name, index in _WEEKDAYS.items() if re.search(rf"\b{name}(?:'s)?\b", lowered)]
+        if len(found) == 1:
+            return found[0]
+    return None
+
+
+def _source_dates(text: str, context: WeekView) -> tuple[date, ...]:
+    """Return dates that identify the source workout, excluding an explicit move destination."""
+    dates = _date_mentions(text, context)
+    if re.search(r"\b(?:to|onto)\b", text.lower()):
+        return dates[:-1] if len(dates) > 1 else ()
+    return dates
+
+
+def _resolve_workout_reference(
+    question: str,
+    context: WeekView,
+    memory: ConversationMemory,
+    selected: WorkoutView | None,
+) -> WorkoutView | None:
+    """Resolve a saved workout deterministically; never fuzzy-link external activity history."""
+    normalized = _normal_text(question)
+    weekday = _source_weekday(question)
+    source_dates = _source_dates(question, context)
+
+    def matches_source(workout: WorkoutView) -> bool:
+        return (
+            (weekday is None or workout.date.weekday() == weekday)
+            and (not source_dates or workout.date in source_dates)
+        )
+
+    name_matches = [
+        workout for workout in context.workouts
+        if _normal_text(workout.name) and _normal_text(workout.name) in normalized
+    ]
+    if len(name_matches) == 1:
+        if not matches_source(name_matches[0]):
+            return None
+        return name_matches[0]
+    descriptive = []
+    for workout in context.workouts:
+        tokens = set(_normal_text(workout.name).split())
+        if {"lower", "body"}.issubset(tokens) and "lower body" in normalized:
+            descriptive.append(workout)
+        elif {"upper", "body"}.issubset(tokens) and "upper body" in normalized:
+            descriptive.append(workout)
+        elif "hyrox" in tokens and "hyrox" in normalized:
+            descriptive.append(workout)
+    if len(descriptive) == 1:
+        if not matches_source(descriptive[0]):
+            return None
+        return descriptive[0]
+    if source_dates:
+        matches = [workout for workout in context.workouts if workout.date in source_dates]
+        if len(matches) == 1 and (weekday is None or matches[0].date.weekday() == weekday):
+            return matches[0]
+        # An explicit source date must never fall through to a remembered or UI-selected workout.
+        return None
+    if weekday is not None:
+        matches = [workout for workout in context.workouts if workout.date.weekday() == weekday]
+        if len(matches) == 1:
+            return matches[0]
+    remembered = memory.fact_map().get("target_workout")
+    if remembered:
+        remembered = next((workout for workout in context.workouts
+                           if str(workout.session_id) == str(remembered)), None)
+        if remembered is not None:
+            return remembered
+    return selected
+
+
+def _requested_destination(question: str, context: WeekView) -> date | None:
+    lowered = question.lower()
+    dates = _date_mentions(question, context)
+    if dates and re.search(r"\b(?:to|onto)\b", lowered):
+        return dates[-1]
+    for name, index in _WEEKDAYS.items():
+        if re.search(rf"\b(?:to|onto)\s+(?:the\s+)?{name}\b|\b{name}\s+instead\b", lowered):
+            return context.week_start + timedelta(days=index)
+    return None
+
+
+def _target_clarification(context: WeekView) -> str:
+    if not context.workouts:
+        return "There is no saved workout in this week to use."
+    choices = "; ".join(f"{item.date:%A %d %b}: {item.name}" for item in context.workouts)
+    return f"Which saved workout should I use? Available workouts: {choices}."
+
+
+def _clean_inline_citations(answer: AssistantAnswer) -> AssistantAnswer:
+    """Structured citations render in the Sources panel; raw passage IDs do not belong in prose."""
+    def clean(value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _INLINE_NUMERIC_CITATION.sub("", _INLINE_CITATION.sub("", value))
+
+    sections = tuple(item.model_copy(update={"content": clean(item.content)}) for item in answer.sections)
+    return answer.model_copy(update={
+        "answer": clean(answer.answer),
+        "headline": clean(answer.headline),
+        "sections": sections,
+        "limitations": tuple(clean(item) for item in answer.limitations),
+        "follow_up": clean(answer.follow_up),
+    })
+
+
+def _clean_semicolons(answer: AssistantAnswer) -> AssistantAnswer:
+    """Honor the product's sentence style without changing substantive content."""
+    def clean(value: str | None) -> str | None:
+        return sentence_style(value)
+
+    return answer.model_copy(update={
+        "answer": clean(answer.answer),
+        "headline": clean(answer.headline),
+        "sections": tuple(item.model_copy(update={"heading": clean(item.heading), "content": clean(item.content)})
+                          for item in answer.sections),
+        "limitations": tuple(clean(item) for item in answer.limitations),
+        "follow_up": clean(answer.follow_up),
+    })
 
 
 def _event(state: GraphState, name: str, **values) -> tuple[dict, ...]:
@@ -82,15 +314,85 @@ def _validate_answer_shape(answer: AssistantAnswer, action: str) -> str | None:
     return None
 
 
+def _validate_answer_style(answer: AssistantAnswer, action: str) -> str | None:
+    # Unknown performance or absent evidence can be the correct requested conclusion.
+    # The benefit-led style rule applies only to explanations of a workout's purpose.
+    if action == "explain_workout":
+        headline = answer.headline or answer.answer.splitlines()[0]
+        if _LIMITATION_LED_HEADLINE.search(headline):
+            return (
+                "Lead with the workout purpose, athlete benefit or requested conclusion. "
+                "Move the evidence limitation to one concise statement near the end."
+            )
+    return None
+
+
+def _validate_selected_subject(
+    answer: AssistantAnswer, context: WeekView, selected: WorkoutView | None, action: str,
+) -> str | None:
+    """Reject answers that clearly substitute another saved workout for the selected one."""
+    if selected is None or action not in {"explain_workout", "symptom_guidance"}:
+        return None
+    text = " ".join(filter(None, (
+        answer.headline, answer.answer, *(item.content for item in answer.sections),
+    )))
+    normalized = _normal_text(text)
+    selected_name = _normal_text(selected.name)
+    selected_named = bool(selected_name and selected_name in normalized)
+    selected_exercises = {
+        _normal_text(item.name) for item in selected.exercises if _normal_text(item.name)
+    }
+    selected_exercise_mentions = sum(name in normalized for name in selected_exercises)
+    for workout in context.workouts:
+        if workout.session_id == selected.session_id:
+            continue
+        other_name = _normal_text(workout.name)
+        other_named = bool(other_name and other_name in normalized)
+        exclusive_exercises = {
+            _normal_text(item.name) for item in workout.exercises
+            if _normal_text(item.name) and _normal_text(item.name) not in selected_exercises
+        }
+        other_exercise_mentions = sum(name in normalized for name in exclusive_exercises)
+        if other_named and not selected_named and selected_exercise_mentions == 0:
+            return (
+                f"The answer discusses {workout.name} instead of the selected workout "
+                f"{selected.name} on {selected.date.isoformat()}."
+            )
+        if other_exercise_mentions >= 2 and selected_exercise_mentions == 0:
+            return (
+                f"The answer uses exercises from {workout.name} instead of the selected workout "
+                f"{selected.name} on {selected.date.isoformat()}."
+            )
+    leading_dates = _date_mentions(answer.answer, context)
+    saved_other_dates = {item.date for item in context.workouts if item.session_id != selected.session_id}
+    if leading_dates and selected.date not in leading_dates and any(
+        item in saved_other_dates for item in leading_dates
+    ):
+        return (
+            f"The answer identifies another saved workout date instead of the selected workout "
+            f"{selected.name} on {selected.date.isoformat()}."
+        )
+    return None
+
+
 def _normalize_answer_shape(answer: AssistantAnswer, action: str) -> AssistantAnswer:
-    """Normalize semantically valid symptom guidance before spending a repair call."""
+    """Normalize compatible answer labels without rewriting facts or bypassing citations."""
+    if (action == "inspect_week" and answer.response_type == "evidence_answer"
+            and any(item.kind in {"plan_facts", "reasoning"} for item in answer.sections)):
+        return answer.model_copy(update={"response_type": "plan_audit"})
     if action != "symptom_guidance":
         return answer
     sections = answer.sections
     if not any(item.kind == "recommendation" for item in sections):
-        sections = (AssistantSection(
-            kind="recommendation", heading="Workout handling", content=answer.answer,
-        ), *sections)
+        actionable = next((i for i, item in enumerate(sections)
+                           if item.kind in {"steps", "execution_guidance"}), None)
+        if actionable is not None:
+            sections = tuple(item.model_copy(update={"kind": "recommendation"}) if i == actionable else item
+                             for i, item in enumerate(sections))
+        else:
+            sections = (AssistantSection(
+                kind="recommendation", heading="Workout handling", content=answer.answer,
+            ), *sections)
     return answer.model_copy(update={"response_type": "workout_adjustment", "sections": sections})
 
 
@@ -155,9 +457,21 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
                 ).order_by(AssistantRun.created_at.desc(), AssistantRun.id.desc()).limit(1))
             same_context = not previous or previous.state.get("source_fingerprint") == context.source_fingerprint
             history = state["history"] if same_context else ()
-            memory = ConversationMemory.model_validate(
-                previous.state.get("conversation_memory", {}) if previous and same_context else {}
+            if previous and same_context:
+                memory = ConversationMemory.model_validate(
+                    previous.state.get("conversation_memory", {})
+                )
+            elif previous:
+                memory = _portable_memory(ConversationMemory.model_validate(
+                    previous.state.get("conversation_memory", {})
+                ))
+            else:
+                memory = state.get("seed_memory") or ConversationMemory()
+            selected = _resolve_workout_reference(
+                state["question"], context, memory, selected,
             )
+            if selected is not None:
+                memory = _memory_with_target(memory, selected)
         return {"context": context, "selected": selected,
                 "history": history, "memory": memory,
                 "trace": _event(state, "load_context", workouts=len(context.workouts),
@@ -168,6 +482,14 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
             state["question"], state["context"], _selected_payload(state.get("selected")),
             state["history"], state["memory"])
         memory, decision = _merge_memory(state["memory"], decision)
+        if state.get("selected") is not None:
+            memory = _memory_with_target(memory, state["selected"])
+        if _continues_symptom_guidance(state["question"], memory, decision):
+            decision = AssistantDecision(
+                action="symptom_guidance",
+                evidence_query=decision.evidence_query or "symptom-aware workout modification",
+                fact_updates=decision.fact_updates,
+            )
         if state["context"].context_kind == "preview" and decision.action.startswith("propose_"):
             decision = AssistantDecision(
                 action="boundary",
@@ -180,8 +502,7 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
             if disposition == "needs_safety_context":
                 decision = AssistantDecision(
                     action="clarify",
-                    clarification=("Before changing the workout: can you walk normally, and was there any swelling "
-                                   "or sudden injury?"),
+                    clarification=("Can you walk normally? Have you noticed swelling, or did this start with a sudden injury?"),
                     clarification_for="symptom_guidance",
                     clarification_slots=missing,
                 )
@@ -193,13 +514,21 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
                 })
         if decision.action in {"explain_workout", "propose_substitution", "propose_session_adjustment", "symptom_guidance"} and not state.get("selected"):
             decision = AssistantDecision(
-                action="clarify", clarification="Which saved workout should I use?",
+                action="clarify", clarification=_target_clarification(state["context"]),
                 clarification_for=decision.action, clarification_slots=("target_workout",),
             )
             memory = memory.model_copy(update={
                 "asked_slots": tuple(dict.fromkeys((*memory.asked_slots, "target_workout"))),
                 "clarification_rounds": memory.clarification_rounds + 1,
             })
+        if decision.action == "propose_session_adjustment" and decision.adjustment_reason == "preference":
+            # Unsupported whole-session preferences can still receive a useful
+            # explanation. This path cannot build or persist an adjustment.
+            decision = AssistantDecision(
+                action="explain_workout", evidence_query=decision.evidence_query,
+                fact_updates=decision.fact_updates,
+            )
+            memory = memory.model_copy(update={"intent": "explain_workout"})
         if decision.action in {"propose_substitution", "propose_session_adjustment"} and state.get("selected"):
             blocked = workout_adjustment_blocker(state["selected"], as_of=as_of)
             if blocked:
@@ -207,8 +536,8 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
         if (decision.action == "propose_session_adjustment"
                 and decision.adjustment_reason not in {"limited_time", "ordinary_fatigue"}):
             decision = AssistantDecision(action="boundary", clarification=(
-                "Whole-workout adjustments currently support limited time or ordinary fatigue. "
-                "For an equipment issue or preference, name the exercise you want to replace."
+                "I can suggest an exercise swap, but I can’t add sets or redesign the whole workout here. "
+                "Please name the exercise you’d like to replace."
             ))
         return {"decision": decision, "memory": memory,
                 "trace": _event(state, "model_route", action=decision.action)}
@@ -225,8 +554,6 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
         answer = AssistantAnswer(
             answer=state["decision"].clarification or "Please clarify your request.",
             response_type="general" if boundary else "clarification",
-            headline=("Preview is read-only" if state["context"].context_kind == "preview"
-                      else "Change unavailable") if boundary else "One detail needed",
         )
         return {"answer": answer, "trace": _event(state, "clarification")}
 
@@ -253,8 +580,15 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
             memory=state["memory"],
         )
         result = _normalize_answer_shape(result, state["decision"].action)
-        issue = _validate_citations(result, state.get("evidence", ())) or _validate_answer_shape(
-            result, state["decision"].action,
+        result = _clean_inline_citations(result)
+        result = _clean_semicolons(result)
+        issue = (
+            _validate_citations(result, state.get("evidence", ()))
+            or _validate_answer_shape(result, state["decision"].action)
+            or _validate_answer_style(result, state["decision"].action)
+            or _validate_selected_subject(
+                result, state["context"], state.get("selected"), state["decision"].action,
+            )
         )
         if issue:
             result = model.answer(
@@ -263,8 +597,15 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
                 memory=state["memory"], correction=issue,
             )
             result = _normalize_answer_shape(result, state["decision"].action)
-            issue = _validate_citations(result, state.get("evidence", ())) or _validate_answer_shape(
-                result, state["decision"].action,
+            result = _clean_inline_citations(result)
+            result = _clean_semicolons(result)
+            issue = (
+                _validate_citations(result, state.get("evidence", ()))
+                or _validate_answer_shape(result, state["decision"].action)
+                or _validate_answer_style(result, state["decision"].action)
+                or _validate_selected_subject(
+                    result, state["context"], state.get("selected"), state["decision"].action,
+                )
             )
             if issue:
                 raise ValueError(issue)
@@ -290,7 +631,23 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
                     reason=decision.adjustment_reason or "",
                 )
             else:
-                values = week_schedule_candidates(session, state["context"], as_of=as_of)
+                destination = _requested_destination(state["question"], state["context"])
+                if destination is not None and selected is not None:
+                    values = week_schedule_candidates(
+                        session, state["context"], as_of=as_of,
+                        target_session_id=selected.session_id,
+                        destination_date=destination,
+                    )
+                    if not values:
+                        occupants = [item.name for item in state["context"].workouts
+                                     if item.date == destination and item.session_id != selected.session_id]
+                        occupied = f" You already have {', '.join(occupants)} that day." if occupants else ""
+                        candidate_message = (
+                            f"I can’t move {selected.name} to {destination:%A %d %b} within the current schedule rules."
+                            f"{occupied} Try another day."
+                        )
+                else:
+                    values = week_schedule_candidates(session, state["context"], as_of=as_of)
         return {"candidates": values, "candidate_message": candidate_message,
                 "trace": _event(state, "build_candidates", count=len(values),
                                 kind=decision.action)}
@@ -301,11 +658,14 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
             selection = CandidateSelection(action="no_change", rationale=state["candidate_message"])
         elif not values:
             selection = CandidateSelection(
-                action="no_change", rationale="No supported valid alternative is available for this request."
+                action="no_change", rationale="I can’t offer a suitable change with the current workout options."
             )
         else:
             selection = model.select(
-                state["question"], state["context"], values, state.get("evidence", ()))
+                state["question"] + (
+                    f"\nResolved target workout: {state['selected'].name} on "
+                    f"{state['selected'].date.isoformat()}." if state.get("selected") else ""
+                ), state["context"], values, state.get("evidence", ()))
             if selection.action == "select" and selection.candidate_id not in {item.candidate_id for item in values}:
                 raise ValueError("The model selected a candidate outside the validated pool")
         return {"selection": selection,
@@ -318,15 +678,10 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
             return {"answer": AssistantAnswer(answer=selection.clarification or selection.rationale),
                     "trace": _event(state, "proposal_clarification")}
         if selection.action == "no_change":
-            compatible = bool(state.get("candidate_message"))
+            explained = bool(state.get("candidate_message"))
             answer = AssistantAnswer(
                 answer=selection.rationale,
-                response_type="workout_adjustment" if compatible else "general",
-                headline="No plan change needed" if compatible else None,
-                sections=(AssistantSection(
-                    kind="recommendation", heading="Use the current exercise",
-                    content=selection.rationale,
-                ),) if compatible else (),
+                response_type="workout_adjustment" if explained else "general",
             )
             return {"answer": answer,
                     "trace": _event(state, "no_change")}
@@ -347,8 +702,7 @@ def _build_graph(session_factory, model: AssistantModel, *, as_of: date):
             session.flush()
             proposal_id = proposal.id
         answer = AssistantAnswer(
-            answer=f"{selection.rationale}\n\nProposed change: {candidate.label}. {candidate.summary}",
-            limitations=candidate.findings,
+            answer=selection.rationale,
         )
         return {"proposal_id": proposal_id, "answer": answer,
                 "trace": _event(state, "persist_proposal", proposal_id=str(proposal_id))}
@@ -406,6 +760,7 @@ def run_assistant_turn(
     context_override: WeekView | None = None,
     accepted_plan_id: UUID | None = None,
     expected_fingerprint: str | None = None,
+    seed_memory: ConversationMemory | None = None,
 ) -> AssistantTurnResult:
     question = question.strip()
     if not question:
@@ -433,8 +788,9 @@ def run_assistant_turn(
                 "history": history, "trace": (),
                 "context_override": context_override, "accepted_plan_id": accepted_plan_id,
                 "expected_fingerprint": expected_fingerprint,
+                "seed_memory": seed_memory,
             })
-        answer = AssistantAnswer.model_validate(result["answer"])
+        answer = _clean_semicolons(AssistantAnswer.model_validate(result["answer"]))
         action = AssistantDecision.model_validate(result["decision"]).action
         proposal_id = result.get("proposal_id")
         trace = tuple(result.get("trace", ()))
@@ -488,5 +844,5 @@ def list_pending_proposals(session, thread_id: UUID) -> tuple[AssistantProposal,
 
 __all__ = [
     "create_assistant_thread", "get_assistant_thread", "list_pending_proposals",
-    "run_assistant_turn",
+    "portable_conversation_memory", "run_assistant_turn",
 ]

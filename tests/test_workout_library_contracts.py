@@ -202,7 +202,7 @@ def test_exercise_catalog_has_valid_patterns_and_required_fields() -> None:
     exercises = catalog["exercises"]
     exercise_ids = [exercise["id"] for exercise in exercises]
 
-    assert catalog["version"] == 1
+    assert catalog["version"] == 2
     assert catalog["library"] == "exercise_catalog"
     assert len(exercise_ids) == len(set(exercise_ids))
 

@@ -21,6 +21,25 @@ def test_legacy_assistant_navigation_returns_to_training_without_model_or_thread
 from datetime import date
 
 
+def test_message_renders_repeated_intro_once_and_preserves_distinct_caution():
+    def render_fixture():
+        from garmin_training.ui.assistant import _render_message
+        _render_message({
+            'role': 'assistant', 'content': 'Use dumbbells; keep the same sets and reps.',
+            'sections': [
+                {'heading': 'Recommendation', 'content': 'Use dumbbells; keep the same sets and reps.'},
+                {'heading': 'Watch for', 'content': 'Stop if the movement causes pain.'},
+            ],
+            'limitations': ['Stop if the movement causes pain.', 'This does not identify the cause of pain.'],
+            'citations': [],
+        }, {})
+    app = AppTest.from_function(render_fixture).run()
+    assert not app.exception
+    assert [item.value for item in app.markdown].count('Use dumbbells. Keep the same sets and reps.') == 1
+    assert any(item.value == 'Stop if the movement causes pain.' for item in app.markdown)
+    assert [item.value for item in app.caption] == ['This does not identify the cause of pain.']
+
+
 def test_workout_panel_keeps_prescription_visible_and_only_calls_model_on_submit(ui_engine, monkeypatch):
     from test_planning_ui import start_app
     from test_planning_assistant import FakeAssistantModel

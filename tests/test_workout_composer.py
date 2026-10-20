@@ -150,7 +150,8 @@ def test_catalog_exposes_roles_and_muscle_tags_for_composition():
     catalog = default_exercise_catalog()
 
     assert "prehab" in catalog["controlled_step_down"].exercise_roles
-    assert "knee" in catalog["controlled_step_down"].muscle_tags
+    assert "quadriceps" in catalog["controlled_step_down"].primary_muscles
+    assert "knee" not in catalog["controlled_step_down"].muscle_tags
     assert "shoulder" in catalog["overhead_press"].movement_patterns
     assert "shoulders" in catalog["overhead_press"].muscle_tags
 
