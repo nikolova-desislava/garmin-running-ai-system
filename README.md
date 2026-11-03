@@ -1,11 +1,12 @@
 # RunSage
 
-**A personal running and HYROX planner with contextual AI assistance and auditable adjustments.**
+**A personal running and HYROX planner with workout explanations and an inspectable evidence trail.**
 
 RunSage combines deterministic workout planning with an evidence-grounded LangGraph
 assistant. The planner constructs a four-week rolling outlook from a saved baseline,
-goals and commitments. The assistant explains that plan and can select bounded changes
-that remain pending until the athlete approves them.
+goals and commitments. The read-only assistant explains workouts, goals and progression.
+An expandable evidence trail separates saved facts, recorded planning rules, research
+support and uncertainty. Planning, manual editing and feedback remain separate workflows.
 
 **Status: v1.0 preparation.** The core workflow is implemented; evaluation and public
 release review are in progress. This is a single-user application, not a validated
@@ -51,12 +52,15 @@ private report or API key. Restart the server for a new demo database.
   subjective feedback, and recovery observations.
 - Contextual explanations using profile, plan goals, commitments, feedback and local
   evidence passages. Completion never turns prescribed quantities into actuals.
-- Bounded exercise substitutions, gym-session reductions and schedule swaps, followed
-  by explicit approval, fresh-context checks and an immutable accepted version.
+- Explanations backed by catalogue descriptions for 34 exercises and structural notes
+  for 23 running templates. Missing historical selection reasons stay unavailable.
+- Expandable **Why this plan?** panels with frozen source excerpts, links and limitations.
+  The assistant cannot change workouts or provide symptom assessment/treatment guidance.
 
 The workout and progression builders are **deterministic policies**, not an
 LLM-generated coaching model. The LLM can choose among Python-validated weekly
-arrangements, route questions, explain context and select bounded adjustments.
+arrangements during plan creation, route questions and explain context. The conversational
+assistant has no plan-write path; historical pending assistant changes cannot be accepted.
 Historical experimental ML does not determine training prescriptions.
 
 ## Architecture
@@ -76,10 +80,7 @@ flowchart LR
     Corpus[Reviewed local evidence notes] --> Retrieve[Heading chunks + lexical/character TF-IDF]
     Retrieve --> Graph
     Graph --> Answer[Structured answer and source references]
-    Graph --> Candidates[Python-validated alternatives]
-    Candidates --> Pending[Pending proposal]
-    Pending --> Guard[Approval + fresh-state validation]
-    Guard --> DB
+    Answer --> Trail[Saved facts / application rules / research / uncertainty]
 ```
 
 See [architecture and boundaries](docs/architecture.md) and the
@@ -128,12 +129,17 @@ complete browser regression suite.
 
 Evaluation distinguishes:
 
-1. **Deterministic correctness:** contracts, protected history, stale approval,
+1. **Deterministic correctness:** read-only assistant boundaries, contracts, protected history,
    lineage, completion counting and workflow integration.
 2. **Retrieval:** the existing 30 topic cases plus exact supporting/limiting passage
    annotations. Keyword relevance alone does not establish claim support.
 3. **Live assistant quality:** a small budgeted synthetic Luna smoke run and explicit
    qualitative review. Structural success does not establish useful coaching.
+
+The explanation-only scope is documented in [the implementation guide](docs/planning_assistant.md).
+[Five synthetic offline draft examples](docs/explanation_review/review.md) show the available
+content and evidence trail; they are not live-model quality results. Generate a new packet with
+`python scripts/review_workout_explanations.py --output-dir artifacts/explanation-review`.
 
 See [evaluation results and rubric](docs/assistant_evaluation_results.md). Paid runs
 require `--allow-paid` and a shared durable ledger. The default cap is ten requests;
@@ -149,8 +155,8 @@ permits only `gpt-6-luna`.
   embeddings. Citation validation checks availability, not semantic entailment.
 - Feedback is manual and optional; missing metrics remain unknown. Activity API
   synchronization and automatic performance-driven replanning are deferred.
-- The assistant is not a diagnostic or rehabilitation service. Symptom handling
-  is bounded guidance, not clinical validation.
+- The assistant does not assess symptoms or provide disease, treatment or rehabilitation
+  guidance. Such requests receive a short scope boundary.
 - Historical analytics/prediction remain experimental and separate from planning.
   Their weak validation and known consistency issues are documented in the
   [historical pipeline notes](docs/historical_pipeline.md).

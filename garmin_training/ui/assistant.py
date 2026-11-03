@@ -1,17 +1,15 @@
 """One contextual assistant panel shared by Training and Plan."""
 from datetime import date
 from hashlib import sha256
-from types import SimpleNamespace
 from uuid import UUID
 
 import streamlit as st
 
-from garmin_training.assistant_adjustments import accept_assistant_proposal, reject_assistant_proposal
 from garmin_training.assistant_model import AssistantResponseError
-from garmin_training.assistant_presentation import display_message, sentence_style
+from garmin_training.assistant_presentation import display_message
 from garmin_training.evidence_rag import passage_map
 from garmin_training.planning_assistant import (
-    create_assistant_thread, get_assistant_thread, list_pending_proposals,
+    create_assistant_thread, get_assistant_thread,
     portable_conversation_memory, run_assistant_turn,
 )
 
@@ -26,53 +24,118 @@ def _target_widget_key(key, context):
 
 def _quick_questions(context, selected):
     if selected is None:
-        return (
-            ("Explain this week", "Explain this week's role in the four-week progression, including its volume and pace decisions."),
-            ("How it supports my goals", "How does this week support my saved primary and secondary goals? Be specific about the workouts."),
-            ("How this week progresses", "What changes from this week to the surrounding weeks, and why?"),
-        )
-    if selected.session_type in {"strength", "hyrox"}:
-        middle = (
-            "Muscles trained",
-            "Which muscles does each exercise train, and how does the combination support my goals?",
-        )
-    elif selected.session_type == "run":
-        quality_run = any(
-            marker in f"{selected.name} {selected.run_format or ''}".lower()
-            for marker in ("interval", "tempo", "threshold")
-        )
-        middle = (
-            (
-                "Explain pace and intervals",
-                "Explain the pace, effort and interval structure of this workout in practical terms.",
-            )
-            if quality_run else
-            ("Explain pace and effort", "Explain the pace and effort of this workout in practical terms.")
-        )
-    else:
-        middle = (
-            "How it supports my goals",
-            "How does this workout support my saved primary and secondary goals?",
-        )
-    if context.context_kind == "preview" and middle[0] == "How it supports my goals":
-        final = ("How to approach it", "What should I pay attention to when doing this workout?")
-    elif context.context_kind == "preview":
-        final = ("How it supports my goals", "How does this workout support my saved primary and secondary goals?")
-    else:
-        final = (
-            "Help me adjust it",
-            "I may need to adjust this workout today. Ask only for information that would materially change your recommendation.",
-        )
-    return (
-        ("Explain this workout", "Explain the purpose and combination of these exercises, or this run's structure, using the saved planning decisions."),
-        middle,
-        final,
-    )
+        questions = [("Explain this week", "Explain this week's purpose and how its saved workouts support my goals.")]
+        if context.outlook:
+            questions.append(("How this week progresses", "Explain the recorded progression decisions for this week and surrounding weeks."))
+        return tuple(questions)
+    questions = [("Explain this workout", "Explain this workout's purpose, connection to my goals and place in the week. Use only recorded reasons for why choices were made.")]
+    if selected.exercises and all(e.explanation for e in selected.exercises):
+        questions.append(("Muscles and movement roles", "Explain the documented muscle and movement roles of these exercises, without repeating sets and reps."))
+    if selected.session_type == "run" and selected.explanation:
+        questions.append(("Explain the run structure", "Explain what this run's saved segments and recoveries contribute beyond the displayed paces and quantities."))
+    if selected.rationale.status == "recorded" and selected.rationale.reasons:
+        questions.append(("Why these choices?", "Explain the recorded reasons behind the choices in this workout. Distinguish application rules from research support."))
+    return tuple(questions)
+
+
+def _render_evidence_trail(trail, sources):
+    with st.expander("Why this plan?"):
+        st.markdown("**Saved facts**")
+        for fact in trail.get("facts", ()):
+            st.markdown(f"**{fact['workout']} · {fact['date']}**")
+            prescription = fact["prescription"]
+            st.write(prescription["purpose"])
+            quantities = [f"{prescription[key]:g} {unit}" for key, unit in (
+                ("distance_km", "km"), ("duration_min", "minutes")
+            ) if prescription.get(key) is not None]
+            if quantities:
+                st.caption("Prescribed: " + " · ".join(quantities))
+            if prescription.get("run_format"):
+                st.write(prescription["run_format"])
+            for exercise in prescription.get("exercises", ()):
+                detail = exercise.get("description") or {}
+                st.write(f"{exercise['name']}: {detail.get('description', 'No documented exercise description is available.')}")
+                if exercise.get("sets") is not None or exercise.get("reps") is not None:
+                    st.caption(f"Prescribed sets: {exercise.get('sets') if exercise.get('sets') is not None else 'unknown'} · Reps: {exercise.get('reps') if exercise.get('reps') is not None else 'unknown'}")
+                if detail.get("primary_muscles"):
+                    st.caption("Main intended targets: " + ", ".join(detail["primary_muscles"]).replace("_", " "))
+                for url in detail.get("source_urls", ()):
+                    st.markdown(f"[Exercise description source]({url})")
+            if fact.get("outcome"):
+                outcome = fact["outcome"]
+                st.caption(f"Recorded outcome: {outcome.get('status', 'unknown')}. Only explicitly recorded actual quantities are known.")
+                for key, label in (("actual_distance_km", "Recorded actual distance (km)"),
+                                   ("actual_duration_min", "Recorded actual duration (minutes)")):
+                    if outcome.get(key) is not None:
+                        st.caption(f"{label}: {outcome[key]}")
+        for goal in trail.get("goals", ()):
+            st.caption(f"Saved goal: {goal.get('goal_key') or goal.get('title') or goal.get('domain', 'training')} · {goal.get('priority', '')}")
+        for heading, key in (("Self-reported baseline at plan creation", "baseline_at_generation"),
+                             ("Current self-reported baseline", "current_declared_baseline")):
+            if trail.get(key):
+                st.markdown(f"**{heading}**")
+                for item in trail[key]:
+                    period = item.get("period") or {}
+                    dated = item.get("observed_on") or (
+                        f"{period.get('start_date', 'Unknown start')} to {period.get('end_date', 'unknown end')}"
+                        if period else "Date unknown"
+                    )
+                    st.caption(f"{item['metric'].replace('_', ' ')}: {item['value']} {item['unit'].replace('_', ' ')} · {dated}")
+        for item in trail.get("capability_at_generation", ()):
+            st.caption(f"Self-reported benchmark at plan creation: {item['distance']} in {item['elapsed_seconds']} seconds · {item['observed_on']} ({item['kind'].replace('_', ' ')})")
+        for item in trail.get("feedback", ()):
+            details = [f"{key.replace('_', ' ')}: {item[key]}" for key in (
+                "feeling", "energy", "leg_freshness", "sleep_quality", "motivation", "notes"
+            ) if item.get(key) is not None]
+            st.caption(f"Dated recovery feedback: {item.get('checked_in_at', '')} · " + " · ".join(details))
+        for item in trail.get("commitments", ()):
+            st.caption(f"Saved commitment: {item['scheduled_date']} · {item.get('name') or item['activity_type']} ({item['status']})")
+        st.markdown("**Recorded decisions and application rules**")
+        for decision in trail.get("recorded_decisions", ()):
+            st.markdown(f"**{decision['workout']}**")
+            if decision["status"] == "unavailable":
+                st.write("The original selection reason was not recorded. Exercise descriptions explain general roles only.")
+            elif decision["status"] == "changed":
+                st.write("These reasons describe the original intention. They do not establish why the edited prescription was chosen.")
+            for reason in decision.get("reasons", ()):
+                st.write(reason)
+            for record in decision.get("decisions", ()):
+                for reason in record.get("reasons", ()):
+                    st.write(reason)
+                if record.get("policy_refs"):
+                    st.caption("Application policy: " + ", ".join(record["policy_refs"]))
+        for claim in trail.get("planning_claims", ()):
+            if claim["basis"] not in {"evidence_supported_principle", "evidence_informed_application"}:
+                st.caption(f"{claim['basis'].replace('_', ' ').capitalize()}: {claim['statement']}")
+                for limitation in claim.get("limitations", ()):
+                    st.caption(limitation)
+        st.markdown("**Research supporting this answer**")
+        if not trail.get("research"):
+            st.caption("No research passage was cited in this answer. Saved planning rules are not research proof.")
+        for reference in trail.get("research", ()):
+            st.write(reference["claim"])
+            st.markdown(f"**{reference['title']} · {reference['section']}**")
+            current = sources.get(reference["passage_id"])
+            if current is None or current.content_hash != reference["content_hash"]:
+                st.caption("This source is unavailable or changed in the current library. The saved excerpt below is retained from this answer.")
+            st.caption(reference["excerpt_basis"])
+            st.write(reference["excerpt"])
+            st.caption(f"Source type: {reference['source_kind'].replace('_', ' ')} · Access: {reference['access_level'].replace('_', ' ')}")
+            for url in reference.get("urls", ()):
+                st.markdown(f"[Read linked source]({url})")
+            for limitation in reference.get("limitations", ()):
+                st.caption(limitation)
+        if trail.get("uncertainty"):
+            st.markdown("**Uncertainty**")
+            for item in trail["uncertainty"]:
+                st.caption(item)
 
 
 def _render_message(message, sources):
     message = display_message(message)
     with st.chat_message(message["role"]):
+        if message.get("proposal_id") or message.get("response_type") == "workout_adjustment":
+            st.caption("Historical assistant response. Adjustments and symptom guidance are no longer supported here.")
         if message.get("headline"):
             st.markdown(f"**{message['headline']}**")
         if message.get("content"):
@@ -84,7 +147,9 @@ def _render_message(message, sources):
             st.caption(limitation)
         if message.get("follow_up"):
             st.caption(message["follow_up"])
-        if message.get("citations"):
+        if message.get("evidence_trail"):
+            _render_evidence_trail(message["evidence_trail"], sources)
+        elif message.get("citations"):
             with st.expander("Sources"):
                 for citation in message["citations"]:
                     passage = sources.get(citation["passage_id"])
@@ -93,42 +158,18 @@ def _render_message(message, sources):
                         continue
                     st.markdown(f"**{passage.title} · {passage.section}**")
                     st.write(citation["claim"])
+                    st.caption("Historical citation: no frozen supporting excerpt was saved with this message.")
                     for url in passage.urls:
                         st.markdown(f"[Read source]({url})")
                     for limitation in passage.limitations:
                         st.caption(limitation)
 
 
-def _render_proposal(factory, proposal):
-    st.markdown("**Pending change**")
-    st.write(sentence_style(proposal.payload.get("summary", proposal.rationale)))
-    for finding in proposal.payload.get("findings", ()):
-        st.caption(sentence_style(finding))
-    accept, reject = st.columns(2)
-    if accept.button("Accept change", type="primary", key=f"assistant_accept_{proposal.id}"):
-        try:
-            with factory.begin() as session:
-                accepted = accept_assistant_proposal(session, proposal.id, as_of=date.today())
-        except Exception:
-            st.error("Could not accept this change. Reload the plan and ask for a fresh suggestion.")
-        else:
-            st.session_state.training_notice = (
-                "Your calendar has been updated." if accepted else
-                "Your plan or training details changed. Ask for a fresh suggestion."
-            )
-            st.session_state.training_calendar_revision = st.session_state.get("training_calendar_revision", 0) + 1
-            st.rerun()
-    if reject.button("Keep current plan", key=f"assistant_reject_{proposal.id}"):
-        with factory.begin() as session:
-            reject_assistant_proposal(session, proposal.id)
-        st.rerun()
-
-
 def render_assistant_panel(
     factory, context, *, key, selected_session_id=None, accepted_plan_id=None, visible=False,
 ):
     """Reading/opening the panel makes no model call and writes no conversation."""
-    surface = st.container(border=True) if visible else st.expander("Workout assistant · Explain, ask or adjust")
+    surface = st.container(border=True) if visible else st.expander("Workout assistant · Explain your plan")
     with surface:
         if visible:
             st.markdown("### Training assistant")
@@ -170,19 +211,14 @@ def render_assistant_panel(
         with st.container(height=420 if messages else "content"):
             for message in messages:
                 _render_message(message, sources)
-        if thread_id:
-            with factory() as session:
-                proposals = [SimpleNamespace(id=p.id, payload=dict(p.payload), rationale=p.rationale)
-                             for p in list_pending_proposals(session, UUID(thread_id))]
-            for proposal in proposals:
-                _render_proposal(factory, proposal)
         question = None
         st.caption(
             f"Questions will use · {selected.date:%a %d %b} · {selected.name}"
             if selected else f"Questions will use · Week of {context.week_start:%d %b}"
         )
-        columns = st.columns(3)
-        for index, (column, (button_label, prompt)) in enumerate(zip(columns, _quick_questions(context, selected))):
+        questions = _quick_questions(context, selected)
+        columns = st.columns(len(questions))
+        for index, (column, (button_label, prompt)) in enumerate(zip(columns, questions)):
             if column.button(button_label, key=f"{key}_quick_{index}"):
                 question = prompt
         typed = st.chat_input("Ask about this workout or week", key=f"{key}_chat_{binding[:12]}")

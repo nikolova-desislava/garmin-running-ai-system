@@ -1,5 +1,10 @@
 # Assistant evaluation — October 2026
 
+Scope update, 2026-11-03: these results describe the previous assistant. The current
+[explanation-only implementation](planning_assistant.md) removes adjustment and symptom
+guidance. Its synthetic [draft review packet](explanation_review/review.md) is available;
+user review and new live-model verification remain pending.
+
 Latest: [October 20 communication review and five questions](#communication-review--2026-10-20).
 
 ## Scope and reproducibility

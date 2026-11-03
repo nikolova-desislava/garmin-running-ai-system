@@ -2,7 +2,7 @@
 
 The core is a single-user Python application with a Streamlit UI. PostgreSQL holds
 profiles, goals, requests, immutable plan versions, outcomes, assistant runs and
-pending proposals. The offline demo uses a separate synthetic SQLite file.
+historical proposals (inactive). The offline demo uses a separate synthetic SQLite file.
 
 ## Planning
 
@@ -19,11 +19,12 @@ edits preserve lineage and recorded history.
 ## Assistant
 
 `planning_assistant.py` runs a bounded LangGraph: load context, route, retrieve,
-answer or build/select candidates, then persist a pending proposal. No database
-transaction spans a model call. The model cannot supply arbitrary executable changes.
+answer, then persist a conversation and a frozen evidence trail. No database
+transaction spans a model call. The active graph has no candidate-building or proposal-
+persistence nodes. The provider router schema exposes explanation actions only.
 
 Routing receives athlete/schedule/feedback/exercise facts without the bulky four-week
-decision trace. Answers and candidate selection retain detailed context. Pydantic
+decision trace. Answers retain detailed context. Pydantic
 output contracts, bounded repair, citation-ID checks, persisted usage and failure
 diagnostics make behavior inspectable. Typed memory and exact message/run links
 avoid repeated clarification and stale conversation replay.
@@ -33,10 +34,17 @@ them with word and character TF-IDF. Exact saved-policy links provide separate e
 lineage. Personal records never enter the corpus. Retrieval does not prove that a
 generated claim follows from a passage.
 
-`assistant_adjustments.py` owns admissible alternatives. Acceptance checks the current
-fingerprint, policy version and protected scope before using the existing lifecycle.
-The user approves changes. These checks do not prove physiological optimality or
-comprehensively verify every possible concurrent write.
+`explanation_content.py` attaches exact catalogue descriptions and running-template
+notes after planning. These descriptors do not participate in selection or dose rules.
+The composer records its actual filtering/ordering basis without changing its choices.
+`evidence_trail.py` freezes saved facts, decision status, rule claims and cited passages
+with source hashes in the assistant run and message. Research notes are labelled as
+authored summaries, not verbatim primary-source quotes. An unavailable/changed current
+source cannot silently replace the saved excerpt.
+
+Legacy candidate helpers and historical records are retained, but
+`accept_assistant_proposal` rejects all acceptance calls. Manual edits and the existing
+planner acceptance lifecycle remain unchanged. Symptom assessment is no longer routed.
 
 ## Evaluation and operations
 

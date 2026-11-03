@@ -18,6 +18,7 @@ from garmin_training.workout_architecture import default_exercise_catalog
 from garmin_training.assistant_rationale import recorded_rationale, outlook_summary, audit_workouts
 from garmin_training.planning_lifecycle import plan_version_to_json
 from garmin_training.planning_claims import week_planning_claims, workout_planning_claims
+from garmin_training.explanation_content import enrich_workout
 
 
 def _normalized(value: str) -> str:
@@ -113,7 +114,7 @@ def load_week_context(
         originals = view.accepted.planner_metadata.get("rationale_original_sessions",
             view.accepted.planner_metadata.get("input_snapshot", {}).get("running_outlook", {}).get("actionable_sessions", []))
         workouts = tuple(item.model_copy(update={"rationale": recorded_rationale(raws[item.session_id], outlook, originals)}) for item in workouts)
-    workouts = tuple(item.model_copy(update={"planning_claims": workout_planning_claims(item)}) for item in workouts)
+    workouts = tuple(enrich_workout(item.model_copy(update={"planning_claims": workout_planning_claims(item)})) for item in workouts)
     state = build_athlete_state_snapshot(
         session, cutoff=as_of, commitment_start=start, commitment_end=start + timedelta(days=27),
     )
@@ -197,7 +198,7 @@ def preview_context(preview, week_index: int) -> WeekView:
         completed=factual_outcome(raw) is not None, outcome=factual_outcome(raw),
         rationale=recorded_rationale(raw, outlook, originals),
     ) for index, raw in enumerate(plan["sessions"]))
-    workouts = tuple(item.model_copy(update={"planning_claims": workout_planning_claims(item)}) for item in workouts)
+    workouts = tuple(enrich_workout(item.model_copy(update={"planning_claims": workout_planning_claims(item)})) for item in workouts)
     fingerprint = sha256(preview.model_dump_json().encode()).hexdigest()
     return WeekView(
         week_start=date.fromisoformat(plan["week_start"]), week_end=date.fromisoformat(plan["week_end"]),

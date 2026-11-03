@@ -43,7 +43,8 @@ class FakeAssistantModel:
         passage_id = "ev-invented" if self.invalid_first_citation and correction is None else (
             evidence[0].passage.passage_id if evidence else None
         )
-        citations = (Citation(passage_id=passage_id, claim="Synthetic grounded claim"),) if passage_id else ()
+        citations = (Citation(passage_id=passage_id, claim="Synthetic grounded claim",
+                              supporting_excerpt=" ".join(evidence[0].passage.text.split()[:40])),) if passage_id else ()
         response_type, section_kind = {
             "explain_workout": ("workout_explanation", "reasoning"),
             "inspect_week": ("plan_audit", "plan_facts"),
@@ -206,7 +207,7 @@ def test_workout_answer_repairs_when_model_substitutes_another_saved_workout(ass
 
     result = run_assistant_turn(
         assistant_factory, thread_id=thread_id,
-        question="Explain why these exercises are combined.",
+        question="Explain these exercises' documented movement roles.",
         as_of=date(2026, 9, 20), synthetic=True, model=model,
     )
 
@@ -285,7 +286,7 @@ def test_workout_answer_repairs_limitation_led_headline_and_removes_semicolons(a
 
     result = run_assistant_turn(
         assistant_factory, thread_id=thread_id,
-        question="Explain why these exercises are combined.",
+        question="Explain these exercises' documented movement roles.",
         as_of=date(2026, 9, 20), synthetic=True, model=model,
     )
 
@@ -293,85 +294,6 @@ def test_workout_answer_repairs_limitation_led_headline_and_removes_semicolons(a
     assert result.answer.headline == "This workout develops balanced lower-body strength"
     assert ";" not in result.answer.sections[0].content
     assert ". Goblet" in result.answer.sections[0].content
-
-
-def test_substitution_is_a_pending_validated_proposal_until_acceptance(assistant_factory):
-    with assistant_factory.begin() as session:
-        version = create_plan_draft(session, _strength_plan(), rendered_markdown="# Strength")
-        accept_plan_version(session, version.id)
-        selected_id = version.sessions[0].id
-        thread_id = create_assistant_thread(
-            session, selected_week=date(2026, 9, 21), selected_session_id=selected_id,
-        ).id
-        source_version_id = version.id
-    model = FakeAssistantModel(AssistantDecision(
-        action="propose_substitution", target_exercise="Romanian deadlift",
-        adjustment_reason="equipment", evidence_query="strength exercise substitution",
-    ))
-
-    result = run_assistant_turn(
-        assistant_factory, thread_id=thread_id,
-        question="Replace Romanian deadlift with another hinge.",
-        as_of=date(2026, 9, 20), model=model, synthetic=True,
-    )
-
-    assert result.proposal_id is not None
-    with assistant_factory() as session:
-        proposal = session.get(AssistantProposal, result.proposal_id)
-        source = session.get(AssistantRun, result.run_id)
-        assert proposal.status == "pending"
-        assert proposal.source_version_id == source_version_id
-        assert source.status == "awaiting_approval"
-        original = session.get(PlanVersion, source_version_id)
-        assert original.status == "accepted"
-
-    with assistant_factory.begin() as session:
-        accepted = accept_assistant_proposal(session, result.proposal_id, as_of=date(2026, 9, 20))
-        replacement = accepted.sessions[0].exercises[0]["name"]
-        accepted_id = accepted.id
-    assert replacement != "Romanian deadlift"
-
-    with assistant_factory.begin() as session:
-        repeated = accept_assistant_proposal(session, result.proposal_id, as_of=date(2026, 9, 20))
-        assert repeated.id == accepted_id
-        assert session.scalar(select(AssistantProposal).where(
-            AssistantProposal.id == result.proposal_id)).status == "accepted"
-
-
-def test_compatible_equipment_keeps_exercise_without_creating_proposal(assistant_factory):
-    class NoSelectionModel(FakeAssistantModel):
-        def select(self, *args, **kwargs):
-            raise AssertionError("Compatible equipment must not spend a candidate-selection call")
-
-    with assistant_factory.begin() as session:
-        version = create_plan_draft(session, _strength_plan(), rendered_markdown="# Strength")
-        accept_plan_version(session, version.id)
-        thread_id = create_assistant_thread(
-            session, selected_week=date(2026, 9, 21), selected_session_id=version.sessions[0].id,
-        ).id
-    model = NoSelectionModel(AssistantDecision(
-        action="propose_substitution", target_exercise="Romanian deadlift",
-        requested_equipment=("dumbbell",), adjustment_reason="equipment",
-        evidence_query="strength exercise equipment",
-    ))
-
-    result = run_assistant_turn(
-        assistant_factory, thread_id=thread_id,
-        question="I cannot use a barbell, but I have dumbbells.",
-        as_of=date(2026, 9, 20), model=model, synthetic=True,
-    )
-
-    assert result.proposal_id is None
-    assert result.action == "propose_substitution"
-    assert result.answer.response_type == "workout_adjustment"
-    assert result.answer.headline is None
-    assert "You can use dumbbells" in result.answer.answer
-    assert not result.answer.sections
-    assert "no need to replace" in result.answer.answer
-    with assistant_factory() as session:
-        assert session.scalar(select(AssistantProposal)) is None
-        accepted = session.scalar(select(PlanVersion).where(PlanVersion.status == "accepted"))
-        assert accepted.sessions[0].exercises[0]["name"] == "Romanian deadlift"
 
 
 def test_workout_question_without_selected_workout_requests_clarification(assistant_factory):
@@ -454,43 +376,6 @@ def test_visible_workout_selection_overrides_remembered_target_but_not_explicit_
     assert _resolve_workout_reference("Explain Monday's workout", context, memory, selected) == first
 
 
-def test_corrected_workout_day_resolves_after_one_clarification(assistant_factory):
-    payload = _strength_plan()
-    payload["sessions"][0].update(day="Wednesday", date="2026-09-23")
-    with assistant_factory.begin() as session:
-        version = create_plan_draft(session, payload, rendered_markdown="# Strength")
-        accept_plan_version(session, version.id)
-        thread_id = create_assistant_thread(session, selected_week=date(2026, 9, 21)).id
-    model = FakeAssistantModel(AssistantDecision(
-        action="symptom_guidance",
-        fact_updates=(
-            ConversationFact(key="can_walk_normally", value=True),
-            ConversationFact(key="swelling", value=False),
-            ConversationFact(key="sudden_injury", value=False),
-            ConversationFact(key="pain_at_rest", value=False),
-            ConversationFact(key="pain_during_daily_activity", value=False),
-            ConversationFact(key="symptom_location", value="behind one ankle"),
-            ConversationFact(key="triggering_movement", value="sharp single-leg balance"),
-        ),
-    ))
-
-    first = run_assistant_turn(
-        assistant_factory, thread_id=thread_id,
-        question="I can walk normally and have no swelling; how should I handle Monday's lower-body workout?",
-        as_of=date(2026, 9, 20), synthetic=True, model=model,
-    )
-    assert first.action == "clarify"
-    assert "Wednesday 23 Sep: Lower-body strength" in first.answer.answer
-
-    second = run_assistant_turn(
-        assistant_factory, thread_id=thread_id, question="I mean Wednesday's workout.",
-        as_of=date(2026, 9, 20), synthetic=True, model=model,
-    )
-    assert second.action == "symptom_guidance"
-    assert second.answer.response_type == "workout_adjustment"
-    assert "Which saved workout" not in second.answer.answer
-
-
 def test_explicit_date_conflict_does_not_fall_through_to_same_weekday_workout(assistant_factory):
     payload = _strength_plan()
     payload["sessions"][0].update(day="Wednesday", date="2026-09-23")
@@ -507,7 +392,7 @@ def test_explicit_date_conflict_does_not_fall_through_to_same_weekday_workout(as
         question="How should I adapt the lower-body workout on Wednesday, 30 September 2026?",
         as_of=date(2026, 9, 20), synthetic=True,
         model=FakeAssistantModel(AssistantDecision(
-            action="symptom_guidance",
+            action="explain_workout",
             fact_updates=(
                 ConversationFact(key="can_walk_normally", value=True),
                 ConversationFact(key="swelling", value=False),
@@ -519,109 +404,6 @@ def test_explicit_date_conflict_does_not_fall_through_to_same_weekday_workout(as
     assert result.action == "clarify"
     assert "Wednesday 23 Sep: Lower-body strength" in result.answer.answer
     assert result.proposal_id is None
-
-
-def test_direct_schedule_move_uses_resolved_target_requires_approval_and_preserves_others(assistant_factory):
-    payload = _strength_plan()
-    payload["sessions"].append({
-        **sample_plan("Easy run")["sessions"][0],
-        "day": "Wednesday", "date": "2026-09-23", "session": "Easy run",
-    })
-    with assistant_factory.begin() as session:
-        original = create_plan_draft(session, payload, rendered_markdown="# Week")
-        accept_plan_version(session, original.id)
-        lower_id = original.sessions[0].id
-        thread_id = create_assistant_thread(session, selected_week=date(2026, 9, 21)).id
-
-    first = run_assistant_turn(
-        assistant_factory, thread_id=thread_id,
-        question="Move Lower-body strength from Monday to Sunday.",
-        as_of=date(2026, 9, 20), synthetic=True,
-        model=FakeAssistantModel(AssistantDecision(action="propose_week_schedule")),
-    )
-    assert first.proposal_id is not None
-    with assistant_factory() as session:
-        proposal = session.get(AssistantProposal, first.proposal_id)
-        assert proposal.source_session_id == lower_id
-        assert proposal.payload["changes"] == {
-            "date_moves": {str(lower_id): "2026-09-27"},
-        }
-        assert session.get(PlanVersion, original.id).status == "accepted"
-
-    second = run_assistant_turn(
-        assistant_factory, thread_id=thread_id,
-        question="Move it to Friday instead.",
-        as_of=date(2026, 9, 20), synthetic=True,
-        model=FakeAssistantModel(AssistantDecision(action="propose_week_schedule")),
-    )
-    with assistant_factory() as session:
-        proposal = session.get(AssistantProposal, second.proposal_id)
-        assert proposal.source_session_id == lower_id
-        assert proposal.payload["changes"] == {
-            "date_moves": {str(lower_id): "2026-09-25"},
-        }
-
-    with assistant_factory.begin() as session:
-        accepted = accept_assistant_proposal(session, second.proposal_id, as_of=date(2026, 9, 20))
-        assert {item.name: item.scheduled_date for item in accepted.sessions} == {
-            "Lower-body strength": date(2026, 9, 25),
-            "Easy run": date(2026, 9, 23),
-        }
-        assert session.get(PlanVersion, original.id).sessions[0].scheduled_date == date(2026, 9, 21)
-
-
-def test_direct_move_rejects_lower_strength_stacked_with_hyrox(assistant_factory):
-    payload = _strength_plan()
-    payload["sessions"][0].update(day="Wednesday", date="2026-09-23")
-    hyrox = {**sample_plan("HYROX Strength Endurance")["sessions"][0]}
-    hyrox.update({
-        "day": "Thursday", "date": "2026-09-24", "session": "HYROX Strength Endurance",
-        "template_id": "hyrox_strength_endurance", "type": "hyrox", "intensity": "hard",
-        "lower_body_load": "high", "run_format": None,
-        "exercises": [{"name": "Wall balls", "sets": 3, "reps": 15}],
-    })
-    payload["sessions"].append(hyrox)
-    with assistant_factory.begin() as session:
-        version = create_plan_draft(session, payload, rendered_markdown="# Week")
-        accept_plan_version(session, version.id)
-        thread_id = create_assistant_thread(session, selected_week=date(2026, 9, 21)).id
-
-    result = run_assistant_turn(
-        assistant_factory, thread_id=thread_id,
-        question="Move Lower-body strength from Wednesday to Thursday.",
-        as_of=date(2026, 9, 20), synthetic=True,
-        model=FakeAssistantModel(AssistantDecision(action="propose_week_schedule")),
-    )
-
-    assert result.proposal_id is None
-    assert result.answer.headline is None
-    assert "HYROX Strength Endurance" in result.answer.answer
-    with assistant_factory() as session:
-        assert len(session.scalars(select(PlanVersion)).all()) == 1
-
-
-def test_stale_proposal_expires_without_writing_an_adjustment(assistant_factory):
-    with assistant_factory.begin() as session:
-        version = create_plan_draft(session, _strength_plan(), rendered_markdown="# Strength")
-        accept_plan_version(session, version.id)
-        thread_id = create_assistant_thread(
-            session, selected_week=date(2026, 9, 21), selected_session_id=version.sessions[0].id,
-        ).id
-    result = run_assistant_turn(
-        assistant_factory, thread_id=thread_id, question="Replace Romanian deadlift.",
-        as_of=date(2026, 9, 20), synthetic=True,
-        model=FakeAssistantModel(AssistantDecision(
-            action="propose_substitution", target_exercise="Romanian deadlift",
-            adjustment_reason="preference", evidence_query="strength substitution",
-        )),
-    )
-    with assistant_factory.begin() as session:
-        replacement = create_plan_draft(session, _strength_plan(), rendered_markdown="# New accepted plan")
-        accept_plan_version(session, replacement.id)
-    with assistant_factory.begin() as session:
-        assert accept_assistant_proposal(session, result.proposal_id, as_of=date(2026, 9, 20)) is None
-    with assistant_factory() as session:
-        assert session.get(AssistantProposal, result.proposal_id).status == "expired"
 
 
 def test_model_initialization_failure_is_recorded_for_retry(assistant_factory, monkeypatch):
@@ -670,7 +452,7 @@ def test_preview_explains_saved_decisions_but_cannot_propose_calendar_changes(as
         synthetic=True,
     )
     assert result.proposal_id is None and result.action == 'boundary'
-    assert 'unaccepted preview' in result.answer.answer
+    assert 'plan controls' in result.answer.answer
     with assistant_factory() as session:
         assert session.scalar(select(PlanVersion)) is None
         assert session.scalar(select(AssistantProposal)) is None
@@ -706,233 +488,6 @@ def test_accepted_trace_uses_explicit_link_and_detects_changed_prescription(assi
         assert changed.source_fingerprint != context.source_fingerprint
 
 
-def test_symptom_conversation_does_not_repeat_resolved_safety_questions(assistant_factory):
-    class SymptomModel:
-        model_name = "synthetic-symptom-assistant"
-        usage = {}
-
-        def __init__(self):
-            self.turn = 0
-            self.answer_memory = None
-
-        def decide(self, question, context, selected, history, memory):
-            self.turn += 1
-            if self.turn == 1:
-                return AssistantDecision(
-                    action="clarify",
-                    clarification=("Can you walk normally, and was there swelling or a sudden injury?"),
-                    clarification_for="symptom_guidance",
-                    clarification_slots=("can_walk_normally", "swelling", "sudden_injury"),
-                    fact_updates=(
-                        ConversationFact(key="symptom_location", value="back of ankle"),
-                        ConversationFact(key="triggering_movement", value="sharp single-leg balance"),
-                    ),
-                )
-            # Simulate a router that tries to clarify again even though this
-            # turn supplies every requested fact. The orchestration must resume.
-            return AssistantDecision(
-                action="clarify",
-                clarification="Just to confirm the same safety questions?",
-                clarification_for="symptom_guidance",
-                clarification_slots=("can_walk_normally", "swelling", "sudden_injury"),
-                fact_updates=(
-                    ConversationFact(key="can_walk_normally", value=True),
-                    ConversationFact(key="swelling", value=False),
-                    ConversationFact(key="sudden_injury", value=False),
-                    ConversationFact(key="request_goal", value="handle Monday workout"),
-                ),
-            )
-
-        def answer(self, question, context, selected, evidence, history, *, action, memory, correction=None):
-            self.answer_memory = memory
-            assert action == "symptom_guidance"
-            return AssistantAnswer(
-                answer="Modify the workout around movements that reproduce the symptom.",
-                response_type="workout_adjustment",
-                sections=(AssistantSection(
-                    kind="recommendation", heading="Workout handling",
-                    content="Use only movements that do not reproduce the symptom.",
-                ),),
-            )
-
-        def select(self, *args, **kwargs):
-            raise AssertionError("Symptom guidance must not create an unreviewed plan mutation")
-
-    with assistant_factory.begin() as session:
-        version = create_plan_draft(session, _strength_plan(), rendered_markdown="# Strength")
-        accept_plan_version(session, version.id)
-        selected_id = version.sessions[0].id
-        thread_id = create_assistant_thread(
-            session, selected_week=date(2026, 9, 21), selected_session_id=selected_id,
-        ).id
-    model = SymptomModel()
-    first = run_assistant_turn(
-        assistant_factory, thread_id=thread_id,
-        question="My ankle hurts a little in a sharp one-leg balance position. How should I handle this workout?",
-        as_of=date(2026, 9, 20), model=model, synthetic=True,
-    )
-    assert first.action == "clarify"
-    second = run_assistant_turn(
-        assistant_factory, thread_id=thread_id,
-        question="I can walk normally. There is no swelling and there was no sudden injury.",
-        as_of=date(2026, 9, 20), model=model, synthetic=True,
-    )
-    assert second.action == "symptom_guidance"
-    assert second.answer.response_type == "workout_adjustment"
-    assert model.answer_memory.fact_map()["can_walk_normally"] is True
-    with assistant_factory() as session:
-        runs = session.scalars(select(AssistantRun).order_by(AssistantRun.created_at)).all()
-        assert runs[-1].state["conversation_memory"]["clarification_rounds"] == 1
-        assert session.scalar(select(AssistantProposal)) is None
-
-
-def test_symptom_safety_facts_follow_user_to_new_context_without_plan_state(assistant_factory):
-    facts = (
-        ConversationFact(key="can_walk_normally", value=True),
-        ConversationFact(key="swelling", value=False),
-        ConversationFact(key="sudden_injury", value=False),
-        ConversationFact(key="pain_at_rest", value=False),
-        ConversationFact(key="pain_during_daily_activity", value=False),
-        ConversationFact(key="symptom_location", value="behind one ankle"),
-        ConversationFact(key="triggering_movement", value="sharp single-leg balance"),
-        ConversationFact(key="request_goal", value="adapt the workout"),
-    )
-    with assistant_factory.begin() as session:
-        version = create_plan_draft(session, _strength_plan(), rendered_markdown="# Strength")
-        accept_plan_version(session, version.id)
-        selected_id = version.sessions[0].id
-        first_thread = create_assistant_thread(
-            session, selected_week=date(2026, 9, 21), selected_session_id=selected_id,
-        ).id
-    run_assistant_turn(
-        assistant_factory, thread_id=first_thread,
-        question="I can walk normally and have no swelling or sudden injury. How should I adapt this workout?",
-        as_of=date(2026, 9, 20), synthetic=True,
-        model=FakeAssistantModel(AssistantDecision(action="symptom_guidance", fact_updates=facts)),
-    )
-    with assistant_factory.begin() as session:
-        seed = portable_conversation_memory(session, first_thread)
-        second_thread = create_assistant_thread(
-            session, selected_week=date(2026, 9, 21), selected_session_id=selected_id,
-        ).id
-
-    assert seed.fact_map() == {
-        "can_walk_normally": True,
-        "swelling": False,
-        "sudden_injury": False,
-        "pain_at_rest": False,
-        "pain_during_daily_activity": False,
-        "symptom_location": "behind one ankle",
-        "triggering_movement": "sharp single-leg balance",
-    }
-    resumed = run_assistant_turn(
-        assistant_factory, thread_id=second_thread,
-        question="Use the selected lower-body workout.",
-        as_of=date(2026, 9, 20), synthetic=True, seed_memory=seed,
-        model=FakeAssistantModel(AssistantDecision(
-            action="clarify",
-            clarification="Can you repeat the safety details?",
-            clarification_for="symptom_guidance",
-            clarification_slots=("can_walk_normally", "swelling", "sudden_injury"),
-        )),
-    )
-
-    assert resumed.action == "symptom_guidance"
-    assert resumed.answer.response_type == "workout_adjustment"
-    assert "repeat" not in resumed.answer.answer.lower()
-    with assistant_factory() as session:
-        memory = session.get(AssistantRun, resumed.run_id).state["conversation_memory"]
-    keys = {item["key"] for item in memory["facts"]}
-    assert "target_workout" in keys
-    assert "request_goal" not in keys
-
-
-def test_carried_symptom_context_routes_generic_adaptation_around_linked_mutation_guard(assistant_factory):
-    from garmin_training.calendar_request_service import create_workout_request
-
-    with assistant_factory.begin() as session:
-        request = create_workout_request(session, {
-            "week_start": "2026-09-21", "request_date": "2026-09-21",
-            "workout": {"activity_type": "strength"},
-        })
-        payload = _strength_plan()
-        payload["sessions"][0].update(
-            calendar_request_id=str(request.id), workout=request.workout.model_dump(mode="json"),
-        )
-        version = create_plan_draft(session, payload, rendered_markdown="# Strength")
-        accept_plan_version(session, version.id)
-        thread_id = create_assistant_thread(
-            session, selected_week=date(2026, 9, 21),
-            selected_session_id=version.sessions[0].id,
-        ).id
-    seed = ConversationMemory(facts=(
-        ConversationFact(key="can_walk_normally", value=True),
-        ConversationFact(key="swelling", value=False),
-        ConversationFact(key="sudden_injury", value=False),
-        ConversationFact(key="symptom_location", value="behind one ankle"),
-        ConversationFact(key="triggering_movement", value="sharp single-leg balance"),
-    ))
-
-    result = run_assistant_turn(
-        assistant_factory, thread_id=thread_id,
-        question="How should I adapt the selected lower-body workout?",
-        as_of=date(2026, 9, 20), synthetic=True, seed_memory=seed,
-        model=FakeAssistantModel(AssistantDecision(
-            action="propose_session_adjustment", adjustment_reason="ordinary_fatigue",
-        )),
-    )
-
-    assert result.action == "symptom_guidance"
-    assert result.answer.response_type == "workout_adjustment"
-    assert "fixed or linked" not in result.answer.answer.lower()
-    assert result.proposal_id is None
-
-
-def test_symptom_answer_shape_is_normalized_without_extra_model_call(assistant_factory):
-    class ShapeModel(FakeAssistantModel):
-        def answer(self, question, context, selected, evidence, history, *, action, memory, correction=None):
-            self.answer_calls += 1
-            assert action == "symptom_guidance"
-            assert correction is None
-            return AssistantAnswer(
-                answer="Do not perform movements that reproduce the symptom; stop if it worsens.",
-                response_type="execution_guidance",
-                sections=(AssistantSection(
-                    kind="steps", heading="For this session",
-                    content="Keep only symptom-free movements and do not increase the planned load.",
-                ),),
-            )
-
-    with assistant_factory.begin() as session:
-        version = create_plan_draft(session, _strength_plan(), rendered_markdown="# Strength")
-        accept_plan_version(session, version.id)
-        thread_id = create_assistant_thread(
-            session, selected_week=date(2026, 9, 21), selected_session_id=version.sessions[0].id,
-        ).id
-    model = ShapeModel(AssistantDecision(
-        action="symptom_guidance", evidence_query="exercise pain workout modification",
-        fact_updates=(
-            ConversationFact(key="can_walk_normally", value=True),
-            ConversationFact(key="swelling", value=False),
-            ConversationFact(key="sudden_injury", value=False),
-            ConversationFact(key="symptom_location", value="back of ankle"),
-            ConversationFact(key="triggering_movement", value="sharp single-leg balance"),
-            ConversationFact(key="request_goal", value="handle selected workout"),
-        ),
-    ))
-
-    result = run_assistant_turn(
-        assistant_factory, thread_id=thread_id,
-        question="How should I handle this workout?",
-        as_of=date(2026, 9, 20), model=model, synthetic=True,
-    )
-
-    assert model.answer_calls == 1
-    assert result.answer.response_type == "workout_adjustment"
-    assert result.answer.sections[0].kind == "recommendation"
-    assert result.proposal_id is None
-
-
 def test_context_change_clears_model_history_and_stale_ui_fails_before_model(assistant_factory):
     with assistant_factory.begin() as session:
         version = create_plan_draft(session, _strength_plan(), rendered_markdown='# Strength')
@@ -963,35 +518,6 @@ def test_context_change_clears_model_history_and_stale_ui_fails_before_model(ass
     assert [item['content'] for item in histories[1] if item['role'] == 'user'] == ['Explain current week']
     with assistant_factory() as session:
         assert 'Explain the week' not in [item['content'] for item in session.get(AssistantThread, thread_id).messages]
-
-
-def test_guided_plan_adjustment_accepts_without_reusing_stale_generation_snapshot(assistant_factory, monkeypatch):
-    class FixedDate(date):
-        @classmethod
-        def today(cls):
-            return date(2026, 10, 10)
-
-    monkeypatch.setattr("garmin_training.planning_inputs.date", FixedDate)
-    from garmin_training.plan_workflow import build_plan_preview, PlanConfiguration, accept_plan_preview
-    with assistant_factory.begin() as session:
-        preview = build_plan_preview(session, PlanConfiguration(start_date=date(2026, 10, 19)), cutoff=date(2026, 10, 10))
-        accept_plan_preview(session, preview, as_of=date(2026, 10, 10))
-        context, _ = load_week_context(session, date(2026, 10, 19), as_of=date(2026, 10, 10))
-        selected = next(w for w in context.workouts if any(e.name == 'Romanian deadlift' for e in w.exercises))
-        thread = create_assistant_thread(session, selected_week=context.week_start, selected_session_id=selected.session_id)
-        thread_id = thread.id
-    result = run_assistant_turn(
-        assistant_factory, thread_id=thread_id, question='Replace Romanian deadlift',
-        as_of=date(2026, 10, 10), synthetic=True,
-        model=FakeAssistantModel(AssistantDecision(action='propose_substitution', target_exercise='Romanian deadlift')),
-    )
-    assert result.proposal_id
-    with assistant_factory.begin() as session:
-        accepted = accept_assistant_proposal(session, result.proposal_id, as_of=date(2026, 10, 10))
-        assert accepted is not None and accepted.planner_metadata['guided_plan']
-        current, _ = load_week_context(session, context.week_start, as_of=date(2026, 10, 10))
-        assert any(w.rationale.status == 'changed' for w in current.workouts)
-        assert any(w.rationale.status == 'recorded' for w in current.workouts)
 
 
 def test_preview_retains_explicit_completion_without_inventing_actual_quantities(assistant_factory):
@@ -1042,65 +568,6 @@ def test_context_includes_calendar_targets_cutoff_and_separate_actuals(assistant
     assert context.model_validate_json(context.model_dump_json()) == context
 
 
-@pytest.mark.parametrize('change', ['calendar', 'targets', 'day', 'completion'])
-def test_pending_proposal_expires_when_training_inputs_change(assistant_factory, change):
-    from garmin_training.calendar_request_service import create_workout_request
-    from garmin_training.weekly_targets import WeeklyTargets, save_weekly_targets
-    from garmin_training.training_feedback import record_session_outcome
-    with assistant_factory.begin() as session:
-        version = create_plan_draft(session, _strength_plan(), rendered_markdown='')
-        accept_plan_version(session, version.id)
-        workout_id = version.sessions[0].id
-        thread_id = create_assistant_thread(session, selected_week=date(2026, 9, 21), selected_session_id=workout_id).id
-    result = run_assistant_turn(
-        assistant_factory, thread_id=thread_id, question='Replace the hinge', as_of=date(2026, 9, 21), synthetic=True,
-        model=FakeAssistantModel(AssistantDecision(action='propose_substitution', target_exercise='Romanian deadlift')),
-    )
-    with assistant_factory.begin() as session:
-        if change == 'calendar':
-            create_workout_request(session, {'week_start': '2026-09-21', 'request_date': '2026-09-23',
-                                            'workout': {'activity_type': 'recovery'}})
-        elif change == 'targets':
-            save_weekly_targets(session, WeeklyTargets(week_start=date(2026, 9, 21), run_days=3))
-        elif change == 'completion':
-            record_session_outcome(session, workout_id, status='completed', actual_date=date(2026, 9, 21))
-    with assistant_factory.begin() as session:
-        assert accept_assistant_proposal(session, result.proposal_id,
-            as_of=date(2026, 9, 22) if change == 'day' else date(2026, 9, 21)) is None
-        assert session.get(AssistantProposal, result.proposal_id).status == 'expired'
-        assert session.get(PlanVersion, version.id).status == 'accepted'
-        assert len(session.scalars(select(PlanVersion)).all()) == 1
-
-
-@pytest.mark.parametrize('protection', ['past', 'linked', 'completed', 'modified', 'skipped'])
-def test_protected_workout_returns_boundary_without_proposal(assistant_factory, protection):
-    from garmin_training.calendar_request_service import create_workout_request
-    from garmin_training.training_feedback import record_session_outcome
-    with assistant_factory.begin() as session:
-        payload = _strength_plan()
-        if protection == 'linked':
-            request = create_workout_request(session, {'week_start': '2026-09-21', 'request_date': '2026-09-21',
-                                                      'workout': {'activity_type': 'strength'}})
-            payload['sessions'][0].update(calendar_request_id=str(request.id), workout=request.workout.model_dump(mode='json'))
-        version = create_plan_draft(session, payload, rendered_markdown='')
-        accept_plan_version(session, version.id)
-        if protection in {'completed', 'modified', 'skipped'}:
-            record_session_outcome(session, version.sessions[0].id, status=protection, actual_date=date(2026, 9, 21))
-        thread_id = create_assistant_thread(session, selected_week=date(2026, 9, 21),
-                                           selected_session_id=version.sessions[0].id).id
-    result = run_assistant_turn(
-        assistant_factory, thread_id=thread_id, question='Replace the hinge',
-        as_of=date(2026, 9, 22) if protection == 'past' else date(2026, 9, 21), synthetic=True,
-        model=FakeAssistantModel(AssistantDecision(action='propose_substitution', target_exercise='Romanian deadlift')),
-    )
-    assert result.action == 'boundary'
-    assert result.proposal_id is None
-    assert all(event['step'] != 'build_candidates' for event in result.trace)
-    with assistant_factory() as session:
-        assert session.scalars(select(AssistantProposal)).all() == []
-        assert len(session.scalars(select(PlanVersion)).all()) == 1
-
-
 def test_candidate_builder_rechecks_feedback_after_context_loaded(assistant_factory):
     from garmin_training.training_feedback import record_session_outcome
     with assistant_factory.begin() as session:
@@ -1111,25 +578,6 @@ def test_candidate_builder_rechecks_feedback_after_context_loaded(assistant_fact
         record_session_outcome(session, workout.session_id, status='completed', actual_date=date(2026, 9, 21))
         with pytest.raises(ValueError, match='recorded feedback'):
             substitution_candidates(session, context, workout, target_exercise='Romanian deadlift')
-
-
-@pytest.mark.parametrize('reason', ['equipment', 'preference'])
-def test_unsupported_whole_session_change_explains_supported_alternative(assistant_factory, reason):
-    with assistant_factory.begin() as session:
-        version = create_plan_draft(session, _strength_plan(), rendered_markdown='')
-        accept_plan_version(session, version.id)
-        thread_id = create_assistant_thread(session, selected_week=date(2026, 9, 21),
-                                           selected_session_id=version.sessions[0].id).id
-    result = run_assistant_turn(assistant_factory, thread_id=thread_id, question='Change the whole session',
-        as_of=date(2026, 9, 20), synthetic=True, model=FakeAssistantModel(AssistantDecision(
-            action='propose_session_adjustment', adjustment_reason=reason)))
-    assert result.action == ('explain_workout' if reason == 'preference' else 'boundary')
-    if reason == 'equipment':
-        assert 'name the exercise' in result.answer.answer
-    else:
-        assert result.answer.response_type == 'workout_explanation'
-    assert result.proposal_id is None
-    assert all(event['step'] != 'build_candidates' for event in result.trace)
 
 
 @pytest.mark.parametrize('activity', ['strength', 'recovery'])
@@ -1162,52 +610,3 @@ def test_schedule_candidates_protect_outcomes_inherited_from_previous_version(as
         assert all(item.outcome is None for item in successor.sessions)
         context, _ = load_week_context(session, date(2026, 9, 21), as_of=date(2026, 9, 21))
         assert week_schedule_candidates(session, context, as_of=date(2026, 9, 21)) == ()
-
-
-def test_schedule_swap_deduplicates_linked_commitments_and_requires_acceptance(assistant_factory):
-    from garmin_training.calendar_request_service import create_workout_request
-    with assistant_factory.begin() as session:
-        request = create_workout_request(session, {'week_start': '2026-09-21', 'request_date': '2026-09-23',
-            'workout': {'activity_type': 'other', 'description': 'Climbing', 'intensity': 'easy'}})
-        payload = _strength_plan()
-        payload['sessions'].extend([
-            {**sample_plan()['sessions'][0], 'day': 'Wednesday', 'date': '2026-09-23'},
-            {**sample_plan()['sessions'][0], 'day': 'Wednesday', 'date': '2026-09-23',
-             'session': 'Climbing', 'template_id': 'custom', 'type': 'mixed', 'is_fixed': True,
-             'workout': request.workout.model_dump(mode='json'), 'calendar_request_id': str(request.id)},
-        ])
-        original = create_plan_draft(session, payload, rendered_markdown='')
-        accept_plan_version(session, original.id)
-        thread_id = create_assistant_thread(session, selected_week=date(2026, 9, 21)).id
-    result = run_assistant_turn(assistant_factory, thread_id=thread_id, question='Swap the two generated workouts',
-        as_of=date(2026, 9, 20), synthetic=True,
-        model=FakeAssistantModel(AssistantDecision(action='propose_week_schedule')))
-    assert result.proposal_id is not None
-    with assistant_factory.begin() as session:
-        assert session.get(PlanVersion, original.id).status == 'accepted'
-        accepted = accept_assistant_proposal(session, result.proposal_id, as_of=date(2026, 9, 20))
-        assert {item.name: item.scheduled_date for item in accepted.sessions} == {
-            'Lower-body strength': date(2026, 9, 23), 'Easy run': date(2026, 9, 21), 'Climbing': date(2026, 9, 23),
-        }
-        assert sum(item.calendar_request_id == request.id for item in accepted.sessions) == 1
-        assert session.get(PlanVersion, original.id).sessions[0].scheduled_date == date(2026, 9, 21)
-
-
-def test_adjustment_acceptance_uses_selected_week_in_legacy_multweek_plan(assistant_factory):
-    payload = _strength_plan()
-    payload['week_end'] = '2026-10-04'
-    payload['sessions'][0]['date'] = '2026-09-28'
-    with assistant_factory.begin() as session:
-        version = create_plan_draft(session, payload, rendered_markdown='')
-        accept_plan_version(session, version.id)
-        thread_id = create_assistant_thread(session, selected_week=date(2026, 9, 28),
-                                           selected_session_id=version.sessions[0].id).id
-    result = run_assistant_turn(assistant_factory, thread_id=thread_id, question='Replace the hinge',
-        as_of=date(2026, 9, 20), synthetic=True,
-        model=FakeAssistantModel(AssistantDecision(action='propose_substitution', target_exercise='Romanian deadlift')))
-    assert result.proposal_id is not None
-    with assistant_factory.begin() as session:
-        accepted = accept_assistant_proposal(session, result.proposal_id, as_of=date(2026, 9, 20))
-        assert accepted is not None
-        assert accepted.sessions[0].scheduled_date == date(2026, 9, 28)
-        assert accepted.sessions[0].exercises[0]['name'] != 'Romanian deadlift'

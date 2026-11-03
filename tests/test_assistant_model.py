@@ -6,6 +6,13 @@ from garmin_training.assistant_contracts import AssistantAnswer, AssistantDecisi
 from garmin_training.assistant_model import OpenAIAssistantModel, AssistantResponseError
 
 
+def test_missing_api_key_has_actionable_ui_error(monkeypatch):
+    monkeypatch.setattr('garmin_training.assistant_model.load_dotenv', lambda: None)
+    monkeypatch.delenv('OPENAI_API_KEY', raising=False)
+    with pytest.raises(AssistantResponseError, match='OPENAI_API_KEY is missing.*restart Streamlit'):
+        OpenAIAssistantModel()
+
+
 def response(text='', *, status='completed', reason=None, refusal=False):
     return NS(id='synthetic-response', status=status, output_text=text,
               incomplete_details=NS(reason=reason),

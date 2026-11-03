@@ -312,6 +312,10 @@ def _select_exercises(
             selected_keys.append(chosen.exercise_key)
             selected_definitions.append(chosen)
             reasons.append(f"slot {slot.slot_key}: selected exact exercise {chosen.exercise_key}")
+            reasons.append(
+                f"slot {slot.slot_key}: {chosen.exercise_key} passed pattern/role, equipment, exclusion and conflict checks; "
+                "selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable."
+            )
             if len(chosen_keys) == desired:
                 break
         assignments[slot.slot_key] = tuple(chosen_keys)

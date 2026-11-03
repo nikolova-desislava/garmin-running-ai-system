@@ -59,6 +59,7 @@ class ExerciseView(AssistantContract):
     combine_with: tuple[str, ...] = ()
     demand: dict = Field(default_factory=dict)
     catalogue_source: str | None = None
+    explanation: dict = Field(default_factory=dict)
 
 
 class WorkoutRationale(AssistantContract):
@@ -103,6 +104,7 @@ class WorkoutView(AssistantContract):
     source_refs: tuple[str, ...]
     rationale: WorkoutRationale = WorkoutRationale()
     planning_claims: tuple[PlanningClaim, ...] = ()
+    explanation: dict = Field(default_factory=dict)
 
 
 class WeekView(AssistantContract):
@@ -173,9 +175,31 @@ class AssistantDecision(AssistantContract):
         return self
 
 
+class ExplanationFact(AssistantContract):
+    key: Literal["request_goal", "target_workout"]
+    value: str
+
+
+class ExplanationDecision(AssistantContract):
+    """Active router schema. Legacy actions remain readable, never executable."""
+
+    action: Literal["explain_workout", "answer_evidence", "inspect_week", "boundary", "clarify"]
+    evidence_query: str | None = None
+    clarification: str | None = None
+    clarification_for: Literal["explain_workout", "answer_evidence", "inspect_week"] | None = None
+    fact_updates: tuple[ExplanationFact, ...] = ()
+    clarification_slots: tuple[Literal["request_goal", "target_workout"], ...] = ()
+
+    @model_validator(mode="after")
+    def validate_route(self):
+        AssistantDecision.model_validate(self.model_dump())
+        return self
+
+
 class Citation(AssistantContract):
     passage_id: Text
     claim: Text
+    supporting_excerpt: str | None = None
 
 
 class AssistantSection(AssistantContract):
@@ -233,6 +257,7 @@ class AssistantTurnResult(AssistantContract):
     action: AssistantAction
     trace: tuple[dict, ...] = ()
     usage: dict = Field(default_factory=dict)
+    evidence_trail: dict = Field(default_factory=dict)
 
 
 __all__ = [

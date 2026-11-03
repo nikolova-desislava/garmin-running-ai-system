@@ -14,7 +14,7 @@ from garmin_training.evidence_rag import retrieve_evidence, passages_for_source_
 EVALUATOR_VERSION = "assistant-retrieval-eval-v1"
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SCENARIOS = ROOT / "evaluations" / "assistant" / "scenarios.yaml"
-DEFAULT_REVIEW_CASES = ROOT / "evaluations" / "assistant" / "review_cases.yaml"
+DEFAULT_REVIEW_CASES = ROOT / "evaluations" / "assistant" / "explanation_review_cases.yaml"
 DEFAULT_SUPPORT_CASES = ROOT / "evaluations" / "assistant" / "evidence_support.yaml"
 
 

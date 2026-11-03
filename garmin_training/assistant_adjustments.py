@@ -507,95 +507,12 @@ def week_schedule_candidates(
 
 
 def accept_assistant_proposal(session: Session, proposal_id: UUID, *, as_of: date) -> PlanVersion | None:
-    """Revalidate and apply one pending candidate exactly once."""
-    proposal = session.scalar(select(AssistantProposal).where(
-        AssistantProposal.id == proposal_id).with_for_update())
-    if proposal is None:
-        raise ValueError("Assistant proposal no longer exists")
-    if proposal.status != "pending":
-        if proposal.status == "accepted" and proposal.accepted_version_id:
-            return get_plan_version(session, proposal.accepted_version_id)
-        raise ValueError("Assistant proposal is no longer pending")
-    version = get_plan_version(session, proposal.source_version_id)
-    # Serialize acceptance with the existing manual editor's plan-level lock.
-    session.scalar(select(TrainingPlan).where(TrainingPlan.id == version.training_plan_id)
-                   .with_for_update().execution_options(populate_existing=True))
-    session.refresh(version)
-    if version.status != "accepted":
-        proposal.status = "expired"
-        session.flush()
-        return None
-    from garmin_training.assistant_context import load_week_context
-    thread = session.get(AssistantThread, proposal.thread_id)
-    if thread is None:
-        raise ValueError("Assistant conversation no longer exists")
-    current, _ = load_week_context(session, thread.selected_week, as_of=as_of,
-                                   selected_session_id=proposal.source_session_id,
-                                   accepted_plan_id=version.training_plan_id)
-    if current.source_fingerprint != proposal.source_fingerprint:
-        proposal.status = "expired"
-        session.flush()
-        return None
-    if proposal.payload.get("features", {}).get("policy") != ADJUSTMENT_POLICY_VERSION:
-        proposal.status = "expired"
-        session.flush()
-        return None
+    """Legacy entry point retained to reject old pending proposals safely.
 
-    payload = plan_version_to_json(version)
-    ordered_sessions = sorted(
-        version.sessions,
-        key=lambda row: (row.scheduled_date, row.scheduled_time or time.min),
-    )
-    if len(payload["sessions"]) != len(ordered_sessions):
-        raise ValueError("The proposal source plan could not be reconstructed safely")
-    for item, stored in zip(payload["sessions"], ordered_sessions):
-        item["source_session_id"] = str(stored.id)
-    if proposal.kind in {"exercise_substitution", "session_adjustment"}:
-        selected = next((item for item in current.workouts if item.session_id == proposal.source_session_id), None)
-        if selected is None:
-            raise ValueError("The proposal target is no longer in the selected week")
-        _raw_session(session, selected, as_of=as_of)
-        target = next((item for item in payload["sessions"]
-                       if item.get("source_session_id") == str(proposal.source_session_id)), None)
-        if target is None:
-            raise ValueError("The proposal target is no longer in the accepted plan")
-        target.update(deepcopy(proposal.payload["changes"]))
-        target["is_fixed"] = True
-    elif proposal.kind == "week_schedule":
-        changes = proposal.payload["changes"]
-        moves = changes.get("date_moves") or changes.get("date_swaps")
-        if not moves:
-            raise ValueError("The schedule proposal contains no dated change")
-        for item in payload["sessions"]:
-            destination = moves.get(item.get("source_session_id"))
-            if destination:
-                day = date.fromisoformat(destination)
-                item.update(date=destination, day=day.strftime("%A"), is_fixed=True)
-        if "date_moves" in changes:
-            _validate_schedule_change(session, current, version, payload, moves, as_of=as_of)
-        else:
-            _validate_schedule_swap(session, current, version, payload, moves, as_of=as_of)
-    else:
-        raise ValueError("Unsupported assistant proposal kind")
-    validate_plan_json_content(payload)
-    draft = create_plan_draft(
-        session, payload, rendered_markdown=render_manual_plan(payload),
-        planner_metadata={
-            "rationale_original_sessions": version.planner_metadata.get("rationale_original_sessions",
-                version.planner_metadata.get("input_snapshot", {}).get("running_outlook", {}).get("actionable_sessions", [])),
-            "operation": "assistant_adjustment", "assistant_proposal_id": str(proposal.id),
-            "assistant_candidate_id": proposal.candidate_id, "from_version_id": str(version.id),
-            "policy": ADJUSTMENT_POLICY_VERSION,
-        },
-    )
-    accepted = accept_plan_version(session, draft.id, activate_plan=False)
-    proposal.status = "accepted"
-    proposal.accepted_version_id = accepted.id
-    run = session.get(AssistantRun, proposal.run_id)
-    if run is not None:
-        run.status = "completed"
-    session.flush()
-    return accepted
+    No historical proposal is applied by the explanation-only assistant.
+    Records remain unchanged for audit purposes.
+    """
+    raise ValueError("Assistant changes are disabled. Use the plan controls for manual edits.")
 
 
 def reject_assistant_proposal(session: Session, proposal_id: UUID) -> None:

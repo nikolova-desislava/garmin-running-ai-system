@@ -147,6 +147,13 @@ def test_revision_setup_failure_does_not_block_retry(tmp_path, monkeypatch, fail
         plan_id = first.training_plan_id
         session.commit()
     monkeypatch.setattr("garmin_training.db.create_db_engine", lambda: engine)
+    # This setup-failure regression must not depend on a developer's API key or
+    # private planning files before it reaches the step being tested.
+    monkeypatch.setattr("garmin_training.planning.openai_client", lambda: SimpleNamespace(
+        responses=SimpleNamespace(create=lambda **kwargs: pytest.fail("Setup must fail before a provider request")),
+    ))
+    monkeypatch.setattr("garmin_training.planning.load_planning_context", lambda: "Synthetic context")
+    monkeypatch.setattr("garmin_training.planning.format_workout_menu", lambda: "Synthetic menu")
     def fail():
         raise RuntimeError("Setup failed")
     monkeypatch.setattr(f"garmin_training.planning.{failed_step}", fail)

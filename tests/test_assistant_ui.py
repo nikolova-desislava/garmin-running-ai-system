@@ -69,11 +69,12 @@ def test_workout_panel_keeps_prescription_visible_and_only_calls_model_on_submit
     assert not any(item.label == 'Saved planning reasons' for item in app.expander)
     widget(app.button, 'Explain this workout').click().run()
     assert not app.error and not app.exception
-    assert fake.answer_calls == 1
-    assert any('bounded synthetic answer' in item.value for item in app.markdown)
+    assert fake.answer_calls == 0  # this legacy fixture has no recorded selection reason
+    assert any('not recorded' in item.value for item in app.markdown)
+    assert any(item.label == 'Why this plan?' for item in app.expander)
     app.chat_input[0].set_value('What about its scientific support?').run()
     assert not app.error and not app.exception
-    assert fake.answer_calls == 2
+    assert fake.answer_calls == 1
     assert app.session_state['workspace_section'] == 'Training'
 
 

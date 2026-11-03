@@ -40,7 +40,7 @@ def render_accepted_editor(version, item, outcome, session_factory):
             st.caption("This date has passed. Record what happened, edit its date, or delete it; its original prescription stays in history.")
             return
         st.markdown("**Ask the planner for a custom revision**")
-        st.caption("Use the assistant above for explanations and reviewed adjustments. This legacy revision remains available for changes outside that candidate set.")
+        st.caption("Use the assistant above to understand your workout. Custom planner revisions and manual edits remain separate controls below.")
         with st.form(f"legacy_session_revision_{item.id}"):
             feedback = st.text_area("Session change", key=f"session_feedback_{item.id}", height=80)
             revise = st.form_submit_button("Revise this session", disabled=item.is_fixed)

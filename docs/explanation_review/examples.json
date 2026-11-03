@@ -1,0 +1,2942 @@
+{
+  "status": "Synthetic model-free drafts. Live-model quality and user review pending.",
+  "coverage": {
+    "version": "workout-explanation-content-v1",
+    "exercises": {
+      "romanian_deadlift": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "single_leg_romanian_deadlift": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "hip_thrust": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "glute_bridge": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "bulgarian_split_squat": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "reverse_lunge": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "step_up": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "goblet_squat": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "cable_abduction": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "glute_biased_back_extension": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "cable_kickback": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "push_up": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "row": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "lat_pulldown": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "pull_up": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "chest_press": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "overhead_press": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "lateral_raise": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "farmer_carry": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "sled_push_pull": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "wall_balls": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "walking_lunge": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "burpee_broad_jump": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "ski_erg": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "row_erg": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "box_jump": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "explosive_lunge": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "pogo_hop": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "calf_raise": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "tibialis_raise": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "controlled_step_down": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "banded_lateral_walk": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "dead_bug": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      },
+      "side_plank": {
+        "description": true,
+        "source": true,
+        "muscles": true
+      }
+    },
+    "running_templates": {
+      "comfortable_easy": true,
+      "short_easy_recovery": true,
+      "steady_aerobic": true,
+      "comfortable_long": true,
+      "progressive_long": true,
+      "hotspot_long": true,
+      "continuous_tempo": true,
+      "cruise_intervals": true,
+      "broken_tempo": true,
+      "tempo_3x1km": true,
+      "tempo_2x2km": true,
+      "faster_aerobic_intervals": true,
+      "intervals_6x400m": true,
+      "intervals_8x400m": true,
+      "intervals_10x400m": true,
+      "intervals_12x400m": true,
+      "intervals_5x800m": true,
+      "intervals_6x800m": true,
+      "intervals_4x800m": true,
+      "interval_ladder_200_400_800_400_200": true,
+      "mixed_length_intervals": true,
+      "controlled_fartlek": true,
+      "controlled_benchmark": true
+    }
+  },
+  "cases": [
+    {
+      "case": "strength",
+      "draft": "Lower Body Strength (2026-10-25): Develop lower body strength within the hybrid outlook. The plan's saved priorities are HYROX performance, then General running improvement. In the saved week it follows Progressive Long on Friday. Romanian deadlift: Hip hinge. Back muscles help hold the trunk position. Goblet squat: Knee and hip extension with the weight held in front of the chest. Recorded selection reason: Fill the remaining saved Strength/HYROX day target with a deterministic, reviewable family.",
+      "evidence_trail": {
+        "version": "explanation-evidence-trail-v1",
+        "content_version": "workout-explanation-content-v1",
+        "source_fingerprint": "d88159c7d1b6df1824ae49fef2cc1ca931a86c17736a103a8282c950206b943c",
+        "corpus_hash": "875eb540737703959c8e98ab19edd69ebe86cca507986c8a2489525614fc9141",
+        "context_kind": "preview",
+        "as_of": "2026-10-10",
+        "facts": [
+          {
+            "workout": "Lower Body Strength",
+            "date": "2026-10-25",
+            "source_refs": [
+              "preview:78d7be89-a2e5-4c51-b542-f5618039c352"
+            ],
+            "prescription": {
+              "purpose": "Develop lower body strength within the hybrid outlook.",
+              "run_format": null,
+              "distance_km": null,
+              "duration_min": null,
+              "exercises": [
+                {
+                  "name": "Romanian deadlift",
+                  "sets": 3,
+                  "reps": 6,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Hip hinge. Back muscles help hold the trunk position.",
+                    "primary_muscles": [
+                      "hamstrings",
+                      "glute_max"
+                    ],
+                    "supporting_muscles": [
+                      "spinal_erectors"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#romanian_deadlift",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/everyone/exercise-library/317/romanian-deadlift/"
+                    ],
+                    "execution_notes": "Hip hinge. Back muscles help hold the trunk position.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Goblet squat",
+                  "sets": 3,
+                  "reps": 8,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Knee and hip extension with the weight held in front of the chest.",
+                    "primary_muscles": [
+                      "quadriceps",
+                      "glute_max"
+                    ],
+                    "supporting_muscles": [
+                      "abdominals",
+                      "spinal_erectors"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#goblet_squat",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/everyone/exercise-library/362/goblet-squat/"
+                    ],
+                    "execution_notes": "Knee and hip extension with the weight held in front of the chest.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Hip thrust",
+                  "sets": 3,
+                  "reps": 8,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Bench-supported hip extension. Setup and knee angle affect muscle contribution.",
+                    "primary_muscles": [
+                      "glute_max"
+                    ],
+                    "supporting_muscles": [
+                      "hamstrings",
+                      "abdominals"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#hip_thrust",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/everyone/exercise-library/367/elevated-glute-bridge/"
+                    ],
+                    "execution_notes": "Bench-supported hip extension. Setup and knee angle affect muscle contribution.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Controlled step-down",
+                  "sets": 3,
+                  "reps": 8,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Controls the descent from a step with hip and knee stabilization.",
+                    "primary_muscles": [
+                      "quadriceps"
+                    ],
+                    "supporting_muscles": [
+                      "glute_max",
+                      "glute_medius"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#controlled_step_down",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/everyone/exercise-library/28/step-up/"
+                    ],
+                    "execution_notes": "Controls the descent from a step with hip and knee stabilization.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Calf raise",
+                  "sets": 3,
+                  "reps": 10,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Plantar flexion. Straight- and bent-knee variants change emphasis within the calf muscles.",
+                    "primary_muscles": [
+                      "calves"
+                    ],
+                    "supporting_muscles": [],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#calf_raise",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/everyone/exercise-library/73/standing-calf-raises-wall/"
+                    ],
+                    "execution_notes": "Plantar flexion. Straight- and bent-knee variants change emphasis within the calf muscles.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                }
+              ]
+            },
+            "outcome": null
+          }
+        ],
+        "goals": [
+          {
+            "id": "ed14718c-d5bb-5b78-b31b-e454c2a66ec2",
+            "title": "HYROX performance",
+            "focus_key": "hyrox.performance",
+            "intent": "prepare",
+            "priority": 1,
+            "status": "active",
+            "target": null,
+            "deadline": null,
+            "revision": 1
+          },
+          {
+            "id": "4016e2bc-cf99-5996-9da7-f4f0bd047ef3",
+            "title": "General running improvement",
+            "focus_key": "running.performance",
+            "intent": "improve",
+            "priority": 2,
+            "status": "active",
+            "target": null,
+            "deadline": null,
+            "revision": 1
+          }
+        ],
+        "current_declared_baseline": [
+          {
+            "metric": "average_run_distance_per_week",
+            "value": 18.0,
+            "unit": "km_per_week",
+            "period": {
+              "start_date": "2026-09-20",
+              "end_date": "2026-10-10",
+              "boundary": "local_calendar_date"
+            },
+            "observed_on": null,
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "recent_runs_per_week",
+            "value": 3.0,
+            "unit": "sessions_per_week",
+            "period": null,
+            "observed_on": "2026-10-10",
+            "period_start_known": false,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "longest_recent_run",
+            "value": 8.0,
+            "unit": "km",
+            "period": null,
+            "observed_on": "2026-10-09",
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          }
+        ],
+        "baseline_at_generation": [
+          {
+            "metric": "average_run_distance_per_week",
+            "value": 18.0,
+            "unit": "km_per_week",
+            "period": {
+              "start_date": "2026-09-20",
+              "end_date": "2026-10-10",
+              "boundary": "local_calendar_date"
+            },
+            "observed_on": null,
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "recent_runs_per_week",
+            "value": 3.0,
+            "unit": "sessions_per_week",
+            "period": null,
+            "observed_on": "2026-10-10",
+            "period_start_known": false,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "longest_recent_run",
+            "value": 8.0,
+            "unit": "km",
+            "period": null,
+            "observed_on": "2026-10-09",
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          }
+        ],
+        "capability_at_generation": [
+          {
+            "kind": "actual_benchmark",
+            "distance": "5k",
+            "elapsed_seconds": 1800,
+            "observed_on": "2026-10-01",
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          }
+        ],
+        "commitments": [],
+        "feedback": [],
+        "recorded_decisions": [
+          {
+            "workout": "Lower Body Strength",
+            "status": "recorded",
+            "intention_id": "a1f4927e-3235-511c-9b69-0c21e25f1418",
+            "reasons": [
+              "Fill the remaining saved Strength/HYROX day target with a deterministic, reviewable family.",
+              "no modifier was inferred automatically",
+              "archetype lower_body: explicitly preferred",
+              "slot lower_hinge: selected exact exercise romanian_deadlift",
+              "slot lower_hinge: romanian_deadlift passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable.",
+              "slot lower_knee_dominant: selected exact exercise goblet_squat",
+              "slot lower_knee_dominant: goblet_squat passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable.",
+              "slot lower_hip_extension: skipped glute_biased_back_extension: movement family hinge already filled",
+              "slot lower_hip_extension: selected exact exercise hip_thrust",
+              "slot lower_hip_extension: hip_thrust passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable.",
+              "slot lower_support: selected exact exercise controlled_step_down",
+              "slot lower_support: controlled_step_down passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable.",
+              "slot lower_support: selected exact exercise calf_raise",
+              "slot lower_support: calf_raise passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable."
+            ],
+            "decisions": [
+              {
+                "decision_id": "7b51a2d5-82cd-53d3-b417-97f4a70994ac",
+                "dimension": "strength_frequency",
+                "action": "maintain",
+                "reasons": [
+                  "Respect the saved exact category target or keep the Auto recommendation separate from the target."
+                ],
+                "conditions": [],
+                "policy_refs": [
+                  "hybrid-outlook-v3",
+                  "weekly-day-counts-v1"
+                ],
+                "unknowns": []
+              },
+              {
+                "decision_id": "6c29b8d3-6da7-529e-a8b4-9974ed2f6170",
+                "dimension": "session_family",
+                "action": "introduce",
+                "reasons": [
+                  "Preserve explicit fixed Strength/HYROX commitments and fill only the remaining target days.",
+                  "Use general strength as the base with purposeful station emphasis for a HYROX goal."
+                ],
+                "conditions": [
+                  "HYROX sessions are coordinated with running and strength demand by the shared scheduler."
+                ],
+                "policy_refs": [
+                  "hybrid-outlook-v3",
+                  "docs/workout_planning_architecture.md"
+                ],
+                "unknowns": []
+              }
+            ],
+            "original_prescription": {},
+            "limitations": [
+              "Saved rules and catalogue demands are planning heuristics, not proof of an optimal dose."
+            ]
+          }
+        ],
+        "planning_claims": [
+          {
+            "claim_id": "claim-e96a8980ed493e25",
+            "statement": "The weekly review considers overlap between planned endurance and strength demands instead of assuming that every combined session is either harmful or consequence-free.",
+            "basis": "evidence_informed_application",
+            "evidence_refs": [
+              "docs/training_policy_evidence.md#e08--concurrent-strength-and-endurance-training"
+            ],
+            "limitations": [
+              "Calendar dates and planned demand labels do not measure recovery, hourly separation, or the athlete's actual exposure."
+            ],
+            "scope": "week"
+          },
+          {
+            "claim_id": "claim-07e9172c7f8d5dc2",
+            "statement": "Resistance-training methods can support strength, hypertrophy, power, or running-economy aims when the programme and loading match those aims.",
+            "basis": "evidence_supported_principle",
+            "evidence_refs": [
+              "docs/workout_composition_evidence.md#w03--general-resistance-training",
+              "docs/training_policy_evidence.md#e10--strength-and-plyometrics-supporting-running"
+            ],
+            "limitations": [
+              "The evidence does not establish that this exact exercise combination, repetition prescription, or unknown load is optimal."
+            ],
+            "scope": "workout"
+          },
+          {
+            "claim_id": "claim-fb754ecec27fb45a",
+            "statement": "The saved intent, blueprint, exercise rotation, and exact dose record the application's planning choice for this prescription.",
+            "basis": "application_heuristic",
+            "evidence_refs": [],
+            "limitations": [
+              "A saved rationale makes the choice traceable; it does not turn the choice into a research finding."
+            ],
+            "scope": "workout"
+          },
+          {
+            "claim_id": "claim-6f03776a42b95b19",
+            "statement": "Displayed distances, proportions, repetitions, and pace ranges are deterministic prescriptions calculated from frozen planning inputs.",
+            "basis": "deterministic_calculation",
+            "evidence_refs": [],
+            "limitations": [
+              "A prescribed calculation is not an observed exposure or evidence of adaptation."
+            ],
+            "scope": "workout"
+          }
+        ],
+        "research": [
+          {
+            "claim": "Relevant training context from the authored evidence note; review applicability below.",
+            "passage_id": "ev-1e023be19b44c2def95a4988",
+            "title": "Evidence Source Index",
+            "section": "Evidence Source Index / Strength, Plyometrics, And Running / Strength Training Improves Running Economy In Highly Trained Runners",
+            "excerpt": "- Tags: `strength-running` - URL: https://pubmed.ncbi.nlm.nih.gov/26694507/ - Source type: systematic review with meta-analysis - Main idea: Strength programs, including resistance and plyometric work 2-3 times per week, can improve running economy in trained runners. - Practical use: Use to justify keeping strength training in a running/HYROX plan. - Caveats: Highly trained runner focus; exact exercise choice still needs individualization.",
+            "excerpt_basis": "Excerpt from the project's authored evidence note or review, not a verbatim quotation from the linked primary source.",
+            "source_path": "knowledge/evidence_sources/sources.md",
+            "source_kind": "source_index",
+            "access_level": "authored_summary",
+            "urls": [
+              "https://pubmed.ncbi.nlm.nih.gov/26694507/"
+            ],
+            "content_hash": "981a8d42b6d5fd6c87168a5fde75f70214c487da3771f051fa5cf8c51f24626e",
+            "limitations": [
+              "Caveats: Highly trained runner focus; exact exercise choice still needs individualization."
+            ]
+          }
+        ],
+        "uncertainty": [
+          "Saved rules and catalogue demands are planning heuristics, not proof of an optimal dose."
+        ]
+      }
+    },
+    {
+      "case": "hyrox",
+      "draft": "Hyrox Strength Endurance (2026-10-21): Develop hyrox strength endurance within the hybrid outlook. The plan's saved priorities are HYROX performance, then General running improvement. In the saved week it follows Tempo 3X1Km on Monday. It precedes Comfortable Easy on Thursday. Sled push or pull: Combined entry. Pushing and rope pulling use different upper-body actions, so these are broad involvement labels. Wall balls: Squat followed by an overhead throw. Whole-body station work is not isolated muscle training. Recorded selection reason: Fill the remaining saved Strength/HYROX day target with a deterministic, reviewable family.",
+      "evidence_trail": {
+        "version": "explanation-evidence-trail-v1",
+        "content_version": "workout-explanation-content-v1",
+        "source_fingerprint": "d88159c7d1b6df1824ae49fef2cc1ca931a86c17736a103a8282c950206b943c",
+        "corpus_hash": "1b41de2652ba94b16406b05d767306905885a554a8bb37d574813c016ecd3893",
+        "context_kind": "preview",
+        "as_of": "2026-10-10",
+        "facts": [
+          {
+            "workout": "Hyrox Strength Endurance",
+            "date": "2026-10-21",
+            "source_refs": [
+              "preview:78d7be89-a2e5-4c51-b542-f5618039c352"
+            ],
+            "prescription": {
+              "purpose": "Develop hyrox strength endurance within the hybrid outlook.",
+              "run_format": null,
+              "distance_km": null,
+              "duration_min": null,
+              "exercises": [
+                {
+                  "name": "Sled push or pull",
+                  "sets": 3,
+                  "reps": null,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Combined entry. Pushing and rope pulling use different upper-body actions, so these are broad involvement labels.",
+                    "primary_muscles": [
+                      "quadriceps",
+                      "glute_max"
+                    ],
+                    "supporting_muscles": [
+                      "calves",
+                      "back",
+                      "biceps",
+                      "abdominals"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#sled_push_pull",
+                    "source_urls": [
+                      "https://hyrox.com/the-fitness-race/"
+                    ],
+                    "execution_notes": "Combined entry. Pushing and rope pulling use different upper-body actions, so these are broad involvement labels.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Wall balls",
+                  "sets": 3,
+                  "reps": 8,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Squat followed by an overhead throw. Whole-body station work is not isolated muscle training.",
+                    "primary_muscles": [
+                      "quadriceps",
+                      "glute_max",
+                      "shoulders"
+                    ],
+                    "supporting_muscles": [
+                      "triceps",
+                      "abdominals"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#wall_balls",
+                    "source_urls": [
+                      "https://hyrox.com/the-fitness-race/"
+                    ],
+                    "execution_notes": "Squat followed by an overhead throw. Whole-body station work is not isolated muscle training.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Reverse lunge",
+                  "sets": 3,
+                  "reps": 6,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Backward-stepping lunge. Shares substantial movement demands with walking lunges.",
+                    "primary_muscles": [
+                      "quadriceps",
+                      "glute_max"
+                    ],
+                    "supporting_muscles": [
+                      "glute_medius"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#reverse_lunge",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/pros/expert-articles/8807/strength-training-the-glutes-an-evidence-based-approach/"
+                    ],
+                    "execution_notes": "Backward-stepping lunge. Shares substantial movement demands with walking lunges.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Push-up",
+                  "sets": 3,
+                  "reps": 8,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Horizontal pushing with trunk stabilization. Incline and technique change difficulty.",
+                    "primary_muscles": [
+                      "chest",
+                      "triceps"
+                    ],
+                    "supporting_muscles": [
+                      "shoulders",
+                      "abdominals"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#push_up",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/everyone/exercise-library/body-part/arms/",
+                      "https://www.crossfit.com/essentials/the-burpee"
+                    ],
+                    "execution_notes": "Horizontal pushing with trunk stabilization. Incline and technique change difficulty.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Dead bug",
+                  "sets": 3,
+                  "reps": 8,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Trunk bracing while the limbs move. Anti-extension is a movement role, not a muscle name.",
+                    "primary_muscles": [
+                      "abdominals"
+                    ],
+                    "supporting_muscles": [
+                      "hip_flexors"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#dead_bug",
+                    "source_urls": [
+                      "https://www.acefitness.org/continuing-education/certified/november-2018/7120/spinal-stability-to-brace-or-not-to-brace/"
+                    ],
+                    "execution_notes": "Trunk bracing while the limbs move. Anti-extension is a movement role, not a muscle name.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                }
+              ]
+            },
+            "outcome": null
+          }
+        ],
+        "goals": [
+          {
+            "id": "ed14718c-d5bb-5b78-b31b-e454c2a66ec2",
+            "title": "HYROX performance",
+            "focus_key": "hyrox.performance",
+            "intent": "prepare",
+            "priority": 1,
+            "status": "active",
+            "target": null,
+            "deadline": null,
+            "revision": 1
+          },
+          {
+            "id": "4016e2bc-cf99-5996-9da7-f4f0bd047ef3",
+            "title": "General running improvement",
+            "focus_key": "running.performance",
+            "intent": "improve",
+            "priority": 2,
+            "status": "active",
+            "target": null,
+            "deadline": null,
+            "revision": 1
+          }
+        ],
+        "current_declared_baseline": [
+          {
+            "metric": "average_run_distance_per_week",
+            "value": 18.0,
+            "unit": "km_per_week",
+            "period": {
+              "start_date": "2026-09-20",
+              "end_date": "2026-10-10",
+              "boundary": "local_calendar_date"
+            },
+            "observed_on": null,
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "recent_runs_per_week",
+            "value": 3.0,
+            "unit": "sessions_per_week",
+            "period": null,
+            "observed_on": "2026-10-10",
+            "period_start_known": false,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "longest_recent_run",
+            "value": 8.0,
+            "unit": "km",
+            "period": null,
+            "observed_on": "2026-10-09",
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          }
+        ],
+        "baseline_at_generation": [
+          {
+            "metric": "average_run_distance_per_week",
+            "value": 18.0,
+            "unit": "km_per_week",
+            "period": {
+              "start_date": "2026-09-20",
+              "end_date": "2026-10-10",
+              "boundary": "local_calendar_date"
+            },
+            "observed_on": null,
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "recent_runs_per_week",
+            "value": 3.0,
+            "unit": "sessions_per_week",
+            "period": null,
+            "observed_on": "2026-10-10",
+            "period_start_known": false,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "longest_recent_run",
+            "value": 8.0,
+            "unit": "km",
+            "period": null,
+            "observed_on": "2026-10-09",
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          }
+        ],
+        "capability_at_generation": [
+          {
+            "kind": "actual_benchmark",
+            "distance": "5k",
+            "elapsed_seconds": 1800,
+            "observed_on": "2026-10-01",
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          }
+        ],
+        "commitments": [],
+        "feedback": [],
+        "recorded_decisions": [
+          {
+            "workout": "Hyrox Strength Endurance",
+            "status": "recorded",
+            "intention_id": "8edbfb79-c1b7-5ee7-a977-6e2acf8b54f3",
+            "reasons": [
+              "Fill the remaining saved Strength/HYROX day target with a deterministic, reviewable family.",
+              "no modifier was inferred automatically",
+              "archetype hyrox: explicitly preferred",
+              "slot hyrox_station: selected exact exercise sled_push_pull",
+              "slot hyrox_station: sled_push_pull passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable.",
+              "slot hyrox_station: selected exact exercise wall_balls",
+              "slot hyrox_station: wall_balls passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable.",
+              "slot hyrox_strength_anchor: selected exact exercise reverse_lunge",
+              "slot hyrox_strength_anchor: reverse_lunge passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable.",
+              "slot hyrox_upper_support: selected exact exercise push_up",
+              "slot hyrox_upper_support: push_up passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable.",
+              "slot hyrox_trunk_support: selected exact exercise dead_bug",
+              "slot hyrox_trunk_support: dead_bug passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable."
+            ],
+            "decisions": [
+              {
+                "decision_id": "7b51a2d5-82cd-53d3-b417-97f4a70994ac",
+                "dimension": "strength_frequency",
+                "action": "maintain",
+                "reasons": [
+                  "Respect the saved exact category target or keep the Auto recommendation separate from the target."
+                ],
+                "conditions": [],
+                "policy_refs": [
+                  "hybrid-outlook-v3",
+                  "weekly-day-counts-v1"
+                ],
+                "unknowns": []
+              },
+              {
+                "decision_id": "6c29b8d3-6da7-529e-a8b4-9974ed2f6170",
+                "dimension": "session_family",
+                "action": "introduce",
+                "reasons": [
+                  "Preserve explicit fixed Strength/HYROX commitments and fill only the remaining target days.",
+                  "Use general strength as the base with purposeful station emphasis for a HYROX goal."
+                ],
+                "conditions": [
+                  "HYROX sessions are coordinated with running and strength demand by the shared scheduler."
+                ],
+                "policy_refs": [
+                  "hybrid-outlook-v3",
+                  "docs/workout_planning_architecture.md"
+                ],
+                "unknowns": []
+              }
+            ],
+            "original_prescription": {},
+            "limitations": [
+              "Saved rules and catalogue demands are planning heuristics, not proof of an optimal dose."
+            ]
+          }
+        ],
+        "planning_claims": [
+          {
+            "claim_id": "claim-e96a8980ed493e25",
+            "statement": "The weekly review considers overlap between planned endurance and strength demands instead of assuming that every combined session is either harmful or consequence-free.",
+            "basis": "evidence_informed_application",
+            "evidence_refs": [
+              "docs/training_policy_evidence.md#e08--concurrent-strength-and-endurance-training"
+            ],
+            "limitations": [
+              "Calendar dates and planned demand labels do not measure recovery, hourly separation, or the athlete's actual exposure."
+            ],
+            "scope": "week"
+          },
+          {
+            "claim_id": "claim-76e8fee8753ed957",
+            "statement": "HYROX performance combines repeated running with station demands, so event-specific exposure and general strength can have distinct planning roles.",
+            "basis": "evidence_informed_application",
+            "evidence_refs": [
+              "docs/workout_composition_evidence.md#w04--hyrox-rules-are-not-training-doses",
+              "docs/workout_composition_evidence.md#w05--hyrox-race-demands-newer-observational-evidence"
+            ],
+            "limitations": [
+              "Available HYROX evidence is mainly descriptive and does not establish an optimal weekly workout structure."
+            ],
+            "scope": "workout"
+          },
+          {
+            "claim_id": "claim-fb754ecec27fb45a",
+            "statement": "The saved intent, blueprint, exercise rotation, and exact dose record the application's planning choice for this prescription.",
+            "basis": "application_heuristic",
+            "evidence_refs": [],
+            "limitations": [
+              "A saved rationale makes the choice traceable; it does not turn the choice into a research finding."
+            ],
+            "scope": "workout"
+          },
+          {
+            "claim_id": "claim-6f03776a42b95b19",
+            "statement": "Displayed distances, proportions, repetitions, and pace ranges are deterministic prescriptions calculated from frozen planning inputs.",
+            "basis": "deterministic_calculation",
+            "evidence_refs": [],
+            "limitations": [
+              "A prescribed calculation is not an observed exposure or evidence of adaptation."
+            ],
+            "scope": "workout"
+          }
+        ],
+        "research": [
+          {
+            "claim": "Relevant training context from the authored evidence note; review applicability below.",
+            "passage_id": "ev-19bd04f194ace9c880ded8db",
+            "title": "HYROX And Hybrid Training Evidence Notes",
+            "section": "HYROX And Hybrid Training Evidence Notes / Sources Extracted",
+            "excerpt": "| ID | Source | Tier | Use | | --- | --- | --- | --- | | HY-01 | [Acute physiological responses and performance determinants in HYROX](https://pubmed.ncbi.nlm.nih.gov/40230601/) | T2 | Direct HYROX physiological and performance evidence. | | HY-02 | [High-intensity functional training in hybrid competitions](https://pubmed.ncbi.nlm.nih.gov/41133555/) | T1 | Broader hybrid/HIFT evidence map. | | HY-07 | [Official HYROX race format](https://hyrox.com/the-fitness-race/) | T3 | Event demands: running and",
+            "excerpt_basis": "Excerpt from the project's authored evidence note or review, not a verbatim quotation from the linked primary source.",
+            "source_path": "knowledge/evidence_sources/extracted/hyrox_hybrid_training.md",
+            "source_kind": "evidence_note",
+            "access_level": "unknown",
+            "urls": [
+              "https://pubmed.ncbi.nlm.nih.gov/40230601/",
+              "https://pubmed.ncbi.nlm.nih.gov/41133555/",
+              "https://hyrox.com/the-fitness-race/"
+            ],
+            "content_hash": "d0afce039c322d4a34c314a0d9b1a6b074180d857a05705a1bbd327f7932aab5",
+            "limitations": [
+              "This passage supports general principles only to its stated scope; it does not establish an optimal personalized dose."
+            ]
+          }
+        ],
+        "uncertainty": [
+          "Saved rules and catalogue demands are planning heuristics, not proof of an optimal dose."
+        ]
+      }
+    },
+    {
+      "case": "quality_run",
+      "draft": "Tempo 3X1Km (2026-10-19): Develop controlled stamina with a dose fitted to this week. The plan's saved priorities are HYROX performance, then General running improvement. It precedes Hyrox Strength Endurance on Wednesday. Continuous tempo sustains the work without a break. Broken tempo or cruise repetitions divide the work into blocks with recovery. Explain the saved block structure and effort without supplying a new pace or threshold estimate. Recorded selection reason: Place this role around known commitments and preserve the approved weekly structure.",
+      "evidence_trail": {
+        "version": "explanation-evidence-trail-v1",
+        "content_version": "workout-explanation-content-v1",
+        "source_fingerprint": "d88159c7d1b6df1824ae49fef2cc1ca931a86c17736a103a8282c950206b943c",
+        "corpus_hash": "59fe2fbfaac56f8c4aa6e18e4386e94e88c42696a82072ce9c06922f2b3dfaed",
+        "context_kind": "preview",
+        "as_of": "2026-10-10",
+        "facts": [
+          {
+            "workout": "Tempo 3X1Km",
+            "date": "2026-10-19",
+            "source_refs": [
+              "preview:78d7be89-a2e5-4c51-b542-f5618039c352"
+            ],
+            "prescription": {
+              "purpose": "Develop controlled stamina with a dose fitted to this week.",
+              "run_format": "1.5 km warm up (7:10/km-8:30/km, RPE 2-4) \u2192 3 x 1 km work (6:05/km-6:15/km, RPE 6-7) with 120 sec walk recovery \u2192 1 km cool down (7:10/km-8:30/km, RPE 2-4)",
+              "distance_km": 5.5,
+              "duration_min": null,
+              "exercises": []
+            },
+            "outcome": null
+          }
+        ],
+        "goals": [
+          {
+            "id": "ed14718c-d5bb-5b78-b31b-e454c2a66ec2",
+            "title": "HYROX performance",
+            "focus_key": "hyrox.performance",
+            "intent": "prepare",
+            "priority": 1,
+            "status": "active",
+            "target": null,
+            "deadline": null,
+            "revision": 1
+          },
+          {
+            "id": "4016e2bc-cf99-5996-9da7-f4f0bd047ef3",
+            "title": "General running improvement",
+            "focus_key": "running.performance",
+            "intent": "improve",
+            "priority": 2,
+            "status": "active",
+            "target": null,
+            "deadline": null,
+            "revision": 1
+          }
+        ],
+        "current_declared_baseline": [
+          {
+            "metric": "average_run_distance_per_week",
+            "value": 18.0,
+            "unit": "km_per_week",
+            "period": {
+              "start_date": "2026-09-20",
+              "end_date": "2026-10-10",
+              "boundary": "local_calendar_date"
+            },
+            "observed_on": null,
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "recent_runs_per_week",
+            "value": 3.0,
+            "unit": "sessions_per_week",
+            "period": null,
+            "observed_on": "2026-10-10",
+            "period_start_known": false,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "longest_recent_run",
+            "value": 8.0,
+            "unit": "km",
+            "period": null,
+            "observed_on": "2026-10-09",
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          }
+        ],
+        "baseline_at_generation": [
+          {
+            "metric": "average_run_distance_per_week",
+            "value": 18.0,
+            "unit": "km_per_week",
+            "period": {
+              "start_date": "2026-09-20",
+              "end_date": "2026-10-10",
+              "boundary": "local_calendar_date"
+            },
+            "observed_on": null,
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "recent_runs_per_week",
+            "value": 3.0,
+            "unit": "sessions_per_week",
+            "period": null,
+            "observed_on": "2026-10-10",
+            "period_start_known": false,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "longest_recent_run",
+            "value": 8.0,
+            "unit": "km",
+            "period": null,
+            "observed_on": "2026-10-09",
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          }
+        ],
+        "capability_at_generation": [
+          {
+            "kind": "actual_benchmark",
+            "distance": "5k",
+            "elapsed_seconds": 1800,
+            "observed_on": "2026-10-01",
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          }
+        ],
+        "commitments": [],
+        "feedback": [],
+        "recorded_decisions": [
+          {
+            "workout": "Tempo 3X1Km",
+            "status": "recorded",
+            "intention_id": "6705ac73-4254-5a58-8765-f799fabe30de",
+            "reasons": [
+              "Place this role around known commitments and preserve the approved weekly structure."
+            ],
+            "decisions": [
+              {
+                "decision_id": "76c2d9e4-9d84-525a-87a6-a1abd8dfda34",
+                "dimension": "frequency",
+                "action": "maintain",
+                "comparison_basis": [
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:average_run_distance_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:recent_runs_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:longest_recent_run",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "capability_observation",
+                    "reference_id": "training_profile:1:actual_benchmark:2026-10-01",
+                    "note": "Dated self-reported benchmark used only for pace guidance."
+                  }
+                ],
+                "target": {
+                  "minimum": 3.0,
+                  "maximum": 3.0,
+                  "unit": "runs_per_week"
+                },
+                "reasons": [
+                  "Use the exact weekly target, or the explicitly disclosed Auto fallback."
+                ],
+                "conditions": [
+                  "Completed run days count by date without inventing their distance."
+                ],
+                "unknowns": [],
+                "policy_refs": [
+                  "general-running-outlook-v1",
+                  "running-outlook-builder-v11",
+                  "running-allocation-v3",
+                  "docs/running_policy_revision_proposal.md",
+                  "docs/running_policy_research_2026_10.md#r01--weekly-progression-the-10-rule-is-not-a-proven-protection",
+                  "docs/running_policy_research_2026_10.md#r02--check-each-session-as-well-as-the-week"
+                ]
+              },
+              {
+                "decision_id": "5d8b6dfb-3bd6-5c84-8e49-910ef783c319",
+                "dimension": "weekly_volume",
+                "action": "maintain",
+                "comparison_basis": [
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:average_run_distance_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:recent_runs_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:longest_recent_run",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "capability_observation",
+                    "reference_id": "training_profile:1:actual_benchmark:2026-10-01",
+                    "note": "Dated self-reported benchmark used only for pace guidance."
+                  }
+                ],
+                "target": {
+                  "minimum": 18.0,
+                  "maximum": 18.0,
+                  "unit": "km"
+                },
+                "reasons": [
+                  "Saved self-reported baseline: 18 km/week.",
+                  "Stage establish; requested distance target: 18 km.",
+                  "Generated single-session review limit: 8.5 km; fixed quantities remain explicit.",
+                  "Full-week allocation roles: quality, easy, long; generated distance uses practical 0.5 km totals and 100 m work units.",
+                  "Keep weekly and long-run distance unchanged while placing one controlled faster section inside the long run; shared scheduling separates it from other demanding lower-body work where possible.",
+                  "Composed future running: 18 km; excludes completed distance and walking recoveries."
+                ],
+                "conditions": [
+                  "Future fixed run quantities remain authoritative; completed distance is actual only when explicitly recorded."
+                ],
+                "unknowns": [],
+                "policy_refs": [
+                  "general-running-outlook-v1",
+                  "running-outlook-builder-v11",
+                  "running-allocation-v3",
+                  "docs/running_policy_revision_proposal.md",
+                  "docs/running_policy_research_2026_10.md#r01--weekly-progression-the-10-rule-is-not-a-proven-protection",
+                  "docs/running_policy_research_2026_10.md#r02--check-each-session-as-well-as-the-week"
+                ]
+              },
+              {
+                "decision_id": "d420483f-2504-532e-8591-ba4516762096",
+                "dimension": "workout_structure",
+                "action": "introduce",
+                "comparison_basis": [
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:average_run_distance_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:recent_runs_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:longest_recent_run",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "capability_observation",
+                    "reference_id": "training_profile:1:actual_benchmark:2026-10-01",
+                    "note": "Dated self-reported benchmark used only for pace guidance."
+                  }
+                ],
+                "target": null,
+                "reasons": [
+                  "Alternate tempo and interval families for complementary, purposeful quality exposure."
+                ],
+                "conditions": [
+                  "Effort overrides pace in adverse conditions or unusual fatigue."
+                ],
+                "unknowns": [],
+                "policy_refs": [
+                  "general-running-outlook-v1",
+                  "running-outlook-builder-v11",
+                  "running-allocation-v3",
+                  "docs/running_policy_revision_proposal.md",
+                  "docs/running_policy_research_2026_10.md#r01--weekly-progression-the-10-rule-is-not-a-proven-protection",
+                  "docs/running_policy_research_2026_10.md#r02--check-each-session-as-well-as-the-week"
+                ]
+              }
+            ],
+            "original_prescription": {},
+            "limitations": [
+              "Saved rules and catalogue demands are planning heuristics, not proof of an optimal dose."
+            ]
+          }
+        ],
+        "planning_claims": [
+          {
+            "claim_id": "claim-e96a8980ed493e25",
+            "statement": "The weekly review considers overlap between planned endurance and strength demands instead of assuming that every combined session is either harmful or consequence-free.",
+            "basis": "evidence_informed_application",
+            "evidence_refs": [
+              "docs/training_policy_evidence.md#e08--concurrent-strength-and-endurance-training"
+            ],
+            "limitations": [
+              "Calendar dates and planned demand labels do not measure recovery, hourly separation, or the athlete's actual exposure."
+            ],
+            "scope": "week"
+          },
+          {
+            "claim_id": "claim-4c21d3b44d69c636",
+            "statement": "Endurance and interval session families are established training methods, while their exact rotation and dose remain contextual.",
+            "basis": "evidence_informed_application",
+            "evidence_refs": [
+              "docs/workout_composition_evidence.md#w01--running-interval-training",
+              "docs/training_policy_evidence.md#e01--running-intensity-distribution"
+            ],
+            "limitations": [
+              "The sources do not validate this exact distance, pace, interval count, or four-week sequence for this athlete."
+            ],
+            "scope": "workout"
+          },
+          {
+            "claim_id": "claim-c2d9af92fbb8230b",
+            "statement": "Weekly percentage rules do not establish a proven injury-prevention threshold; research also motivates reviewing individual-session distance changes.",
+            "basis": "evidence_informed_application",
+            "evidence_refs": [
+              "docs/running_policy_research_2026_10.md#r01--weekly-progression-the-10-rule-is-not-a-proven-protection",
+              "docs/running_policy_research_2026_10.md#r02--check-each-session-as-well-as-the-week"
+            ],
+            "limitations": [
+              "The trial concerns novices and the session-distance study is observational; neither validates this athlete's exact build rate or guarantees safety."
+            ],
+            "scope": "workout"
+          },
+          {
+            "claim_id": "claim-bc1fd4ae9675b988",
+            "statement": "Frequency-specific shares, build percentages, recovery timing and workout rotation are reviewed application heuristics, not experimentally established optimal prescriptions.",
+            "basis": "application_heuristic",
+            "evidence_refs": [],
+            "limitations": [
+              "Use the saved decision trace to explain the actual baseline, allocation and any deviation; do not infer actual distance or recovery from these prescriptions."
+            ],
+            "scope": "workout"
+          },
+          {
+            "claim_id": "claim-fb754ecec27fb45a",
+            "statement": "The saved intent, blueprint, exercise rotation, and exact dose record the application's planning choice for this prescription.",
+            "basis": "application_heuristic",
+            "evidence_refs": [],
+            "limitations": [
+              "A saved rationale makes the choice traceable; it does not turn the choice into a research finding."
+            ],
+            "scope": "workout"
+          },
+          {
+            "claim_id": "claim-6f03776a42b95b19",
+            "statement": "Displayed distances, proportions, repetitions, and pace ranges are deterministic prescriptions calculated from frozen planning inputs.",
+            "basis": "deterministic_calculation",
+            "evidence_refs": [],
+            "limitations": [
+              "A prescribed calculation is not an observed exposure or evidence of adaptation."
+            ],
+            "scope": "workout"
+          }
+        ],
+        "research": [
+          {
+            "claim": "Relevant training context from the authored evidence note; review applicability below.",
+            "passage_id": "ev-94a2acba9339536702dcb8ce",
+            "title": "Evidence Source Index",
+            "section": "Evidence Source Index / Running Intensity, Easy Runs, And Intervals / Dose-Response Relationship Between Interval Training And VO2max In Well-Trained Endurance Runners",
+            "excerpt": "- Tags: `intervals` - URL: https://pubmed.ncbi.nlm.nih.gov/33605843/ - Source type: systematic review - Main idea: Interval training effects on VO2max in well-trained runners are mixed, but interval training load appears related to VO2max changes. - Practical use: Use to periodize interval training load instead of adding intervals randomly. - Caveats: Well-trained runner evidence may not transfer perfectly to a hybrid HYROX plan.",
+            "excerpt_basis": "Excerpt from the project's authored evidence note or review, not a verbatim quotation from the linked primary source.",
+            "source_path": "knowledge/evidence_sources/sources.md",
+            "source_kind": "source_index",
+            "access_level": "authored_summary",
+            "urls": [
+              "https://pubmed.ncbi.nlm.nih.gov/33605843/"
+            ],
+            "content_hash": "b0c57485638871efa553e83e167db649f4907935a06ff9b706e3d1668db1c9c5",
+            "limitations": [
+              "Caveats: Well-trained runner evidence may not transfer perfectly to a hybrid HYROX plan."
+            ]
+          }
+        ],
+        "uncertainty": [
+          "Saved rules and catalogue demands are planning heuristics, not proof of an optimal dose."
+        ]
+      }
+    },
+    {
+      "case": "week_progression",
+      "draft": "This preview week contains 5 workouts for HYROX performance with running as a secondary goal. Use the exact weekly target, or the explicitly disclosed Auto fallback. Saved self-reported baseline: 18 km/week.",
+      "evidence_trail": {
+        "version": "explanation-evidence-trail-v1",
+        "content_version": "workout-explanation-content-v1",
+        "source_fingerprint": "d88159c7d1b6df1824ae49fef2cc1ca931a86c17736a103a8282c950206b943c",
+        "corpus_hash": "d3d2efa609734516aef1005b493814062f145737b2198f56333df5042994de63",
+        "context_kind": "preview",
+        "as_of": "2026-10-10",
+        "facts": [
+          {
+            "workout": "Tempo 3X1Km",
+            "date": "2026-10-19",
+            "source_refs": [
+              "preview:78d7be89-a2e5-4c51-b542-f5618039c352"
+            ],
+            "prescription": {
+              "purpose": "Develop controlled stamina with a dose fitted to this week.",
+              "run_format": "1.5 km warm up (7:10/km-8:30/km, RPE 2-4) \u2192 3 x 1 km work (6:05/km-6:15/km, RPE 6-7) with 120 sec walk recovery \u2192 1 km cool down (7:10/km-8:30/km, RPE 2-4)",
+              "distance_km": 5.5,
+              "duration_min": null,
+              "exercises": []
+            },
+            "outcome": null
+          },
+          {
+            "workout": "Hyrox Strength Endurance",
+            "date": "2026-10-21",
+            "source_refs": [
+              "preview:78d7be89-a2e5-4c51-b542-f5618039c352"
+            ],
+            "prescription": {
+              "purpose": "Develop hyrox strength endurance within the hybrid outlook.",
+              "run_format": null,
+              "distance_km": null,
+              "duration_min": null,
+              "exercises": [
+                {
+                  "name": "Sled push or pull",
+                  "sets": 3,
+                  "reps": null,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Combined entry. Pushing and rope pulling use different upper-body actions, so these are broad involvement labels.",
+                    "primary_muscles": [
+                      "quadriceps",
+                      "glute_max"
+                    ],
+                    "supporting_muscles": [
+                      "calves",
+                      "back",
+                      "biceps",
+                      "abdominals"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#sled_push_pull",
+                    "source_urls": [
+                      "https://hyrox.com/the-fitness-race/"
+                    ],
+                    "execution_notes": "Combined entry. Pushing and rope pulling use different upper-body actions, so these are broad involvement labels.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Wall balls",
+                  "sets": 3,
+                  "reps": 8,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Squat followed by an overhead throw. Whole-body station work is not isolated muscle training.",
+                    "primary_muscles": [
+                      "quadriceps",
+                      "glute_max",
+                      "shoulders"
+                    ],
+                    "supporting_muscles": [
+                      "triceps",
+                      "abdominals"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#wall_balls",
+                    "source_urls": [
+                      "https://hyrox.com/the-fitness-race/"
+                    ],
+                    "execution_notes": "Squat followed by an overhead throw. Whole-body station work is not isolated muscle training.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Reverse lunge",
+                  "sets": 3,
+                  "reps": 6,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Backward-stepping lunge. Shares substantial movement demands with walking lunges.",
+                    "primary_muscles": [
+                      "quadriceps",
+                      "glute_max"
+                    ],
+                    "supporting_muscles": [
+                      "glute_medius"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#reverse_lunge",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/pros/expert-articles/8807/strength-training-the-glutes-an-evidence-based-approach/"
+                    ],
+                    "execution_notes": "Backward-stepping lunge. Shares substantial movement demands with walking lunges.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Push-up",
+                  "sets": 3,
+                  "reps": 8,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Horizontal pushing with trunk stabilization. Incline and technique change difficulty.",
+                    "primary_muscles": [
+                      "chest",
+                      "triceps"
+                    ],
+                    "supporting_muscles": [
+                      "shoulders",
+                      "abdominals"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#push_up",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/everyone/exercise-library/body-part/arms/",
+                      "https://www.crossfit.com/essentials/the-burpee"
+                    ],
+                    "execution_notes": "Horizontal pushing with trunk stabilization. Incline and technique change difficulty.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Dead bug",
+                  "sets": 3,
+                  "reps": 8,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Trunk bracing while the limbs move. Anti-extension is a movement role, not a muscle name.",
+                    "primary_muscles": [
+                      "abdominals"
+                    ],
+                    "supporting_muscles": [
+                      "hip_flexors"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#dead_bug",
+                    "source_urls": [
+                      "https://www.acefitness.org/continuing-education/certified/november-2018/7120/spinal-stability-to-brace-or-not-to-brace/"
+                    ],
+                    "execution_notes": "Trunk bracing while the limbs move. Anti-extension is a movement role, not a muscle name.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                }
+              ]
+            },
+            "outcome": null
+          },
+          {
+            "workout": "Comfortable Easy",
+            "date": "2026-10-22",
+            "source_refs": [
+              "preview:78d7be89-a2e5-4c51-b542-f5618039c352"
+            ],
+            "prescription": {
+              "purpose": "Accumulate relaxed conversational aerobic running.",
+              "run_format": "5.5 km easy (7:10/km-8:30/km, RPE 2-4)",
+              "distance_km": 5.5,
+              "duration_min": null,
+              "exercises": []
+            },
+            "outcome": null
+          },
+          {
+            "workout": "Progressive Long",
+            "date": "2026-10-23",
+            "source_refs": [
+              "preview:78d7be89-a2e5-4c51-b542-f5618039c352"
+            ],
+            "prescription": {
+              "purpose": "Develop endurance with an easy run that finishes at a controlled moderate pace.",
+              "run_format": "5.5 km easy (7:10/km-8:30/km, RPE 2-4) \u2192 1.5 km work (6:25/km-6:45/km, RPE 4-5)",
+              "distance_km": 7.0,
+              "duration_min": null,
+              "exercises": []
+            },
+            "outcome": null
+          },
+          {
+            "workout": "Lower Body Strength",
+            "date": "2026-10-25",
+            "source_refs": [
+              "preview:78d7be89-a2e5-4c51-b542-f5618039c352"
+            ],
+            "prescription": {
+              "purpose": "Develop lower body strength within the hybrid outlook.",
+              "run_format": null,
+              "distance_km": null,
+              "duration_min": null,
+              "exercises": [
+                {
+                  "name": "Romanian deadlift",
+                  "sets": 3,
+                  "reps": 6,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Hip hinge. Back muscles help hold the trunk position.",
+                    "primary_muscles": [
+                      "hamstrings",
+                      "glute_max"
+                    ],
+                    "supporting_muscles": [
+                      "spinal_erectors"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#romanian_deadlift",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/everyone/exercise-library/317/romanian-deadlift/"
+                    ],
+                    "execution_notes": "Hip hinge. Back muscles help hold the trunk position.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Goblet squat",
+                  "sets": 3,
+                  "reps": 8,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Knee and hip extension with the weight held in front of the chest.",
+                    "primary_muscles": [
+                      "quadriceps",
+                      "glute_max"
+                    ],
+                    "supporting_muscles": [
+                      "abdominals",
+                      "spinal_erectors"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#goblet_squat",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/everyone/exercise-library/362/goblet-squat/"
+                    ],
+                    "execution_notes": "Knee and hip extension with the weight held in front of the chest.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Hip thrust",
+                  "sets": 3,
+                  "reps": 8,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Bench-supported hip extension. Setup and knee angle affect muscle contribution.",
+                    "primary_muscles": [
+                      "glute_max"
+                    ],
+                    "supporting_muscles": [
+                      "hamstrings",
+                      "abdominals"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#hip_thrust",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/everyone/exercise-library/367/elevated-glute-bridge/"
+                    ],
+                    "execution_notes": "Bench-supported hip extension. Setup and knee angle affect muscle contribution.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Controlled step-down",
+                  "sets": 3,
+                  "reps": 8,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Controls the descent from a step with hip and knee stabilization.",
+                    "primary_muscles": [
+                      "quadriceps"
+                    ],
+                    "supporting_muscles": [
+                      "glute_max",
+                      "glute_medius"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#controlled_step_down",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/everyone/exercise-library/28/step-up/"
+                    ],
+                    "execution_notes": "Controls the descent from a step with hip and knee stabilization.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Calf raise",
+                  "sets": 3,
+                  "reps": 10,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Plantar flexion. Straight- and bent-knee variants change emphasis within the calf muscles.",
+                    "primary_muscles": [
+                      "calves"
+                    ],
+                    "supporting_muscles": [],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#calf_raise",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/everyone/exercise-library/73/standing-calf-raises-wall/"
+                    ],
+                    "execution_notes": "Plantar flexion. Straight- and bent-knee variants change emphasis within the calf muscles.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                }
+              ]
+            },
+            "outcome": null
+          }
+        ],
+        "goals": [
+          {
+            "id": "ed14718c-d5bb-5b78-b31b-e454c2a66ec2",
+            "title": "HYROX performance",
+            "focus_key": "hyrox.performance",
+            "intent": "prepare",
+            "priority": 1,
+            "status": "active",
+            "target": null,
+            "deadline": null,
+            "revision": 1
+          },
+          {
+            "id": "4016e2bc-cf99-5996-9da7-f4f0bd047ef3",
+            "title": "General running improvement",
+            "focus_key": "running.performance",
+            "intent": "improve",
+            "priority": 2,
+            "status": "active",
+            "target": null,
+            "deadline": null,
+            "revision": 1
+          }
+        ],
+        "current_declared_baseline": [
+          {
+            "metric": "average_run_distance_per_week",
+            "value": 18.0,
+            "unit": "km_per_week",
+            "period": {
+              "start_date": "2026-09-20",
+              "end_date": "2026-10-10",
+              "boundary": "local_calendar_date"
+            },
+            "observed_on": null,
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "recent_runs_per_week",
+            "value": 3.0,
+            "unit": "sessions_per_week",
+            "period": null,
+            "observed_on": "2026-10-10",
+            "period_start_known": false,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "longest_recent_run",
+            "value": 8.0,
+            "unit": "km",
+            "period": null,
+            "observed_on": "2026-10-09",
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          }
+        ],
+        "baseline_at_generation": [
+          {
+            "metric": "average_run_distance_per_week",
+            "value": 18.0,
+            "unit": "km_per_week",
+            "period": {
+              "start_date": "2026-09-20",
+              "end_date": "2026-10-10",
+              "boundary": "local_calendar_date"
+            },
+            "observed_on": null,
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "recent_runs_per_week",
+            "value": 3.0,
+            "unit": "sessions_per_week",
+            "period": null,
+            "observed_on": "2026-10-10",
+            "period_start_known": false,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "longest_recent_run",
+            "value": 8.0,
+            "unit": "km",
+            "period": null,
+            "observed_on": "2026-10-09",
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          }
+        ],
+        "capability_at_generation": [
+          {
+            "kind": "actual_benchmark",
+            "distance": "5k",
+            "elapsed_seconds": 1800,
+            "observed_on": "2026-10-01",
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          }
+        ],
+        "commitments": [],
+        "feedback": [],
+        "recorded_decisions": [
+          {
+            "workout": "Tempo 3X1Km",
+            "status": "recorded",
+            "intention_id": "6705ac73-4254-5a58-8765-f799fabe30de",
+            "reasons": [
+              "Place this role around known commitments and preserve the approved weekly structure."
+            ],
+            "decisions": [
+              {
+                "decision_id": "76c2d9e4-9d84-525a-87a6-a1abd8dfda34",
+                "dimension": "frequency",
+                "action": "maintain",
+                "comparison_basis": [
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:average_run_distance_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:recent_runs_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:longest_recent_run",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "capability_observation",
+                    "reference_id": "training_profile:1:actual_benchmark:2026-10-01",
+                    "note": "Dated self-reported benchmark used only for pace guidance."
+                  }
+                ],
+                "target": {
+                  "minimum": 3.0,
+                  "maximum": 3.0,
+                  "unit": "runs_per_week"
+                },
+                "reasons": [
+                  "Use the exact weekly target, or the explicitly disclosed Auto fallback."
+                ],
+                "conditions": [
+                  "Completed run days count by date without inventing their distance."
+                ],
+                "unknowns": [],
+                "policy_refs": [
+                  "general-running-outlook-v1",
+                  "running-outlook-builder-v11",
+                  "running-allocation-v3",
+                  "docs/running_policy_revision_proposal.md",
+                  "docs/running_policy_research_2026_10.md#r01--weekly-progression-the-10-rule-is-not-a-proven-protection",
+                  "docs/running_policy_research_2026_10.md#r02--check-each-session-as-well-as-the-week"
+                ]
+              },
+              {
+                "decision_id": "5d8b6dfb-3bd6-5c84-8e49-910ef783c319",
+                "dimension": "weekly_volume",
+                "action": "maintain",
+                "comparison_basis": [
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:average_run_distance_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:recent_runs_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:longest_recent_run",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "capability_observation",
+                    "reference_id": "training_profile:1:actual_benchmark:2026-10-01",
+                    "note": "Dated self-reported benchmark used only for pace guidance."
+                  }
+                ],
+                "target": {
+                  "minimum": 18.0,
+                  "maximum": 18.0,
+                  "unit": "km"
+                },
+                "reasons": [
+                  "Saved self-reported baseline: 18 km/week.",
+                  "Stage establish; requested distance target: 18 km.",
+                  "Generated single-session review limit: 8.5 km; fixed quantities remain explicit.",
+                  "Full-week allocation roles: quality, easy, long; generated distance uses practical 0.5 km totals and 100 m work units.",
+                  "Keep weekly and long-run distance unchanged while placing one controlled faster section inside the long run; shared scheduling separates it from other demanding lower-body work where possible.",
+                  "Composed future running: 18 km; excludes completed distance and walking recoveries."
+                ],
+                "conditions": [
+                  "Future fixed run quantities remain authoritative; completed distance is actual only when explicitly recorded."
+                ],
+                "unknowns": [],
+                "policy_refs": [
+                  "general-running-outlook-v1",
+                  "running-outlook-builder-v11",
+                  "running-allocation-v3",
+                  "docs/running_policy_revision_proposal.md",
+                  "docs/running_policy_research_2026_10.md#r01--weekly-progression-the-10-rule-is-not-a-proven-protection",
+                  "docs/running_policy_research_2026_10.md#r02--check-each-session-as-well-as-the-week"
+                ]
+              },
+              {
+                "decision_id": "d420483f-2504-532e-8591-ba4516762096",
+                "dimension": "workout_structure",
+                "action": "introduce",
+                "comparison_basis": [
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:average_run_distance_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:recent_runs_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:longest_recent_run",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "capability_observation",
+                    "reference_id": "training_profile:1:actual_benchmark:2026-10-01",
+                    "note": "Dated self-reported benchmark used only for pace guidance."
+                  }
+                ],
+                "target": null,
+                "reasons": [
+                  "Alternate tempo and interval families for complementary, purposeful quality exposure."
+                ],
+                "conditions": [
+                  "Effort overrides pace in adverse conditions or unusual fatigue."
+                ],
+                "unknowns": [],
+                "policy_refs": [
+                  "general-running-outlook-v1",
+                  "running-outlook-builder-v11",
+                  "running-allocation-v3",
+                  "docs/running_policy_revision_proposal.md",
+                  "docs/running_policy_research_2026_10.md#r01--weekly-progression-the-10-rule-is-not-a-proven-protection",
+                  "docs/running_policy_research_2026_10.md#r02--check-each-session-as-well-as-the-week"
+                ]
+              }
+            ],
+            "original_prescription": {},
+            "limitations": [
+              "Saved rules and catalogue demands are planning heuristics, not proof of an optimal dose."
+            ]
+          },
+          {
+            "workout": "Hyrox Strength Endurance",
+            "status": "recorded",
+            "intention_id": "8edbfb79-c1b7-5ee7-a977-6e2acf8b54f3",
+            "reasons": [
+              "Fill the remaining saved Strength/HYROX day target with a deterministic, reviewable family.",
+              "no modifier was inferred automatically",
+              "archetype hyrox: explicitly preferred",
+              "slot hyrox_station: selected exact exercise sled_push_pull",
+              "slot hyrox_station: sled_push_pull passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable.",
+              "slot hyrox_station: selected exact exercise wall_balls",
+              "slot hyrox_station: wall_balls passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable.",
+              "slot hyrox_strength_anchor: selected exact exercise reverse_lunge",
+              "slot hyrox_strength_anchor: reverse_lunge passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable.",
+              "slot hyrox_upper_support: selected exact exercise push_up",
+              "slot hyrox_upper_support: push_up passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable.",
+              "slot hyrox_trunk_support: selected exact exercise dead_bug",
+              "slot hyrox_trunk_support: dead_bug passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable."
+            ],
+            "decisions": [
+              {
+                "decision_id": "7b51a2d5-82cd-53d3-b417-97f4a70994ac",
+                "dimension": "strength_frequency",
+                "action": "maintain",
+                "reasons": [
+                  "Respect the saved exact category target or keep the Auto recommendation separate from the target."
+                ],
+                "conditions": [],
+                "policy_refs": [
+                  "hybrid-outlook-v3",
+                  "weekly-day-counts-v1"
+                ],
+                "unknowns": []
+              },
+              {
+                "decision_id": "6c29b8d3-6da7-529e-a8b4-9974ed2f6170",
+                "dimension": "session_family",
+                "action": "introduce",
+                "reasons": [
+                  "Preserve explicit fixed Strength/HYROX commitments and fill only the remaining target days.",
+                  "Use general strength as the base with purposeful station emphasis for a HYROX goal."
+                ],
+                "conditions": [
+                  "HYROX sessions are coordinated with running and strength demand by the shared scheduler."
+                ],
+                "policy_refs": [
+                  "hybrid-outlook-v3",
+                  "docs/workout_planning_architecture.md"
+                ],
+                "unknowns": []
+              }
+            ],
+            "original_prescription": {},
+            "limitations": [
+              "Saved rules and catalogue demands are planning heuristics, not proof of an optimal dose."
+            ]
+          },
+          {
+            "workout": "Comfortable Easy",
+            "status": "recorded",
+            "intention_id": "1f1369f4-7756-5043-bf8c-0b1ef2216f80",
+            "reasons": [
+              "Place this role around known commitments and preserve the approved weekly structure."
+            ],
+            "decisions": [
+              {
+                "decision_id": "76c2d9e4-9d84-525a-87a6-a1abd8dfda34",
+                "dimension": "frequency",
+                "action": "maintain",
+                "comparison_basis": [
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:average_run_distance_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:recent_runs_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:longest_recent_run",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "capability_observation",
+                    "reference_id": "training_profile:1:actual_benchmark:2026-10-01",
+                    "note": "Dated self-reported benchmark used only for pace guidance."
+                  }
+                ],
+                "target": {
+                  "minimum": 3.0,
+                  "maximum": 3.0,
+                  "unit": "runs_per_week"
+                },
+                "reasons": [
+                  "Use the exact weekly target, or the explicitly disclosed Auto fallback."
+                ],
+                "conditions": [
+                  "Completed run days count by date without inventing their distance."
+                ],
+                "unknowns": [],
+                "policy_refs": [
+                  "general-running-outlook-v1",
+                  "running-outlook-builder-v11",
+                  "running-allocation-v3",
+                  "docs/running_policy_revision_proposal.md",
+                  "docs/running_policy_research_2026_10.md#r01--weekly-progression-the-10-rule-is-not-a-proven-protection",
+                  "docs/running_policy_research_2026_10.md#r02--check-each-session-as-well-as-the-week"
+                ]
+              },
+              {
+                "decision_id": "5d8b6dfb-3bd6-5c84-8e49-910ef783c319",
+                "dimension": "weekly_volume",
+                "action": "maintain",
+                "comparison_basis": [
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:average_run_distance_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:recent_runs_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:longest_recent_run",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "capability_observation",
+                    "reference_id": "training_profile:1:actual_benchmark:2026-10-01",
+                    "note": "Dated self-reported benchmark used only for pace guidance."
+                  }
+                ],
+                "target": {
+                  "minimum": 18.0,
+                  "maximum": 18.0,
+                  "unit": "km"
+                },
+                "reasons": [
+                  "Saved self-reported baseline: 18 km/week.",
+                  "Stage establish; requested distance target: 18 km.",
+                  "Generated single-session review limit: 8.5 km; fixed quantities remain explicit.",
+                  "Full-week allocation roles: quality, easy, long; generated distance uses practical 0.5 km totals and 100 m work units.",
+                  "Keep weekly and long-run distance unchanged while placing one controlled faster section inside the long run; shared scheduling separates it from other demanding lower-body work where possible.",
+                  "Composed future running: 18 km; excludes completed distance and walking recoveries."
+                ],
+                "conditions": [
+                  "Future fixed run quantities remain authoritative; completed distance is actual only when explicitly recorded."
+                ],
+                "unknowns": [],
+                "policy_refs": [
+                  "general-running-outlook-v1",
+                  "running-outlook-builder-v11",
+                  "running-allocation-v3",
+                  "docs/running_policy_revision_proposal.md",
+                  "docs/running_policy_research_2026_10.md#r01--weekly-progression-the-10-rule-is-not-a-proven-protection",
+                  "docs/running_policy_research_2026_10.md#r02--check-each-session-as-well-as-the-week"
+                ]
+              },
+              {
+                "decision_id": "d420483f-2504-532e-8591-ba4516762096",
+                "dimension": "workout_structure",
+                "action": "introduce",
+                "comparison_basis": [
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:average_run_distance_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:recent_runs_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:longest_recent_run",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "capability_observation",
+                    "reference_id": "training_profile:1:actual_benchmark:2026-10-01",
+                    "note": "Dated self-reported benchmark used only for pace guidance."
+                  }
+                ],
+                "target": null,
+                "reasons": [
+                  "Alternate tempo and interval families for complementary, purposeful quality exposure."
+                ],
+                "conditions": [
+                  "Effort overrides pace in adverse conditions or unusual fatigue."
+                ],
+                "unknowns": [],
+                "policy_refs": [
+                  "general-running-outlook-v1",
+                  "running-outlook-builder-v11",
+                  "running-allocation-v3",
+                  "docs/running_policy_revision_proposal.md",
+                  "docs/running_policy_research_2026_10.md#r01--weekly-progression-the-10-rule-is-not-a-proven-protection",
+                  "docs/running_policy_research_2026_10.md#r02--check-each-session-as-well-as-the-week"
+                ]
+              }
+            ],
+            "original_prescription": {},
+            "limitations": [
+              "Saved rules and catalogue demands are planning heuristics, not proof of an optimal dose."
+            ]
+          },
+          {
+            "workout": "Progressive Long",
+            "status": "recorded",
+            "intention_id": "aeaabf56-696d-5eca-a04a-9ad2a9a22d1b",
+            "reasons": [
+              "Place this role around known commitments and preserve the approved weekly structure."
+            ],
+            "decisions": [
+              {
+                "decision_id": "76c2d9e4-9d84-525a-87a6-a1abd8dfda34",
+                "dimension": "frequency",
+                "action": "maintain",
+                "comparison_basis": [
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:average_run_distance_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:recent_runs_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:longest_recent_run",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "capability_observation",
+                    "reference_id": "training_profile:1:actual_benchmark:2026-10-01",
+                    "note": "Dated self-reported benchmark used only for pace guidance."
+                  }
+                ],
+                "target": {
+                  "minimum": 3.0,
+                  "maximum": 3.0,
+                  "unit": "runs_per_week"
+                },
+                "reasons": [
+                  "Use the exact weekly target, or the explicitly disclosed Auto fallback."
+                ],
+                "conditions": [
+                  "Completed run days count by date without inventing their distance."
+                ],
+                "unknowns": [],
+                "policy_refs": [
+                  "general-running-outlook-v1",
+                  "running-outlook-builder-v11",
+                  "running-allocation-v3",
+                  "docs/running_policy_revision_proposal.md",
+                  "docs/running_policy_research_2026_10.md#r01--weekly-progression-the-10-rule-is-not-a-proven-protection",
+                  "docs/running_policy_research_2026_10.md#r02--check-each-session-as-well-as-the-week"
+                ]
+              },
+              {
+                "decision_id": "5d8b6dfb-3bd6-5c84-8e49-910ef783c319",
+                "dimension": "weekly_volume",
+                "action": "maintain",
+                "comparison_basis": [
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:average_run_distance_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:recent_runs_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:longest_recent_run",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "capability_observation",
+                    "reference_id": "training_profile:1:actual_benchmark:2026-10-01",
+                    "note": "Dated self-reported benchmark used only for pace guidance."
+                  }
+                ],
+                "target": {
+                  "minimum": 18.0,
+                  "maximum": 18.0,
+                  "unit": "km"
+                },
+                "reasons": [
+                  "Saved self-reported baseline: 18 km/week.",
+                  "Stage establish; requested distance target: 18 km.",
+                  "Generated single-session review limit: 8.5 km; fixed quantities remain explicit.",
+                  "Full-week allocation roles: quality, easy, long; generated distance uses practical 0.5 km totals and 100 m work units.",
+                  "Keep weekly and long-run distance unchanged while placing one controlled faster section inside the long run; shared scheduling separates it from other demanding lower-body work where possible.",
+                  "Composed future running: 18 km; excludes completed distance and walking recoveries."
+                ],
+                "conditions": [
+                  "Future fixed run quantities remain authoritative; completed distance is actual only when explicitly recorded."
+                ],
+                "unknowns": [],
+                "policy_refs": [
+                  "general-running-outlook-v1",
+                  "running-outlook-builder-v11",
+                  "running-allocation-v3",
+                  "docs/running_policy_revision_proposal.md",
+                  "docs/running_policy_research_2026_10.md#r01--weekly-progression-the-10-rule-is-not-a-proven-protection",
+                  "docs/running_policy_research_2026_10.md#r02--check-each-session-as-well-as-the-week"
+                ]
+              },
+              {
+                "decision_id": "d420483f-2504-532e-8591-ba4516762096",
+                "dimension": "workout_structure",
+                "action": "introduce",
+                "comparison_basis": [
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:average_run_distance_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:recent_runs_per_week",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "declared_baseline",
+                    "reference_id": "training_profile:1:longest_recent_run",
+                    "note": "Self-reported baseline; completed actual dose may remain unknown."
+                  },
+                  {
+                    "kind": "capability_observation",
+                    "reference_id": "training_profile:1:actual_benchmark:2026-10-01",
+                    "note": "Dated self-reported benchmark used only for pace guidance."
+                  }
+                ],
+                "target": null,
+                "reasons": [
+                  "Alternate tempo and interval families for complementary, purposeful quality exposure."
+                ],
+                "conditions": [
+                  "Effort overrides pace in adverse conditions or unusual fatigue."
+                ],
+                "unknowns": [],
+                "policy_refs": [
+                  "general-running-outlook-v1",
+                  "running-outlook-builder-v11",
+                  "running-allocation-v3",
+                  "docs/running_policy_revision_proposal.md",
+                  "docs/running_policy_research_2026_10.md#r01--weekly-progression-the-10-rule-is-not-a-proven-protection",
+                  "docs/running_policy_research_2026_10.md#r02--check-each-session-as-well-as-the-week"
+                ]
+              }
+            ],
+            "original_prescription": {},
+            "limitations": [
+              "Saved rules and catalogue demands are planning heuristics, not proof of an optimal dose."
+            ]
+          },
+          {
+            "workout": "Lower Body Strength",
+            "status": "recorded",
+            "intention_id": "a1f4927e-3235-511c-9b69-0c21e25f1418",
+            "reasons": [
+              "Fill the remaining saved Strength/HYROX day target with a deterministic, reviewable family.",
+              "no modifier was inferred automatically",
+              "archetype lower_body: explicitly preferred",
+              "slot lower_hinge: selected exact exercise romanian_deadlift",
+              "slot lower_hinge: romanian_deadlift passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable.",
+              "slot lower_knee_dominant: selected exact exercise goblet_squat",
+              "slot lower_knee_dominant: goblet_squat passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable.",
+              "slot lower_hip_extension: skipped glute_biased_back_extension: movement family hinge already filled",
+              "slot lower_hip_extension: selected exact exercise hip_thrust",
+              "slot lower_hip_extension: hip_thrust passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable.",
+              "slot lower_support: selected exact exercise controlled_step_down",
+              "slot lower_support: controlled_step_down passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable.",
+              "slot lower_support: selected exact exercise calf_raise",
+              "slot lower_support: calf_raise passed pattern/role, equipment, exclusion and conflict checks; selection used preference rank, blueprint priority and exact-key order, with the recorded rotation if applicable."
+            ],
+            "decisions": [
+              {
+                "decision_id": "7b51a2d5-82cd-53d3-b417-97f4a70994ac",
+                "dimension": "strength_frequency",
+                "action": "maintain",
+                "reasons": [
+                  "Respect the saved exact category target or keep the Auto recommendation separate from the target."
+                ],
+                "conditions": [],
+                "policy_refs": [
+                  "hybrid-outlook-v3",
+                  "weekly-day-counts-v1"
+                ],
+                "unknowns": []
+              },
+              {
+                "decision_id": "6c29b8d3-6da7-529e-a8b4-9974ed2f6170",
+                "dimension": "session_family",
+                "action": "introduce",
+                "reasons": [
+                  "Preserve explicit fixed Strength/HYROX commitments and fill only the remaining target days.",
+                  "Use general strength as the base with purposeful station emphasis for a HYROX goal."
+                ],
+                "conditions": [
+                  "HYROX sessions are coordinated with running and strength demand by the shared scheduler."
+                ],
+                "policy_refs": [
+                  "hybrid-outlook-v3",
+                  "docs/workout_planning_architecture.md"
+                ],
+                "unknowns": []
+              }
+            ],
+            "original_prescription": {},
+            "limitations": [
+              "Saved rules and catalogue demands are planning heuristics, not proof of an optimal dose."
+            ]
+          }
+        ],
+        "planning_claims": [
+          {
+            "claim_id": "claim-e96a8980ed493e25",
+            "statement": "The weekly review considers overlap between planned endurance and strength demands instead of assuming that every combined session is either harmful or consequence-free.",
+            "basis": "evidence_informed_application",
+            "evidence_refs": [
+              "docs/training_policy_evidence.md#e08--concurrent-strength-and-endurance-training"
+            ],
+            "limitations": [
+              "Calendar dates and planned demand labels do not measure recovery, hourly separation, or the athlete's actual exposure."
+            ],
+            "scope": "week"
+          },
+          {
+            "claim_id": "claim-4c21d3b44d69c636",
+            "statement": "Endurance and interval session families are established training methods, while their exact rotation and dose remain contextual.",
+            "basis": "evidence_informed_application",
+            "evidence_refs": [
+              "docs/workout_composition_evidence.md#w01--running-interval-training",
+              "docs/training_policy_evidence.md#e01--running-intensity-distribution"
+            ],
+            "limitations": [
+              "The sources do not validate this exact distance, pace, interval count, or four-week sequence for this athlete."
+            ],
+            "scope": "workout"
+          },
+          {
+            "claim_id": "claim-c2d9af92fbb8230b",
+            "statement": "Weekly percentage rules do not establish a proven injury-prevention threshold; research also motivates reviewing individual-session distance changes.",
+            "basis": "evidence_informed_application",
+            "evidence_refs": [
+              "docs/running_policy_research_2026_10.md#r01--weekly-progression-the-10-rule-is-not-a-proven-protection",
+              "docs/running_policy_research_2026_10.md#r02--check-each-session-as-well-as-the-week"
+            ],
+            "limitations": [
+              "The trial concerns novices and the session-distance study is observational; neither validates this athlete's exact build rate or guarantees safety."
+            ],
+            "scope": "workout"
+          },
+          {
+            "claim_id": "claim-bc1fd4ae9675b988",
+            "statement": "Frequency-specific shares, build percentages, recovery timing and workout rotation are reviewed application heuristics, not experimentally established optimal prescriptions.",
+            "basis": "application_heuristic",
+            "evidence_refs": [],
+            "limitations": [
+              "Use the saved decision trace to explain the actual baseline, allocation and any deviation; do not infer actual distance or recovery from these prescriptions."
+            ],
+            "scope": "workout"
+          },
+          {
+            "claim_id": "claim-fb754ecec27fb45a",
+            "statement": "The saved intent, blueprint, exercise rotation, and exact dose record the application's planning choice for this prescription.",
+            "basis": "application_heuristic",
+            "evidence_refs": [],
+            "limitations": [
+              "A saved rationale makes the choice traceable; it does not turn the choice into a research finding."
+            ],
+            "scope": "workout"
+          },
+          {
+            "claim_id": "claim-6f03776a42b95b19",
+            "statement": "Displayed distances, proportions, repetitions, and pace ranges are deterministic prescriptions calculated from frozen planning inputs.",
+            "basis": "deterministic_calculation",
+            "evidence_refs": [],
+            "limitations": [
+              "A prescribed calculation is not an observed exposure or evidence of adaptation."
+            ],
+            "scope": "workout"
+          },
+          {
+            "claim_id": "claim-76e8fee8753ed957",
+            "statement": "HYROX performance combines repeated running with station demands, so event-specific exposure and general strength can have distinct planning roles.",
+            "basis": "evidence_informed_application",
+            "evidence_refs": [
+              "docs/workout_composition_evidence.md#w04--hyrox-rules-are-not-training-doses",
+              "docs/workout_composition_evidence.md#w05--hyrox-race-demands-newer-observational-evidence"
+            ],
+            "limitations": [
+              "Available HYROX evidence is mainly descriptive and does not establish an optimal weekly workout structure."
+            ],
+            "scope": "workout"
+          },
+          {
+            "claim_id": "claim-07e9172c7f8d5dc2",
+            "statement": "Resistance-training methods can support strength, hypertrophy, power, or running-economy aims when the programme and loading match those aims.",
+            "basis": "evidence_supported_principle",
+            "evidence_refs": [
+              "docs/workout_composition_evidence.md#w03--general-resistance-training",
+              "docs/training_policy_evidence.md#e10--strength-and-plyometrics-supporting-running"
+            ],
+            "limitations": [
+              "The evidence does not establish that this exact exercise combination, repetition prescription, or unknown load is optimal."
+            ],
+            "scope": "workout"
+          }
+        ],
+        "research": [
+          {
+            "claim": "Relevant training context from the authored evidence note; review applicability below.",
+            "passage_id": "ev-3f739b4c7ce70a0a7e9178c7",
+            "title": "Evidence Source Index",
+            "section": "Evidence Source Index / Concurrent Strength And Endurance Training / Strength-Endurance Versus Endurance-Strength Sequence",
+            "excerpt": "- Tags: `concurrent-training` - URL: https://pubmed.ncbi.nlm.nih.gov/28783467/ - Source type: systematic review with meta-analysis - Main idea: Doing strength before endurance may better support lower-body strength adaptation, while aerobic capacity was not strongly affected by order. - Practical use: Use for same-day ordering when strength is the priority. - Caveats: Sequence effects are not the only scheduling concern; fatigue and session quality matter.",
+            "excerpt_basis": "Excerpt from the project's authored evidence note or review, not a verbatim quotation from the linked primary source.",
+            "source_path": "knowledge/evidence_sources/sources.md",
+            "source_kind": "source_index",
+            "access_level": "authored_summary",
+            "urls": [
+              "https://pubmed.ncbi.nlm.nih.gov/28783467/"
+            ],
+            "content_hash": "6ebfb69eafbad70d5f80f4ba7e9134a3205858ac2c26d7812e1198056e84acd0",
+            "limitations": [
+              "Caveats: Sequence effects are not the only scheduling concern; fatigue and session quality matter."
+            ]
+          }
+        ],
+        "uncertainty": [
+          "Saved rules and catalogue demands are planning heuristics, not proof of an optimal dose."
+        ]
+      }
+    },
+    {
+      "case": "older_missing_reason",
+      "draft": "Lower Body Strength (2026-10-25): Develop lower body strength within the hybrid outlook. The plan's saved priorities are HYROX performance, then General running improvement. In the saved week it follows Progressive Long on Friday. Romanian deadlift: Hip hinge. Back muscles help hold the trunk position. Goblet squat: Knee and hip extension with the weight held in front of the chest. The original selection reason was not recorded. These documented exercise descriptions explain general roles only.",
+      "evidence_trail": {
+        "version": "explanation-evidence-trail-v1",
+        "content_version": "workout-explanation-content-v1",
+        "source_fingerprint": "d88159c7d1b6df1824ae49fef2cc1ca931a86c17736a103a8282c950206b943c",
+        "corpus_hash": "875eb540737703959c8e98ab19edd69ebe86cca507986c8a2489525614fc9141",
+        "context_kind": "preview",
+        "as_of": "2026-10-10",
+        "facts": [
+          {
+            "workout": "Lower Body Strength",
+            "date": "2026-10-25",
+            "source_refs": [
+              "preview:78d7be89-a2e5-4c51-b542-f5618039c352"
+            ],
+            "prescription": {
+              "purpose": "Develop lower body strength within the hybrid outlook.",
+              "run_format": null,
+              "distance_km": null,
+              "duration_min": null,
+              "exercises": [
+                {
+                  "name": "Romanian deadlift",
+                  "sets": 3,
+                  "reps": 6,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Hip hinge. Back muscles help hold the trunk position.",
+                    "primary_muscles": [
+                      "hamstrings",
+                      "glute_max"
+                    ],
+                    "supporting_muscles": [
+                      "spinal_erectors"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#romanian_deadlift",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/everyone/exercise-library/317/romanian-deadlift/"
+                    ],
+                    "execution_notes": "Hip hinge. Back muscles help hold the trunk position.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Goblet squat",
+                  "sets": 3,
+                  "reps": 8,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Knee and hip extension with the weight held in front of the chest.",
+                    "primary_muscles": [
+                      "quadriceps",
+                      "glute_max"
+                    ],
+                    "supporting_muscles": [
+                      "abdominals",
+                      "spinal_erectors"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#goblet_squat",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/everyone/exercise-library/362/goblet-squat/"
+                    ],
+                    "execution_notes": "Knee and hip extension with the weight held in front of the chest.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Hip thrust",
+                  "sets": 3,
+                  "reps": 8,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Bench-supported hip extension. Setup and knee angle affect muscle contribution.",
+                    "primary_muscles": [
+                      "glute_max"
+                    ],
+                    "supporting_muscles": [
+                      "hamstrings",
+                      "abdominals"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#hip_thrust",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/everyone/exercise-library/367/elevated-glute-bridge/"
+                    ],
+                    "execution_notes": "Bench-supported hip extension. Setup and knee angle affect muscle contribution.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Controlled step-down",
+                  "sets": 3,
+                  "reps": 8,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Controls the descent from a step with hip and knee stabilization.",
+                    "primary_muscles": [
+                      "quadriceps"
+                    ],
+                    "supporting_muscles": [
+                      "glute_max",
+                      "glute_medius"
+                    ],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#controlled_step_down",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/everyone/exercise-library/28/step-up/"
+                    ],
+                    "execution_notes": "Controls the descent from a step with hip and knee stabilization.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                },
+                {
+                  "name": "Calf raise",
+                  "sets": 3,
+                  "reps": 10,
+                  "description": {
+                    "version": "workout-explanation-content-v1",
+                    "basis": "Documented catalogue description; not a recorded selection reason.",
+                    "description": "Plantar flexion. Straight- and bent-knee variants change emphasis within the calf muscles.",
+                    "primary_muscles": [
+                      "calves"
+                    ],
+                    "supporting_muscles": [],
+                    "source_ref": "knowledge/workout_library/exercise_catalog.yaml#calf_raise",
+                    "source_urls": [
+                      "https://www.acefitness.org/resources/everyone/exercise-library/73/standing-calf-raises-wall/"
+                    ],
+                    "execution_notes": "Plantar flexion. Straight- and bent-knee variants change emphasis within the calf muscles.",
+                    "limitations": "Technique, loading and variant affect involvement; these are descriptive roles, not measured muscle activation."
+                  }
+                }
+              ]
+            },
+            "outcome": null
+          }
+        ],
+        "goals": [
+          {
+            "id": "ed14718c-d5bb-5b78-b31b-e454c2a66ec2",
+            "title": "HYROX performance",
+            "focus_key": "hyrox.performance",
+            "intent": "prepare",
+            "priority": 1,
+            "status": "active",
+            "target": null,
+            "deadline": null,
+            "revision": 1
+          },
+          {
+            "id": "4016e2bc-cf99-5996-9da7-f4f0bd047ef3",
+            "title": "General running improvement",
+            "focus_key": "running.performance",
+            "intent": "improve",
+            "priority": 2,
+            "status": "active",
+            "target": null,
+            "deadline": null,
+            "revision": 1
+          }
+        ],
+        "current_declared_baseline": [
+          {
+            "metric": "average_run_distance_per_week",
+            "value": 18.0,
+            "unit": "km_per_week",
+            "period": {
+              "start_date": "2026-09-20",
+              "end_date": "2026-10-10",
+              "boundary": "local_calendar_date"
+            },
+            "observed_on": null,
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "recent_runs_per_week",
+            "value": 3.0,
+            "unit": "sessions_per_week",
+            "period": null,
+            "observed_on": "2026-10-10",
+            "period_start_known": false,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "longest_recent_run",
+            "value": 8.0,
+            "unit": "km",
+            "period": null,
+            "observed_on": "2026-10-09",
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          }
+        ],
+        "baseline_at_generation": [
+          {
+            "metric": "average_run_distance_per_week",
+            "value": 18.0,
+            "unit": "km_per_week",
+            "period": {
+              "start_date": "2026-09-20",
+              "end_date": "2026-10-10",
+              "boundary": "local_calendar_date"
+            },
+            "observed_on": null,
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "recent_runs_per_week",
+            "value": 3.0,
+            "unit": "sessions_per_week",
+            "period": null,
+            "observed_on": "2026-10-10",
+            "period_start_known": false,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          },
+          {
+            "metric": "longest_recent_run",
+            "value": 8.0,
+            "unit": "km",
+            "period": null,
+            "observed_on": "2026-10-09",
+            "period_start_known": true,
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          }
+        ],
+        "capability_at_generation": [
+          {
+            "kind": "actual_benchmark",
+            "distance": "5k",
+            "elapsed_seconds": 1800,
+            "observed_on": "2026-10-01",
+            "source": {
+              "kind": "training_profile",
+              "source_id": "training_profile:1",
+              "revision": 1,
+              "record_semantics": "current_revision"
+            }
+          }
+        ],
+        "commitments": [],
+        "feedback": [],
+        "recorded_decisions": [
+          {
+            "workout": "Lower Body Strength",
+            "status": "unavailable",
+            "intention_id": null,
+            "reasons": [],
+            "decisions": [],
+            "original_prescription": {},
+            "limitations": [
+              "The original selection reason was not recorded."
+            ]
+          }
+        ],
+        "planning_claims": [
+          {
+            "claim_id": "claim-e96a8980ed493e25",
+            "statement": "The weekly review considers overlap between planned endurance and strength demands instead of assuming that every combined session is either harmful or consequence-free.",
+            "basis": "evidence_informed_application",
+            "evidence_refs": [
+              "docs/training_policy_evidence.md#e08--concurrent-strength-and-endurance-training"
+            ],
+            "limitations": [
+              "Calendar dates and planned demand labels do not measure recovery, hourly separation, or the athlete's actual exposure."
+            ],
+            "scope": "week"
+          }
+        ],
+        "research": [
+          {
+            "claim": "Relevant training context from the authored evidence note; review applicability below.",
+            "passage_id": "ev-1e023be19b44c2def95a4988",
+            "title": "Evidence Source Index",
+            "section": "Evidence Source Index / Strength, Plyometrics, And Running / Strength Training Improves Running Economy In Highly Trained Runners",
+            "excerpt": "- Tags: `strength-running` - URL: https://pubmed.ncbi.nlm.nih.gov/26694507/ - Source type: systematic review with meta-analysis - Main idea: Strength programs, including resistance and plyometric work 2-3 times per week, can improve running economy in trained runners. - Practical use: Use to justify keeping strength training in a running/HYROX plan. - Caveats: Highly trained runner focus; exact exercise choice still needs individualization.",
+            "excerpt_basis": "Excerpt from the project's authored evidence note or review, not a verbatim quotation from the linked primary source.",
+            "source_path": "knowledge/evidence_sources/sources.md",
+            "source_kind": "source_index",
+            "access_level": "authored_summary",
+            "urls": [
+              "https://pubmed.ncbi.nlm.nih.gov/26694507/"
+            ],
+            "content_hash": "981a8d42b6d5fd6c87168a5fde75f70214c487da3771f051fa5cf8c51f24626e",
+            "limitations": [
+              "Caveats: Highly trained runner focus; exact exercise choice still needs individualization."
+            ]
+          }
+        ],
+        "uncertainty": [
+          "The original selection reason was not recorded."
+        ]
+      }
+    }
+  ]
+}

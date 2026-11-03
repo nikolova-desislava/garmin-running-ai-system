@@ -1,5 +1,11 @@
 # RunSage v1.0 delivery checklist
 
+Scope update, 2026-11-03: the [interview specification](../.plans/workout-explanation-evidence-spec.md)
+supersedes the assistant adjustment/symptom scope below. Current work preserves planning
+and feedback, narrows the assistant to explanations and adds an evidence trail. See the
+[implementation guide](planning_assistant.md). Earlier entries remain historical. React,
+reports, data imports and adaptation are deferred.
+
 Scope agreed 2026-10-14: a personal running/HYROX planner with contextual,
 evidence-grounded assistance, manual feedback, and auditable approved adjustments.
 Improve the existing Python/Streamlit/LangGraph application. Historical analytics,

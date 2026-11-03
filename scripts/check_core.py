@@ -13,6 +13,7 @@ TESTS = (
     'test_athlete_state', 'test_scheduling_workflow', 'test_running_policy',
     'test_running_trajectory', 'test_running_outlook_service', 'test_hybrid_outlook',
     'test_joint_schedule', 'test_workout_composer',
+    'test_explanation_scope',
     'test_workout_dose_policy', 'test_evidence_rag',
 )
 

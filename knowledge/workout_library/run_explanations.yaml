@@ -1,0 +1,17 @@
+version: workout-explanation-content-v1
+basis: Authored structural descriptions of existing templates, not new prescription rules or verbatim research quotations.
+source: garmin_training/running_trajectory.py
+limitations: These descriptions explain structure; the saved decision trace alone establishes why a template or dose was selected.
+families:
+  easy_endurance: Easy running provides a lower-intensity exposure. A shorter recovery variant and a steady aerobic variant have different saved purposes; use the exact template purpose rather than treating them as interchangeable.
+  long_run: The continuous easy version extends time running. A progressive finish places controlled faster work at the end; a hotspot version places that work between easier sections. Describe only the variant actually saved.
+  controlled_stamina: Continuous tempo sustains the work without a break. Broken tempo or cruise repetitions divide the work into blocks with recovery. Explain the saved block structure and effort without supplying a new pace or threshold estimate.
+  faster_aerobic: Faster work is divided into repetitions with recovery between them. Recovery separates the efforts so the session is repeated work rather than one continuous fast run. The saved repetition length and count define the prescription.
+  mixed_intervals: Repetition lengths vary within the same session. Explain their saved order and intended pace bands rather than assuming every repetition has the same target.
+  fartlek: Faster and easier segments alternate by time. The easier segments are part of the structure, not failed fast efforts.
+  benchmark: A benchmark session is intended to refresh capability evidence. A planned benchmark is not a measured result and cannot establish a new capability until an explicit result is recorded.
+segments:
+  warmup: The saved opening segment introduces the work before the main effort. Explain its transition role without adding drills, distance or duration.
+  work: The work segment carries the template's main training purpose. Explain its relationship to the other saved segments rather than repeating every pace.
+  recovery: Between-repetition recovery separates work efforts. Use the saved recovery mode and units; timed walking is not additional prescribed running distance.
+  cooldown: The saved closing segment brings the session back to easier work. Do not claim that it prevents injury or guarantees faster recovery.
