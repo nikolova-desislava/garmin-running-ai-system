@@ -34,6 +34,28 @@ class TimestampMixin:
     )
 
 
+class ActivityImport(TimestampMixin, Base):
+    __tablename__ = "activity_imports"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+
+
+class ImportedActivity(TimestampMixin, Base):
+    """Recorded activity summaries, independent of planned workouts."""
+
+    __tablename__ = "imported_activities"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    identity: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    import_id: Mapped[UUID] = mapped_column(ForeignKey("activity_imports.id"), nullable=False)
+    activity_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    sport: Mapped[str] = mapped_column(String(100), nullable=False)
+    content: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+
+
 class WeeklyTrainingTargets(TimestampMixin, Base):
     __tablename__ = "weekly_training_targets"
     __table_args__ = (

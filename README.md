@@ -12,10 +12,11 @@ support and uncertainty. Planning, manual editing and feedback remain separate w
 release review are in progress. This is a single-user application, not a validated
 coaching system or an authenticated public service.
 
-The v1 interface contains **Training, Plan and Profile**. Insights/performance
-reports are temporarily hidden while their analysis and presentation are improved.
-The reporting code and existing data remain available for development; reports
-will return in a follow-up release after review.
+The React interface contains **Training, Plan, Reports and Profile**. Reports now
+accepts Garmin ZIP exports and FIT files, with preview, duplicate checks, saved
+activity history and basic filtered totals. See [upload setup and limits](docs/activity_uploads.md).
+The older Insights/performance report remains hidden while its calculations and
+presentation are reviewed.
 
 ## React frontend
 

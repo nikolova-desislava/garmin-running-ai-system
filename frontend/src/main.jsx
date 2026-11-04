@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
+import Reports from "./Reports";
 const label = (s) =>
   String(s ?? "")
     .replaceAll("_", " ")
@@ -256,7 +257,7 @@ function Rhythm({ value, onChange }) {
 }
 function App() {
   const [page, setPage] = useState(
-      ["training", "plan", "profile"].includes(location.hash.slice(1))
+      ["training", "plan", "reports", "profile"].includes(location.hash.slice(1))
         ? location.hash.slice(1)
         : "training",
     ),
@@ -269,7 +270,7 @@ function App() {
   useEffect(() => {
     const changed = () =>
       setPage(
-        ["training", "plan", "profile"].includes(location.hash.slice(1))
+        ["training", "plan", "reports", "profile"].includes(location.hash.slice(1))
           ? location.hash.slice(1)
           : "training",
       );
@@ -327,6 +328,7 @@ function App() {
           {[
             ["training", "◫", "Training"],
             ["plan", "⌁", "Plan"],
+            ["reports", "▥", "Reports"],
             ["profile", "◉", "Profile"],
           ].map(([p, icon, name]) => (
             <button
@@ -356,14 +358,14 @@ function App() {
                 ? "A good week starts here."
                 : page === "plan"
                   ? "A little structure. Real progress."
-                  : "Built around you."}
+                  : page === "reports" ? "Every activity adds to the story." : "Built around you."}
             </h1>
             <p>
               {page === "training"
                 ? "Your workouts, commitments, and recovery in one place."
                 : page === "plan"
                   ? "Four thoughtful weeks, shaped around your life."
-                  : "Give your plan a clear starting point."}
+                  : page === "reports" ? "Upload your Garmin history and explore your recorded training." : "Give your plan a clear starting point."}
             </p>
           </div>
           <span className="date-pill">
@@ -408,6 +410,8 @@ function App() {
               />
             ) : page === "plan" ? (
               <Plan key={week} {...{ data, week, setWeek, act, go }} />
+            ) : page === "reports" ? (
+              <Reports demo={data.demo} />
             ) : (
               <Profile key={data.profile?.revision} {...{ data, week, act }} />
             )}
@@ -1515,6 +1519,7 @@ function Plan({ data, week, act, go }) {
   };
   return (
     <>
+      <p className="plan-import-link">Have new Garmin activities? <button onClick={() => go("reports")}>Upload in Reports ↗</button></p>
       {planError && <p role="alert">{planError}</p>}
       {step === -1 ? (
         <>

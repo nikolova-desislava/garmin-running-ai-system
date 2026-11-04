@@ -17,3 +17,4 @@ psycopg[binary]==3.3.6
 pydantic==2.13.5
 jsonschema==4.26.0
 langgraph==1.2.14
+fitdecode==0.11.0

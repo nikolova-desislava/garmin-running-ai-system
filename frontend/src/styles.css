@@ -1162,3 +1162,36 @@ footer {
 .below-grid > .panel:first-child {
   border-top: 3px solid #a596c2;
 }
+
+/* Garmin imports and the first history-backed report. */
+.report-upload {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  border: 1.5px dashed var(--border);
+  border-radius: 16px;
+  padding: 32px 18px;
+  background: #f8faf5;
+  text-align: center;
+}
+.report-upload.dragging, .report-upload:focus-within { border-color: #45633c; background: #edf3e6; }
+.report-upload > span:not(.upload-symbol) { color: var(--muted); font-size: 13px; }
+.report-upload input { max-width: 100%; }
+.upload-symbol { font-size: 26px; color: #45633c; }
+.report-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; margin-bottom: 26px; }
+.report-filters .field { flex: 1; min-width: 145px; }
+.report-table-scroll { overflow-x: auto; }
+.report-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+.report-table th { font-size: 10px; letter-spacing: .5px; color: var(--muted); white-space: nowrap; }
+.report-table th, .report-table td { padding: 14px 12px; border-bottom: 1px solid var(--border); }
+.report-table td { white-space: nowrap; }
+.report-table td:nth-child(2) { white-space: normal; min-width: 180px; }
+.report-table small { display: block; color: var(--muted); margin-top: 5px; }
+.report-empty { text-align: center; padding: 40px 16px; color: var(--muted); }
+.import-preview { padding: 8px 0 22px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+.overlap-choice { display: flex; gap: 10px; align-items: baseline; margin: 20px 0; font-size: 13px; }
+.overlap-choice input { width: auto; }
+.import-log { margin-top: 25px; }
+.plan-import-link { font-size: 13px; color: var(--muted); }
+.plan-import-link button { font-size: 12px; margin-left: 8px; }

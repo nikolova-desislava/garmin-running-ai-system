@@ -7,7 +7,8 @@ from datetime import date, datetime, time, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
-from uuid import UUID
+from uuid import UUID, uuid4
+import time as clock
 import argparse
 import dataclasses
 import json
@@ -70,13 +71,34 @@ class Application:
         self.demo = demo
         self.initial_week = initial_week or week_start_for(date.today())
         self.previews = {}
+        self.import_previews = {}
         self.lock = threading.RLock()
+
+    def upload(self, file, filename):
+        from garmin_training.activity_import import parse_upload, classify_import
+        preview = parse_upload(file, filename)
+        with self.lock:
+            now = clock.monotonic()
+            self.import_previews = {k: v for k, v in self.import_previews.items() if now - v[0] < 3600}
+            if len(self.import_previews) >= 20:
+                raise ValueError('Import or cancel pending uploads before adding more files')
+            with self.factory() as session:
+                result = classify_import(session, preview)
+            identity = str(uuid4())
+            self.import_previews[identity] = (now, preview)
+            return {**result, 'preview_id': identity}
 
     def get(self, path, query):
         week = week_start_for(date.fromisoformat(query.get('week', [str(self.initial_week)])[0]))
         if path == '/api/health':
             return {'ok': True, 'demo': self.demo}
         with self.factory() as session:
+            if path == '/api/reports':
+                from garmin_training.activity_import import history
+                return serial(history(session,
+                    start=date.fromisoformat(query['start'][0]) if query.get('start') else None,
+                    end=date.fromisoformat(query['end'][0]) if query.get('end') else None,
+                    sport=query.get('sport', [None])[0], page=max(0, int(query.get('page', ['0'])[0]))))
             if path == '/api/bootstrap':
                 view = load_training_week(session, week, as_of=date.today())
                 saved = get_training_profile(session)
@@ -107,6 +129,22 @@ class Application:
             return serial(self._post(path, data))
 
     def _post(self, path, data):
+        if path in {'/api/imports/accept', '/api/imports/cancel'}:
+            identity = data['preview_id']
+            item = self.import_previews.get(identity)
+            if path.endswith('/cancel'):
+                self.import_previews.pop(identity, None)
+                return {'ok': True}
+            if item is None or clock.monotonic() - item[0] > 3600:
+                self.import_previews.pop(identity, None)
+                raise ValueError('Upload preview expired. Choose the file again.')
+            if not isinstance(data.get('keep_overlaps', False), bool):
+                raise ValueError('Overlap choice must be true or false')
+            from garmin_training.activity_import import apply_import
+            with self.factory.begin() as session:
+                result = apply_import(session, item[1], keep_overlaps=data.get('keep_overlaps', False))
+            self.import_previews.pop(identity)
+            return result
         if path == '/api/assistant':
             from garmin_training.planning_assistant import create_assistant_thread, get_assistant_thread, run_assistant_turn
             from garmin_training.assistant_presentation import display_message
@@ -258,6 +296,25 @@ def handler_for(application, *, port=8000, assets=None):
                     origin = self.headers.get('Origin')
                     if origin and origin not in allowed_origins:
                         self.send_json(403, {'error': 'Origin is not allowed'})
+                        return
+                    if parsed.path == '/api/imports/upload':
+                        from garmin_training.activity_import import MAX_UPLOAD
+                        if self.headers.get('Content-Type', '').split(';')[0] != 'application/octet-stream':
+                            self.send_json(415, {'error': 'Send a ZIP or FIT file'})
+                            return
+                        length = int(self.headers.get('Content-Length', '0'))
+                        if not 0 < length <= MAX_UPLOAD:
+                            self.send_json(413, {'error': 'Choose a file up to 2 GB'})
+                            return
+                        with tempfile.TemporaryFile() as upload:
+                            remaining = length
+                            while remaining:
+                                chunk = self.rfile.read(min(1024 * 1024, remaining))
+                                if not chunk:
+                                    raise ValueError('Upload was interrupted. Choose the file again.')
+                                upload.write(chunk)
+                                remaining -= len(chunk)
+                            self.send_json(200, application.upload(upload, parse_qs(parsed.query).get('filename', ['upload'])[0]))
                         return
                     if self.headers.get('Content-Type', '').split(';')[0] != 'application/json':
                         self.send_json(415, {'error': 'Send application/json'})
