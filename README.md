@@ -17,6 +17,36 @@ reports are temporarily hidden while their analysis and presentation are improve
 The reporting code and existing data remain available for development; reports
 will return in a follow-up release after review.
 
+## React frontend
+
+The main interface is now React: a responsive Training calendar, four-week Plan
+workspace, Profile editor, workout feedback and contextual assistant. See the
+[design decisions](docs/react-migration.md).
+
+Install Node.js (22.12 or newer), activate your Python environment, and install
+`requirements-core.txt`, then build:
+
+```bash
+cd frontend
+npm ci
+npm run build
+cd ..
+python -m garmin_training.web_api --demo
+```
+
+Open http://127.0.0.1:8000. Demo mode uses temporary synthetic storage and a
+clearly labelled offline assistant. To use your saved database and live assistant,
+configure `.env`, run the existing database migrations, and start without `--demo`:
+
+```bash
+python -m garmin_training.web_api
+```
+
+For frontend development, run `npm run dev` from `frontend` alongside the API.
+The development server proxies API requests to port 8000. The API binds to your
+Mac's loopback interface; public deployment and authentication are not configured.
+The Streamlit interface below remains available for compatibility.
+
 ## Try it without private data or API costs
 
 Tested on Python 3.12 and Linux. From the repository root:
@@ -67,7 +97,7 @@ Historical experimental ML does not determine training prescriptions.
 
 ```mermaid
 flowchart LR
-    UI[Streamlit: Training / Plan / Profile] --> State[Typed profile, goals, commitments and feedback]
+    UI[React: Training / Plan / Profile] --> State[Typed profile, goals, commitments and feedback]
     State --> Snapshot[Athlete-state projection with provenance]
     Snapshot --> Policy[Deterministic running and gym policies]
     Policy --> Schedule[Validator-passed schedule candidates]
