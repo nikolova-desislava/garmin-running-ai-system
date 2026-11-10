@@ -4,10 +4,10 @@ The React Reports tab accepts the full Garmin account-export ZIP, ZIPs of origin
 activities, and individual FIT files (multiple file selection is supported). Plan
 has a shortcut to the same screen.
 
-Choose or drop files, review the preview, then select **Import activities**. Nothing
+Open **Import files**, choose or drop files, review the preview, then select **Import activities**. Nothing
 is saved before this action. Cancel discards the preview. Previews expire after an
-hour or a server restart. Once saved, history and basic totals refresh immediately.
-Use date and activity filters to inspect the results; larger reports come next.
+hour or a server restart. Once saved, the Training Overview refreshes immediately.
+Use period and sport filters to inspect the results.
 
 ## Setup
 
@@ -62,3 +62,48 @@ An in-app browser check exercised ZIP selection, preview, acceptance, refreshed
 totals, the date-filter empty state, and the Plan shortcut. Only synthetic data
 and a temporary demo database were used; the real Garmin export and persistent
 application database have not been imported/migrated in this pass.
+
+## Training Overview
+
+The Reports page opens with the last four complete Monday–Sunday weeks in the
+Europe/Sofia calendar. This week, this month and custom ranges are available.
+Cards show sessions, recorded timer duration, running kilometres and active days.
+A single non-running sport replaces running kilometres with average known timer
+duration. All running includes supported running subtypes.
+
+Comparisons use the immediately preceding equal-length period and the same sport
+filter. A period without prior recordings has no comparison baseline. Time and
+distance comparisons require complete relevant measurements in both periods.
+Coverage counts remain visible; saved history is not assumed to be complete.
+
+Weekly bars switch between timer duration, sessions and running distance. Empty
+weeks remain visible and boundary weeks are labelled partial. The sport table
+shows share of known timer duration. Search and sorting affect only the activity
+list, which displays 20 rows per page; summaries use the full selected period.
+Activity pace continues to use elapsed duration including pauses, clearly labelled.
+The short recap is calculated from saved records and makes no model calls.
+
+The overview automatically syncs activity summaries from Garmin when opened or
+when its date range changes, using GARMIN_PERSONAL_API_KEY from the server's local
+.env. It fetches all sports for the selected period plus the equal-length previous
+period. A successful covering sync is reused for 15 minutes; Sync from Garmin
+forces a refresh. The last successful sync and fetched date range are displayed.
+Demo mode never connects to the real account.
+
+The API's metre/second fields are normalized separately from export units.
+Pagination is bounded at 10,000 activities; incomplete or failed fetches save
+nothing. A successful fetch is saved in one transaction. Existing Garmin IDs are
+updated, repeated IDs are not duplicated, and possible overlaps with differently
+identified recordings are skipped and counted. Sync does not delete saved records
+when Garmin removes an activity; deletion reconciliation is a later feature.
+Keys and tokens stay server-side and are never stored in the activity database.
+File imports remain available in a collapsed section.
+
+Validation: all 18 focused overview/import/API checks passed, production frontend
+build passed, and Chrome checks passed at desktop and 390px phone widths using
+synthetic data (filters, chart metrics, search/sort, import access, invalid dates
+and empty states).
+
+Garmin sync validation: 25 focused sync/overview/import/API checks passed. A live
+read through temporary storage returned 47 activities across the selected and
+comparison periods on 9 November 2026; repeat access used the successful sync cache.

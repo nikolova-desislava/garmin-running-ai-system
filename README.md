@@ -12,9 +12,11 @@ support and uncertainty. Planning, manual editing and feedback remain separate w
 release review are in progress. This is a single-user application, not a validated
 coaching system or an authenticated public service.
 
-The React interface contains **Training, Plan, Reports and Profile**. Reports now
-accepts Garmin ZIP exports and FIT files, with preview, duplicate checks, saved
-activity history and basic filtered totals. See [upload setup and limits](docs/activity_uploads.md).
+The React interface contains **Training, Plan, Reports and Profile**. Reports syncs
+Garmin activity summaries using your local Personal API key and also accepts Garmin
+ZIP exports and FIT files, with preview, duplicate checks, saved
+activity history and a Training Overview with period comparisons, weekly trends,
+sport breakdowns and a searchable activity list. See [upload setup and limits](docs/activity_uploads.md).
 The older Insights/performance report remains hidden while its calculations and
 presentation are reviewed.
 
@@ -184,8 +186,8 @@ permits only `gpt-6-luna`.
   application policies. Broad research does not prove an exact personalized dose.
 - Retrieval uses curated summaries and lexical/character TF-IDF, not trained
   embeddings. Citation validation checks availability, not semantic entailment.
-- Feedback is manual and optional; missing metrics remain unknown. Activity API
-  synchronization and automatic performance-driven replanning are deferred.
+- Feedback is manual and optional; missing metrics remain unknown. Automatic performance-driven replanning is deferred; Reports can sync recorded
+  activity summaries from the Garmin Personal API.
 - The assistant does not assess symptoms or provide disease, treatment or rehabilitation
   guidance. Such requests receive a short scope boundary.
 - Historical analytics/prediction remain experimental and separate from planning.

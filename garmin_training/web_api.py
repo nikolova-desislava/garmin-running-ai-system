@@ -93,6 +93,15 @@ class Application:
         if path == '/api/health':
             return {'ok': True, 'demo': self.demo}
         with self.factory() as session:
+            if path == '/api/reports/overview':
+                from garmin_training.training_overview import overview
+                from garmin_training.garmin_sync import sync_status
+                result = overview(session,
+                    start=date.fromisoformat(query['start'][0]) if query.get('start') else None,
+                    end=date.fromisoformat(query['end'][0]) if query.get('end') else None,
+                    sport=query.get('sport', [''])[0])
+                result['sync'] = sync_status(session, result['start'], result['end'], enabled=not self.demo)
+                return serial(result)
             if path == '/api/reports':
                 from garmin_training.activity_import import history
                 return serial(history(session,
@@ -129,6 +138,14 @@ class Application:
             return serial(self._post(path, data))
 
     def _post(self, path, data):
+        if path == '/api/reports/sync':
+            if self.demo:
+                raise ValueError('Garmin sync is disabled in demo mode. Start the regular app to use your account.')
+            if not isinstance(data.get('force', False), bool):
+                raise ValueError('Invalid sync option')
+            from garmin_training.garmin_sync import sync
+            return sync(self.factory, date.fromisoformat(data['start']), date.fromisoformat(data['end']),
+                        force=data.get('force', False))
         if path in {'/api/imports/accept', '/api/imports/cancel'}:
             identity = data['preview_id']
             item = self.import_previews.get(identity)

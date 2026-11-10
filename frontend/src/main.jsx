@@ -365,7 +365,7 @@ function App() {
                 ? "Your workouts, commitments, and recovery in one place."
                 : page === "plan"
                   ? "Four thoughtful weeks, shaped around your life."
-                  : page === "reports" ? "Upload your Garmin history and explore your recorded training." : "Give your plan a clear starting point."}
+                  : page === "reports" ? "Explore your training volume, consistency and activity mix." : "Give your plan a clear starting point."}
             </p>
           </div>
           <span className="date-pill">
