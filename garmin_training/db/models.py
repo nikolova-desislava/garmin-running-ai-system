@@ -56,6 +56,15 @@ class ImportedActivity(TimestampMixin, Base):
     content: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
 
 
+class RunDetail(Base):
+    __tablename__ = "run_details"
+
+    activity_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("imported_activities.id"), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    content: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class WeeklyTrainingTargets(TimestampMixin, Base):
     __tablename__ = "weekly_training_targets"
     __table_args__ = (

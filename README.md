@@ -16,7 +16,8 @@ The React interface contains **Training, Plan, Reports and Profile**. Reports sy
 Garmin activity summaries using your local Personal API key and also accepts Garmin
 ZIP exports and FIT files, with preview, duplicate checks, saved
 activity history and a Training Overview with period comparisons, weekly trends,
-sport breakdowns and a searchable activity list. See [upload setup and limits](docs/activity_uploads.md).
+sport breakdowns and a searchable activity list. Open a run for detailed charts,
+recorded laps and calculated kilometre splits where the recording supports them. See [upload setup and limits](docs/activity_uploads.md).
 The older Insights/performance report remains hidden while its calculations and
 presentation are reviewed.
 

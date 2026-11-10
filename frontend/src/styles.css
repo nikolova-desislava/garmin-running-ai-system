@@ -1232,3 +1232,29 @@ footer {
 .training-overview .report-table-scroll { max-width:100%; }
 .overview-controls { border:0; padding:0; margin-inline:0; min-width:0; }
 @media(max-width:550px) { .overview-heading { flex-wrap:wrap; } .overview-heading > .actions { flex-wrap:wrap; } }
+.run-detail { display:grid; grid-template-columns:minmax(0,1fr); gap:22px; }
+.run-detail > * { min-width:0; }
+.run-detail > .actions { flex-wrap:wrap; }
+.run-open { padding:0; border:0; background:transparent; text-align:left; text-decoration:underline; text-underline-offset:3px; }
+.run-chart { margin:18px 0 26px; }
+.run-chart-head { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.run-chart-head h3 { margin:0 0 10px; font-size:15px; }
+.run-chart-head small, .run-chart-head span { font-size:12px; color:var(--muted); }
+.run-chart svg { display:block; width:100%; overflow:visible; touch-action:pan-y; }
+.run-chart svg text { font-size:11px; fill:#697168; }
+.run-scrubber { display:grid; gap:8px; font-size:12px; color:var(--muted); margin:18px 0; }
+.run-scrubber input { width:100%; accent-color:var(--green); }
+.run-detail summary { cursor:pointer; }
+.run-detail .section-head { flex-wrap:wrap; }
+.run-detail .section-head .field { max-width:100%; }
+.run-detail .section-head select { max-width:100%; }
+.run-detail .overview-card strong { font-size:23px; }
+@media(max-width:550px) { .run-detail .section-head { align-items:flex-start; } .run-chart svg text { font-size:13px; } .run-detail .overview-card strong { font-size:20px; } }
+.chart-range-controls { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:4px 0 8px; }
+.chart-range-controls button { font-size:11px; padding:6px 10px; }
+.chart-range-controls button[aria-pressed=true] { color:white; background:var(--green); border-color:var(--green); }
+.chart-range-controls > span { font-size:11px; color:var(--muted); margin-left:auto; }
+.chart-range-note { font-size:11px; line-height:1.5; margin:8px 0 12px; }
+.chart-excursion { cursor:pointer; outline-offset:2px; }
+.chart-excursion:focus { outline:2px solid #a15b16; }
+@media(max-width:550px) { .chart-range-controls > span { flex-basis:100%; margin:6px 0 0; } }

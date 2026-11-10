@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import RunDetails from "./RunDetails";
 import { ActivityTable } from "./Reports";
 
 const label = (s) =>
@@ -69,6 +70,7 @@ function comparison(value, previous, format, valid = true) {
 }
 
 export default function TrainingOverview({ refresh, onImport, demo }) {
+  const [selectedRun, setSelectedRun] = useState(null);
   const [filters, setFilters] = useState(() => presets("four"));
   const [preset, setPreset] = useState("four");
   const [data, setData] = useState(null),
@@ -194,6 +196,10 @@ export default function TrainingOverview({ refresh, onImport, demo }) {
       ? time(v)
       : `${number(v)}${metric === "running_km" ? " km" : " sessions"}`;
   const max = Math.max(1, ...(data?.weeks || []).map(metricValue));
+  if (selectedRun)
+    return (
+      <RunDetails activity={selectedRun} onBack={() => setSelectedRun(null)} />
+    );
   return (
     <section className="training-overview">
       <div className="overview-heading">
@@ -563,6 +569,7 @@ export default function TrainingOverview({ refresh, onImport, demo }) {
               {rows.length ? (
                 <ActivityTable
                   rows={rows.slice(page * 20, (page + 1) * 20)}
+                  onOpenRun={setSelectedRun}
                   timer
                 />
               ) : (

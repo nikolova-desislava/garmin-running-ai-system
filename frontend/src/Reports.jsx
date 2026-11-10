@@ -74,7 +74,12 @@ function upload(file, onProgress) {
     xhr.send(file);
   });
 }
-export function ActivityTable({ rows, preview = false, timer = false }) {
+export function ActivityTable({
+  rows,
+  preview = false,
+  timer = false,
+  onOpenRun,
+}) {
   return (
     <div className="report-table-scroll">
       <table className="report-table">
@@ -94,7 +99,26 @@ export function ActivityTable({ rows, preview = false, timer = false }) {
             <tr key={a.id || `${a.identity}-${i}`}>
               <td title={a.date_basis}>{a.activity_date}</td>
               <td>
-                <strong>{a.name}</strong>
+                {onOpenRun &&
+                [
+                  "running",
+                  "trail_running",
+                  "treadmill_running",
+                  "track_running",
+                  "indoor_running",
+                  "ultra_run",
+                  "virtual_run",
+                ].includes(a.sport) ? (
+                  <button
+                    className="run-open"
+                    onClick={() => onOpenRun(a)}
+                    aria-label={`View run ${a.name} on ${a.activity_date}`}
+                  >
+                    {a.name} ↗
+                  </button>
+                ) : (
+                  <strong>{a.name}</strong>
+                )}
                 <small>
                   {title(a.sport)} · {a.source}
                 </small>

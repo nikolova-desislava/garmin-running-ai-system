@@ -138,6 +138,11 @@ class Application:
             return serial(self._post(path, data))
 
     def _post(self, path, data):
+        if path == '/api/reports/run':
+            from garmin_training.run_details import detail
+            if not isinstance(data.get('force', False), bool):
+                raise ValueError('Invalid refresh option')
+            return detail(self.factory, data['activity_id'], force=data.get('force', False), demo=self.demo)
         if path == '/api/reports/sync':
             if self.demo:
                 raise ValueError('Garmin sync is disabled in demo mode. Start the regular app to use your account.')

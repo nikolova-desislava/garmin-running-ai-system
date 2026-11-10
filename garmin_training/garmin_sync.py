@@ -27,9 +27,9 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def request(path, authorization, *, params=None, method='GET'):
+def request(path, authorization, *, params=None, method='GET', accept='*/*'):
     req = Request(BASE + path + ('?' + urlencode(params) if params else ''), method=method,
-                  headers={'Authorization': authorization, 'Accept': '*/*'})
+                  headers={'Authorization': authorization, 'Accept': accept})
     try:
         with build_opener(NoRedirect()).open(req, timeout=30) as response:
             body = response.read(16 * 1024 * 1024 + 1)

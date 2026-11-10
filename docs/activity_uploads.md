@@ -107,3 +107,48 @@ and empty states).
 Garmin sync validation: 25 focused sync/overview/import/API checks passed. A live
 read through temporary storage returned 47 activities across the selected and
 comparison periods on 9 November 2026; repeat access used the successful sync cache.
+
+## Individual run details
+
+Select a running activity's name in Recorded activities to open its detail view.
+The first visit downloads its original Garmin FIT recording and saves decoded
+measurements in the separate run_details table. Apply `alembic upgrade head`
+when updating an existing installation. Summary sync continues to use lightweight
+activity summaries; changes to a summary invalidate that run's detail cache.
+Refresh run from Garmin explicitly reloads edited originals.
+
+The view includes distance, timer and elapsed duration, selectable average pace,
+average/maximum HR, elevation gain/loss, aligned pace/HR/elevation charts, and an
+expandable cadence chart. Axes switch between distance and elapsed time; a shared
+pointer/keyboard slider selects the same measurement across charts. Cadence is
+converted from FIT running cycles to both-foot steps per minute. Pace comes from
+recorded speed, with gaps for zero/missing speed. Missing samples and recording
+gaps longer than 60 seconds break chart lines; chart sampling retains local extrema.
+Negative altitude is valid. Summary and lap timing are explicitly labelled.
+
+Pace and heart rate default to a focused vertical range based on the run's typical
+measurements, weighted by recording time. Brief extremes are clamped visually and
+marked in amber at the chart edges; selecting a marker or moving the shared cursor
+shows the original value. Each chart has a Full range toggle. Sustained variation
+widens the focused range, and a dashed line shows the recorded run average when it
+falls within view. No measurements or summary statistics are changed.
+
+Recorded laps retain Garmin's distances, timer/elapsed durations, HR and ascent.
+Calculated kilometre splits use interpolated cumulative-distance crossings and
+elapsed time, including pauses, with the last partial kilometre labelled. Splits
+are withheld for missing/reset distance, late-starting records, or gaps over 60
+seconds. The unsampled finish is never extrapolated. Calculated split HR is
+trapezoid/time-weighted and requires 90% temporal coverage; max HR and ascent are
+not estimated for those splits. Run detail views contain no factual recap or AI
+commentary. The existing period recap in Training Overview is unchanged.
+
+Only a single-session running FIT is currently supported. A Garmin activity ID is
+required for download; FIT-only imports without one display an explanatory error.
+ZIP contents are read in memory, without extracting supplied filenames. Original
+ZIP/FIT bytes are not retained. Download/parse failure leaves an existing cache
+intact. Demo mode can display seeded cache records but cannot download private data.
+
+Validation: 31 focused checks passed, production build passed, and desktop/mobile
+browser checks covered run navigation, axes, keyboard exploration, cadence, split
+modes, cache reuse, refresh and failure recovery. One real run decoded into 554
+samples and 15 laps; its recording gaps correctly prevented calculated splits.
